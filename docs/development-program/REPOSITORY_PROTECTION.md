@@ -39,7 +39,7 @@ Read again with read-only queries on December 7, 2026 at 07:21 PST, before the 5
 | Promotion only after an independent approval GitHub records | `promote-verified.yml` jobs `approval-policy` and `independent-approval`; `release:promote` gate | As recorded for 5.1.8: **fails closed.** The environment does not exist and the developer credential is the owner's administrator account. Since GOV-2026-12-07 these jobs run only when the governance record requires approval; the `ai-verified` job and the promote-mode gate replace them. |
 | Protected-path changes reviewed | Listed by the gate for the promotion reviewer; CODEOWNERS | Listed; no reviewer until the owner actions are done |
 
-**Conclusion for 5.1.8:** GitHub cannot establish independent enforcement with the current settings. Following the assignment, the release stops before Verified promotion until the owner completes section 3. Publication of the prerelease follows the established release procedure. It does not change what apps install, because apps update only from the Verified channel.
+**Conclusion for 5.1.8 (as first recorded; superseded by GOV-2026-12-07, under which 5.1.8 was promoted automatically at sequence 15):** GitHub cannot establish independent enforcement with the current settings. Following the assignment, the release stops before Verified promotion until the owner completes section 3. Publication of the prerelease follows the established release procedure. It does not change what apps install, because apps update only from the Verified channel.
 
 ## 3. Owner actions
 

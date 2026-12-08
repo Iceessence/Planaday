@@ -50,7 +50,7 @@ Files are in `docs/development-program/private/phase-01/`, selected by the liste
 
 ## Consolidated Prompt 02 sub-prompts
 
-The owner expanded Consolidated Prompt 02 into sub-prompts 2.0–2.8 on December 5, 2026 (superseding the earlier 2.0–2.4 split), and on December 6, 2026 replaced the remaining unstarted tail (`2.5`–`2.8`) with a **23-assignment revised schedule**: immediate functional assignment **`2.4-F1` (`5.1.6`)**, followed by **9** five-mode redesign batches (`2.4.1`–`2.4.9`, Gate 1), **4** Minimalist batches (`2.5.1`–`2.5.4`, Gate 2), **6** Custom Mode batches (`2.6.1`–`2.6.6`, Gate 3), and **3** final integration batches (`2.7.1`, `2.7.2`, and `2.8` at `5.2.0`, Gate 4). On December 7, 2026 the owner inserted **11 protection assignments** (`2.4.1A1`–`2.4.1A11`, `5.1.8`–`5.1.18`) after `2.4.1` and before `2.4.2`, which moved `2.4.2`–`2.7.2` to `5.1.19`–`5.1.38` (34 assignments in all). The table titles are short labels: the private assignment files hold the exact scope and module allocations. Historical releases `2.0`–`2.4` (`5.1.1`–`5.1.5`) stay immutable. Expanded `2.4` (`5.1.5`) is recorded as **released with open visual redesign requirements** (`6` purpose-designed, `5` dedicated since 2.1, `51` fitted). Each assignment needs separate owner authorization. Intermediate releases before `2.8` use the next unused `5.1.x` patch; `2.8` completes Consolidated Prompt 02 at `5.2.0` and advances `versioning.completedConsolidatedPrompt` to `2`. [Phase record](phases/02.md)
+The owner expanded Consolidated Prompt 02 into sub-prompts 2.0–2.8 on December 5, 2026 (superseding the earlier 2.0–2.4 split), and on December 6, 2026 replaced the remaining unstarted tail (`2.5`–`2.8`) with a **23-assignment revised schedule**: immediate functional assignment **`2.4-F1` (`5.1.6`)**, followed by **9** five-mode redesign batches (`2.4.1`–`2.4.9`, Gate 1), **4** Minimalist batches (`2.5.1`–`2.5.4`, Gate 2), **6** Custom Mode batches (`2.6.1`–`2.6.6`, Gate 3), and **3** final integration batches (`2.7.1`, `2.7.2`, and `2.8` at `5.2.0`, Gate 4). On December 7, 2026 the owner inserted **11 protection assignments** (`2.4.1A1`–`2.4.1A11`, `5.1.8`–`5.1.18`) after `2.4.1` and before `2.4.2`, which moved `2.4.2`–`2.7.2` to `5.1.19`–`5.1.38` (34 assignments in all). Owner policy amendment GOV-2026-12-07 (December 7, 2026) added maintenance assignment **`2.4.1A1-M1` (`5.1.9`)** after `2.4.1A1`, so `2.4.1A2`–`2.4.1A11` use `5.1.10`–`5.1.19` and `2.4.2`–`2.7.2` use `5.1.20`–`5.1.39` (35 assignments). `2.8` stays at `5.2.0`. The table titles are short labels: the private assignment files hold the exact scope and module allocations. Historical releases `2.0`–`2.4` (`5.1.1`–`5.1.5`) stay immutable. Expanded `2.4` (`5.1.5`) is recorded as **released with open visual redesign requirements** (`6` purpose-designed, `5` dedicated since 2.1, `51` fitted). Each assignment needs separate owner authorization. Intermediate releases before `2.8` use the next unused `5.1.x` patch; `2.8` completes Consolidated Prompt 02 at `5.2.0` and advances `versioning.completedConsolidatedPrompt` to `2`. [Phase record](phases/02.md)
 
 ### Completed historical baseline (2.0–2.4)
 
@@ -62,43 +62,44 @@ The owner expanded Consolidated Prompt 02 into sub-prompts 2.0–2.8 on December
 | 2.3 | 5.1.4 | Performance, editing protection, actual Android keyboard, native gestures, notifications and accessibility | S25.01, S25.02, S25.07, S29.08, S30.03, NAV-02, NOTIFY-02 | 2.2 (5.1.3) | Complete. Released as [5.1.4](https://github.com/Iceessence/Planaday/releases/tag/v5.1.4-rc.1), Verified sequence 10. [Record](phases/02.md#prompt-23--input-performance-active-edit-protection-android-keyboard-gestures-recovery-draft-privacy-notifications-and-accessibility) | 1,167 tests (120 files), Chromium CDP benchmark, 23 live Android 17 keyboard checks (22 passed, #23 deferred), Windows 11 upgrade, live in-app updates, Docker 2,888/2,888 (35 baselines). [Verification](TESTING_AND_VERIFICATION.md#prompt-23-verification) | Owner physical-device testing; Check #23 artwork search deferred to Prompt 13 |
 | 2.4 | 5.1.5 | Expanded: module redesigns, Settings Center, global and per-module layouts, layout profiles, Layout Explorer, Game Menu and Computer layouts, shared registries | LAYOUT-02-02, -03, -05, -08, -09; UX-24-* ([matrix](phases/02.md#prompt-24-requirement-matrix)) | 2.3 (5.1.4) | **Released with open visual redesign requirements** (`6` purpose-designed, `5` dedicated 2.1, `51` fitted 2.2/5.1.4; owner has not accepted the all-module redesign). Released as [5.1.5](https://github.com/Iceessence/Planaday/releases/tag/v5.1.5-rc.1), Verified sequence 11. | 1,264 tests (129 files), 0 open input findings (148 files), Android 17 (`5227`) + Windows 11 upgrades, live in-app updates, Docker 3,044/3,044 post-release across 37 baselines. [Verification](TESTING_AND_VERIFICATION.md#prompt-24-verification) | Open 5-mode redesigns moved to `2.4.1`–`2.4.9`; owner physical-device, controller & screen reader acceptance pending |
 
-### Revised active schedule (34 assignments: 2 complete, 32 remaining)
+### Revised active schedule (35 assignments: 3 complete, 1 in progress, 31 remaining)
 
 | Batch | Target version | Gate | Title | Depends on | Status |
 | --- | --- | --- | --- | --- | --- |
 | 2.4-F1 | 5.1.6 | Immediate | Rolling 12-hour upcoming alarms, individual occurrence `Skip this one`, stale alarm notification cleanup, Chores multi-unit recurrence (`days`/`weeks`/`months`/`years`) and global/per-chore snooze | 2.4 (5.1.5) | **Complete.** Released as [5.1.6](https://github.com/Iceessence/Planaday/releases/tag/v5.1.6-rc.1), Verified sequence 12, source `d50818a`, Android `5231` (physical-device testing pending) |
 | 2.4.1 | 5.1.7 | Gate 1 (5 modes) | Corrective inventory, design system and settings foundation | 2.4-F1 (5.1.6) | **Complete.** Released as [5.1.7](https://github.com/Iceessence/Planaday/releases/tag/v5.1.7-rc.1), Verified sequence 13, source `3b1353c`, Android `5242` (`0/310` redesign gate honest by design; owner review & physical-device testing pending) |
-| 2.4.1A1 | 5.1.8 | Protection | Audit, independent protection, immediate corrections and Time Suite pinning | 2.4.1 (5.1.7) | **Published** as [5.1.8](https://github.com/Iceessence/Planaday/releases/tag/v5.1.8-rc.1), source `47213b6`, Android `5255` (prerelease; Verified promotion waits for the owner actions in [repository protection §3](REPOSITORY_PROTECTION.md#3-owner-actions); physical-device testing pending) |
-| 2.4.1A2 | 5.1.9 | Protection | Universal feature architecture | 2.4.1A1 | Not started |
-| 2.4.1A3 | 5.1.10 | Protection | Feature preservation and anti-regression testing | 2.4.1A2 | Not started |
-| 2.4.1A4 | 5.1.11 | Protection | Layout migration and customization protection | 2.4.1A3 | Not started |
-| 2.4.1A5 | 5.1.12 | Protection | Design contracts and visual integrity | 2.4.1A4 | Not started |
-| 2.4.1A6 | 5.1.13 | Protection | Functional quality and independent acceptance | 2.4.1A5 | Not started |
-| 2.4.1A7 | 5.1.14 | Protection | Data integrity, security and compatibility | 2.4.1A6 | Not started |
-| 2.4.1A8 | 5.1.15 | Protection | Runtime reliability, performance and recovery | 2.4.1A7 | Not started |
-| 2.4.1A9 | 5.1.16 | Protection | Offline Help Center foundation | 2.4.1A8 | Not started |
-| 2.4.1A10 | 5.1.17 | Protection | Complete application documentation | 2.4.1A9 | Not started |
-| 2.4.1A11 | 5.1.18 | Protection | Complete protection system and mandatory enforcement (pause before 2.4.2) | 2.4.1A10 | Not started |
-| 2.4.2 | 5.1.19 | Gate 1 (5 modes) | Planning and productivity — five-mode redesign | 2.4.1A11 | Not started |
-| 2.4.3 | 5.1.20 | Gate 1 (5 modes) | Household, chores and kitchen — five-mode redesign | 2.4.2 | Not started |
-| 2.4.4 | 5.1.21 | Gate 1 (5 modes) | Music and Time Suite — five-mode redesign | 2.4.3 | Not started |
-| 2.4.5 | 5.1.22 | Gate 1 (5 modes) | Writing, notes and learning — five-mode redesign | 2.4.4 | Not started |
-| 2.4.6 | 5.1.23 | Gate 1 (5 modes) | Finance, laboratory, health and analytics — five-mode redesign | 2.4.5 | Not started |
-| 2.4.7 | 5.1.24 | Gate 1 (5 modes) | Connected modules, files and media — five-mode redesign | 2.4.6 | Not started |
-| 2.4.8 | 5.1.25 | Gate 1 (5 modes) | Studios, utilities, dashboards, Settings and residual routes — five-mode redesign | 2.4.7 | Not started |
-| 2.4.9 | 5.1.26 | **Gate 1 sign-off** | Five-mode completion and acceptance gate (pause before 2.5.1) | 2.4.8 | Not started |
-| 2.5.1 | 5.1.27 | Gate 2 (Minimalist) | Minimalist architecture and menu-tree editor | 2.4.9 | Not started |
-| 2.5.2 | 5.1.28 | Gate 2 (Minimalist) | Minimalist planning, household, kitchen, music and Time Suite | 2.5.1 | Not started |
-| 2.5.3 | 5.1.29 | Gate 2 (Minimalist) | Minimalist writing, specialized, connected, studio and residual views | 2.5.2 | Not started |
-| 2.5.4 | 5.1.30 | **Gate 2 sign-off** | Minimalist profiles and full six-mode acceptance (pause before 2.6.1) | 2.5.3 | Not started |
-| 2.6.1 | 5.1.31 | Gate 3 (Custom) | Custom layout library, schema and responsive variants | 2.5.4 | Not started |
-| 2.6.2 | 5.1.32 | Gate 3 (Custom) | Visual editor, containers, menus, drag and resize | 2.6.1 | Not started |
-| 2.6.3 | 5.1.33 | Gate 3 (Custom) | Custom planning, household and kitchen | 2.6.2 | Not started |
-| 2.6.4 | 5.1.34 | Gate 3 (Custom) | Custom Music, Time Suite, writing and learning | 2.6.3 | Not started |
-| 2.6.5 | 5.1.35 | Gate 3 (Custom) | Custom finance, lab, health, reports and connected modules | 2.6.4 | Not started |
-| 2.6.6 | 5.1.36 | **Gate 3 sign-off** | Custom studios, utilities, dashboards and complete editor acceptance (pause before 2.7.1) | 2.6.5 | Not started |
-| 2.7.1 | 5.1.37 | Gate 4 (Final) | Seven-mode customization, central settings, profiles and Layout Explorer | 2.6.6 | Not started |
-| 2.7.2 | 5.1.38 | Gate 4 (Final) | Seven-mode security, accessibility, persistence, performance and stress acceptance | 2.7.1 | Not started |
+| 2.4.1A1 | 5.1.8 | Protection | Audit, independent protection, immediate corrections and Time Suite pinning | 2.4.1 (5.1.7) | **Complete.** Released as [5.1.8](https://github.com/Iceessence/Planaday/releases/tag/v5.1.8-rc.1), source `47213b6`, Android `5255`; AI Verified at sequence 15, promoted automatically under owner amendment GOV-2026-12-07; physical-device testing pending |
+| 2.4.1A1-M1 | 5.1.9 | Maintenance (GOV-2026-12-07) | AI Verified and Personally Verified: owner policy amendment, 5.1.8 promotion, Software Updates verification interface | 2.4.1A1 (5.1.8) | **In progress.** Governance amendment and 5.1.8 promotion done (`d1e5690`, sequence 15); the 5.1.9 client is being implemented |
+| 2.4.1A2 | 5.1.10 | Protection | Universal feature architecture | 2.4.1A1-M1 | Not started |
+| 2.4.1A3 | 5.1.11 | Protection | Feature preservation and anti-regression testing | 2.4.1A2 | Not started |
+| 2.4.1A4 | 5.1.12 | Protection | Layout migration and customization protection | 2.4.1A3 | Not started |
+| 2.4.1A5 | 5.1.13 | Protection | Design contracts and visual integrity | 2.4.1A4 | Not started |
+| 2.4.1A6 | 5.1.14 | Protection | Functional quality and independent acceptance | 2.4.1A5 | Not started |
+| 2.4.1A7 | 5.1.15 | Protection | Data integrity, security and compatibility | 2.4.1A6 | Not started |
+| 2.4.1A8 | 5.1.16 | Protection | Runtime reliability, performance and recovery | 2.4.1A7 | Not started |
+| 2.4.1A9 | 5.1.17 | Protection | Offline Help Center foundation | 2.4.1A8 | Not started |
+| 2.4.1A10 | 5.1.18 | Protection | Complete application documentation | 2.4.1A9 | Not started |
+| 2.4.1A11 | 5.1.19 | Protection | Complete protection system and mandatory enforcement (pause before 2.4.2) | 2.4.1A10 | Not started |
+| 2.4.2 | 5.1.20 | Gate 1 (5 modes) | Planning and productivity — five-mode redesign | 2.4.1A11 | Not started |
+| 2.4.3 | 5.1.21 | Gate 1 (5 modes) | Household, chores and kitchen — five-mode redesign | 2.4.2 | Not started |
+| 2.4.4 | 5.1.22 | Gate 1 (5 modes) | Music and Time Suite — five-mode redesign | 2.4.3 | Not started |
+| 2.4.5 | 5.1.23 | Gate 1 (5 modes) | Writing, notes and learning — five-mode redesign | 2.4.4 | Not started |
+| 2.4.6 | 5.1.24 | Gate 1 (5 modes) | Finance, laboratory, health and analytics — five-mode redesign | 2.4.5 | Not started |
+| 2.4.7 | 5.1.25 | Gate 1 (5 modes) | Connected modules, files and media — five-mode redesign | 2.4.6 | Not started |
+| 2.4.8 | 5.1.26 | Gate 1 (5 modes) | Studios, utilities, dashboards, Settings and residual routes — five-mode redesign | 2.4.7 | Not started |
+| 2.4.9 | 5.1.27 | **Gate 1 sign-off** | Five-mode completion and acceptance gate (pause before 2.5.1) | 2.4.8 | Not started |
+| 2.5.1 | 5.1.28 | Gate 2 (Minimalist) | Minimalist architecture and menu-tree editor | 2.4.9 | Not started |
+| 2.5.2 | 5.1.29 | Gate 2 (Minimalist) | Minimalist planning, household, kitchen, music and Time Suite | 2.5.1 | Not started |
+| 2.5.3 | 5.1.30 | Gate 2 (Minimalist) | Minimalist writing, specialized, connected, studio and residual views | 2.5.2 | Not started |
+| 2.5.4 | 5.1.31 | **Gate 2 sign-off** | Minimalist profiles and full six-mode acceptance (pause before 2.6.1) | 2.5.3 | Not started |
+| 2.6.1 | 5.1.32 | Gate 3 (Custom) | Custom layout library, schema and responsive variants | 2.5.4 | Not started |
+| 2.6.2 | 5.1.33 | Gate 3 (Custom) | Visual editor, containers, menus, drag and resize | 2.6.1 | Not started |
+| 2.6.3 | 5.1.34 | Gate 3 (Custom) | Custom planning, household and kitchen | 2.6.2 | Not started |
+| 2.6.4 | 5.1.35 | Gate 3 (Custom) | Custom Music, Time Suite, writing and learning | 2.6.3 | Not started |
+| 2.6.5 | 5.1.36 | Gate 3 (Custom) | Custom finance, lab, health, reports and connected modules | 2.6.4 | Not started |
+| 2.6.6 | 5.1.37 | **Gate 3 sign-off** | Custom studios, utilities, dashboards and complete editor acceptance (pause before 2.7.1) | 2.6.5 | Not started |
+| 2.7.1 | 5.1.38 | Gate 4 (Final) | Seven-mode customization, central settings, profiles and Layout Explorer | 2.6.6 | Not started |
+| 2.7.2 | 5.1.39 | Gate 4 (Final) | Seven-mode security, accessibility, persistence, performance and stress acceptance | 2.7.1 | Not started |
 | 2.8 | **5.2.0** | **Gate 4 sign-off** | Final integrated acceptance and consolidated Prompt 02 handoff (`completedConsolidatedPrompt → 2`) | 2.7.2 | Not started |
 
 ## Consolidated prompts 02–32
@@ -107,7 +108,7 @@ Every batch requires the preceding batches to be complete, or their blockers rec
 
 | Batch | Title | Source file | Source references | Depends on | Implementation | Verification | Outstanding blockers |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 02 | Shared input components, Android keyboard and numeric editing | [sources/02_shared_input_components_android_keyboard_and_numeric_editing.txt](sources/02_shared_input_components_android_keyboard_and_numeric_editing.txt) | S25 (11), S29 (1), S30 (2). [Record](phases/02.md) | 1.14 and owner acceptance | In progress as [revised sub-prompts 2.0–2.8](#consolidated-prompt-02-sub-prompts). 2.0–2.3 complete in `5.1.1`–`5.1.4`; 2.4 released in [5.1.5](https://github.com/Iceessence/Planaday/releases/tag/v5.1.5-rc.1) (open visual redesigns moved to `2.4.1`–`2.4.9`); 2.4-F1 complete in [5.1.6](https://github.com/Iceessence/Planaday/releases/tag/v5.1.6-rc.1); **2.4.1 complete in [5.1.7](https://github.com/Iceessence/Planaday/releases/tag/v5.1.7-rc.1)** (`0/310` foundation gate); **2.4.1A1 published in [5.1.8](https://github.com/Iceessence/Planaday/releases/tag/v5.1.8-rc.1)** (not yet on Verified); `2.4.1A2`–`2.4.1A11` and `2.4.2`–`2.8` not started | 2.0–2.4, 2.4-F1, 2.4.1 and 2.4.1A1 verified | Separate owner authorization for `2.4.1A2` (`5.1.9`). Verified promotion of `5.1.8` needs the owner actions in [repository protection §3](REPOSITORY_PROTECTION.md#3-owner-actions). Completion release `5.2.0` at `2.8`; intermediate releases use `5.1.x`. [Handoff](DEVELOPMENT_HANDOFF.md#active-handoff) |
+| 02 | Shared input components, Android keyboard and numeric editing | [sources/02_shared_input_components_android_keyboard_and_numeric_editing.txt](sources/02_shared_input_components_android_keyboard_and_numeric_editing.txt) | S25 (11), S29 (1), S30 (2). [Record](phases/02.md) | 1.14 and owner acceptance | In progress as [revised sub-prompts 2.0–2.8](#consolidated-prompt-02-sub-prompts). 2.0–2.3 complete in `5.1.1`–`5.1.4`; 2.4 released in [5.1.5](https://github.com/Iceessence/Planaday/releases/tag/v5.1.5-rc.1) (open visual redesigns moved to `2.4.1`–`2.4.9`); 2.4-F1 complete in [5.1.6](https://github.com/Iceessence/Planaday/releases/tag/v5.1.6-rc.1); **2.4.1 complete in [5.1.7](https://github.com/Iceessence/Planaday/releases/tag/v5.1.7-rc.1)** (`0/310` foundation gate); **2.4.1A1 published in [5.1.8](https://github.com/Iceessence/Planaday/releases/tag/v5.1.8-rc.1)** (not yet on Verified); `2.4.1A2`–`2.4.1A11` and `2.4.2`–`2.8` not started | 2.0–2.4, 2.4-F1, 2.4.1 and 2.4.1A1 verified (5.1.8 AI Verified at sequence 15); maintenance assignment 2.4.1A1-M1 (`5.1.9`) in progress | Separate owner authorization for `2.4.1A2` (`5.1.10`). Completion release `5.2.0` at `2.8`; intermediate releases use `5.1.x`. [Handoff](DEVELOPMENT_HANDOFF.md#active-handoff) |
 | 03 | Responsive layouts, Chores usability, accessibility and shared UI | [sources/03_responsive_layouts_chores_usability_accessibility_and_shared_ui.txt](sources/03_responsive_layouts_chores_usability_accessibility_and_shared_ui.txt) | S08 (5), S24 (1), S26 (14), S29 (5), S30 (4). [Record](phases/03.md) | 1.14, 02 | Not started | Not verified | Preceding batches |
 | 04 | Native music playback, broken artwork and player reliability | [sources/04_native_music_playback_broken_artwork_and_player_reliability.txt](sources/04_native_music_playback_broken_artwork_and_player_reliability.txt) | S01 (3), S02 (1), S08 (1), S27 (15), S29 (5), S30 (2). [Record](phases/04.md) | 1.14, 02–03 | Not started | Not verified | Preceding batches |
 | 05 | Native alarms, timers, stopwatch and clock reliability | [sources/05_native_alarms_timers_stopwatch_and_clock_reliability.txt](sources/05_native_alarms_timers_stopwatch_and_clock_reliability.txt) | S01 (1), S05 (15). [Record](phases/05.md) | 1.14, 02–04 | Not started | Not verified | Preceding batches |

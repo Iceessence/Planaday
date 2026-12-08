@@ -73,6 +73,20 @@ The CI job `capability-gate` runs `verify` on every push.
 | Verified channel | 5.1.7, sequence 13 |
 | Regeneration | Reproduced byte for byte from the tag (`baseline.mjs verify --regenerate`) |
 
+### The 5.1.8 baseline (recorded 2026-12-07, after AI Verified promotion)
+
+| Field | Value |
+| --- | --- |
+| Tag | `v5.1.8-rc.1` |
+| Source commit | `47213b6d29ae8e17d6f637a473ba98d6bbaf837a` |
+| Manifest SHA-256 | `e8c571b3c2b40197c16276a1ea785e70a509c5a0f638e8f9e7c03d62459b1fc3`, equal to the release's `capability-manifest.json` |
+| Published `SHA256SUMS.txt` SHA-256 | `321ea9423ae998a2a5fad257af3c3796b1b0b4f00d813d8ed258741755bd4826` |
+| Android APK (version code 5255) | `ae64e3bf4b3ebc5681ddc02ff0dd6984f00e159938b77ab026a6d6ddaaaf7166` |
+| Windows portable | `0f19374544101d01d23e6ce365384c6a466cefdc8494987ffab8900d617b3718` |
+| Verified channel | 5.1.8, sequence 15 (AI Verified, GOV-2026-12-07) |
+| Counts | 7 presentations, 59 modules, 62 views, 56 actions, 125 settings, 19 widgets, 44 surfaces, 23 Settings Center categories, 10 containers, 445 nested pieces, 100 record types, 3 database versions, 12 critical workflows, 150 test files, 4 workflows. Against 5.1.7: nothing removed. |
+| Regeneration | Reproduced byte for byte from the tag (`baseline.mjs verify --regenerate`) |
+
 ## 3. Integrity: a candidate cannot redefine its own baseline
 
 - **Append-only, judged by the trusted copy.** The policy gate reads `index.json` from the last Verified release's tag and from the candidate. Every trusted entry must be present and byte-identical in the candidate. A candidate may add entries only for versions before its own, so a release never records its own baseline. Every manifest must match its hash and name its own release.

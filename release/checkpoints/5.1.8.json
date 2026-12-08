@@ -1,9 +1,9 @@
 {
  "schema": 1,
- "generatedAt": "2026-12-07T21:20:22.633Z",
+ "generatedAt": "2026-12-08T01:27:59.794Z",
  "version": "5.1.8",
- "head": "33c7fb412912c2c32b5a7ef242335292858afb6c",
- "originMain": "33c7fb412912c2c32b5a7ef242335292858afb6c",
+ "head": "dc6c867ea9bedd119346f81a58ca3914fe82ea77",
+ "originMain": "dc6c867ea9bedd119346f81a58ca3914fe82ea77",
  "dirty": true,
  "source": "47213b6d29ae8e17d6f637a473ba98d6bbaf837a",
  "acceptance": {
@@ -99,12 +99,12 @@
   "sameImage": true
  },
  "channel": {
-  "version": "5.1.7",
-  "sequence": 14,
-  "expires": "2027-01-06T20:52:53Z"
+  "version": "5.1.8",
+  "sequence": 15,
+  "expires": "2027-01-07T01:26:50Z"
  },
  "channelInput": true,
- "next": "Promote to the verified channel: npm run release:promote -- --tag v5.1.8-rc.1 (workflow dry run, then the real run; no separate owner approval under the Prompt 1.12 policy).",
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
  "ownerAuthorizationRequired": [
   "Docker latest or stable promotion",
   "any production deployment",

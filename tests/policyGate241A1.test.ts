@@ -13,6 +13,9 @@ const baselineBytes = read('release/baselines/manifests/5.1.7.json');
 const baseline = JSON.parse(baselineBytes.toString('utf8'));
 const index = JSON.parse(read('release/baselines/index.json').toString('utf8'));
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+// The candidate the recorded index is judged for: one patch after the newest recorded baseline.
+const newest = index.baselines.map((e: { version: string }) => e.version.split('.').map(Number)).sort((a: number[], b: number[]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).pop() as number[];
+const nextCandidate = `${newest[0]}.${newest[1]}.${newest[2] + 1}`;
 const candidateFrom = (edit: (m: typeof baseline) => void = () => {}) => { const m = clone(baseline); m.release = { ...m.release, version: '5.1.8' }; edit(m); return m; };
 
 describe('the recorded 5.1.7 baseline', () => {
@@ -28,26 +31,26 @@ describe('the recorded 5.1.7 baseline', () => {
   });
 
   it('passes the index check unchanged', () => {
-    expect(gate.verifyBaselineIndex({ trusted: index, candidate: index, candidateVersion: '5.1.8', manifestBytes: read })).toEqual([]);
+    expect(gate.verifyBaselineIndex({ trusted: index, candidate: index, candidateVersion: nextCandidate, manifestBytes: read })).toEqual([]);
   });
 });
 
 describe('negative control: tampered baseline', () => {
   it('rejects a baseline manifest edited to drop a capability (hash mismatch)', () => {
     const edited = Buffer.from(JSON.stringify({ ...baseline, actions: baseline.actions.slice(1) }));
-    const problems = gate.verifyBaselineIndex({ trusted: index, candidate: index, candidateVersion: '5.1.8', manifestBytes: (f: string) => (f.endsWith('5.1.7.json') ? edited : read(f)) });
+    const problems = gate.verifyBaselineIndex({ trusted: index, candidate: index, candidateVersion: nextCandidate, manifestBytes: (f: string) => (f.endsWith('5.1.7.json') ? edited : read(f)) });
     expect(problems.join('\n')).toMatch(/does not match its recorded SHA-256/);
   });
 
   it('rejects an index entry rewritten to a new hash, a removed entry and a self-recorded baseline', () => {
     const rewritten = clone(index);
     rewritten.baselines[0].manifestSha256 = '0'.repeat(64);
-    expect(gate.verifyBaselineIndex({ trusted: index, candidate: rewritten, candidateVersion: '5.1.8', manifestBytes: read }).join('\n')).toMatch(/The baseline of 5\.1\.7 was changed/);
+    expect(gate.verifyBaselineIndex({ trusted: index, candidate: rewritten, candidateVersion: nextCandidate, manifestBytes: read }).join('\n')).toMatch(/The baseline of 5\.1\.7 was changed/);
     const removed = { ...index, baselines: [] };
-    expect(gate.verifyBaselineIndex({ trusted: index, candidate: removed, candidateVersion: '5.1.8', manifestBytes: read }).join('\n')).toMatch(/was removed/);
+    expect(gate.verifyBaselineIndex({ trusted: index, candidate: removed, candidateVersion: nextCandidate, manifestBytes: read }).join('\n')).toMatch(/was removed/);
     const own = clone(index);
-    own.baselines.push({ ...own.baselines[0], version: '5.1.8', tag: 'v5.1.8-rc.1' });
-    expect(gate.verifyBaselineIndex({ trusted: index, candidate: own, candidateVersion: '5.1.8', manifestBytes: read }).join('\n')).toMatch(/never records its own baseline/);
+    own.baselines.push({ ...own.baselines[0], version: nextCandidate, tag: `v${nextCandidate}-rc.1` });
+    expect(gate.verifyBaselineIndex({ trusted: index, candidate: own, candidateVersion: nextCandidate, manifestBytes: read }).join('\n')).toMatch(/never records its own baseline/);
   });
 
   it('fails a candidate that removed a capability, and accepts one only with an authorized retirement', () => {

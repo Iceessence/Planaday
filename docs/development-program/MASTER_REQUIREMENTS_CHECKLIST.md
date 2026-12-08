@@ -46,7 +46,7 @@ The owner confirmed full-screen delivery and controls on 5.0.6 and reported exce
 
 ## Phase 02 protection additions
 
-The protection assignments `2.4.1A1`–`2.4.1A11` (`5.1.8`–`5.1.18`, inserted December 7, 2026) add requirements without replacing any of the 772 archived source IDs or the Phase 02 supplemental groups. Their IDs, statuses and evidence are kept in [`release/policy/requirements.json`](../../release/policy/requirements.json) and rendered as the [requirements matrix](REQUIREMENTS_MATRIX.md), which the release policy gate checks. A requirement there is never closed by documentation alone.
+The protection assignments `2.4.1A1`–`2.4.1A11` (inserted December 7, 2026 as `5.1.8`–`5.1.18`; from `2.4.1A2` one patch later since GOV-2026-12-07) and maintenance assignment `2.4.1A1-M1` (`5.1.9`) add requirements without replacing any of the 772 archived source IDs or the Phase 02 supplemental groups. Their IDs, statuses and evidence are kept in [`release/policy/requirements.json`](../../release/policy/requirements.json) and rendered as the [requirements matrix](REQUIREMENTS_MATRIX.md), which the release policy gate checks. A requirement there is never closed by documentation alone.
 
 ## Tracking work against the prompt
 

@@ -929,13 +929,15 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "release/checkpoints/5.1.8.json",
         "release/channel/inputs/5.1.8.json",
-        "docs/development-program/phases/02.md"
+        "release/baselines/index.json",
+        "docs/development-program/phases/02.md",
+        "docs/development-program/RELEASE_CHECKPOINTS.md"
       ],
-      "notes": "Published as the v5.1.8-rc.1 prerelease from 47213b6 and verified without signing in. Verified promotion waits for the owner actions in REPOSITORY_PROTECTION.md section 3 and an independent approval (A1-S4)."
+      "notes": "Published as the v5.1.8-rc.1 prerelease from 47213b6 and verified without signing in. Promoted automatically as AI Verified under GOV-2026-12-07 (run 47962440958, sequence 15) with no human approval; the capability baseline is recorded. Owner physical-device testing is pending."
     },
     {
       "id": "COMMON-50",
@@ -944,11 +946,13 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "blocked",
+      "status": "verified",
       "evidence": [
-        "docs/development-program/REPOSITORY_PROTECTION.md"
+        "docs/development-program/TESTING_AND_VERIFICATION.md",
+        "docs/development-program/RELEASE_CHECKPOINTS.md",
+        "release/checkpoints/5.1.8.json"
       ],
-      "notes": "Blocked on owner action: the in-app update to 5.1.8 can be verified only after 5.1.8 is on the Verified channel, which needs the independent approval of A1-S4. The Verified channel stays on 5.1.7."
+      "notes": "Published 5.1.7 on a disposable Android 17 emulator and on an isolated Windows 11 profile found 5.1.8 on the Verified channel (sequence 15) through Settings > Software Updates, verified the download, installed it and recorded \"Verified after restart: running 5.1.8\". The update on the owner's own devices is part of the pending physical-device testing."
     },
     {
       "id": "COMMON-51",
@@ -1051,15 +1055,16 @@
       "stage": "GOV-2026-12-07",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "release/policy/governance.json",
         "scripts/policy/ai-verified.mjs",
         "scripts/policy/policy-gate.mjs",
         ".github/workflows/promote-verified.yml",
-        "tests/aiVerifiedGovernance.test.ts"
+        "tests/aiVerifiedGovernance.test.ts",
+        "docs/development-program/RELEASE_CHECKPOINTS.md"
       ],
-      "notes": "The promote-mode gate and the workflow job ai-verified decide promotion; approval jobs run only when the governance record requires them."
+      "notes": "The promote-mode gate and the workflow job ai-verified decide promotion; approval jobs run only when the governance record requires them. Exercised on 5.1.8: dry run 47962199147 and real run 47962440958 ran ai-verified and promote, with both approval jobs skipped."
     },
     {
       "id": "GOV-02",
@@ -1100,11 +1105,15 @@
       "stage": "GOV-2026-12-07",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "requested",
+      "status": "verified",
       "evidence": [
-        "release/channel/inputs/5.1.8.json"
+        "release/channel/inputs/5.1.8.json",
+        "release/checkpoints/5.1.8.json",
+        "release/baselines/index.json",
+        "docs/development-program/RELEASE_CHECKPOINTS.md",
+        "docs/development-program/TESTING_AND_VERIFICATION.md"
       ],
-      "notes": "Without rebuilding or replacing any published 5.1.8 asset."
+      "notes": "Promoted at sequence 15 (run 47962440958) without approval and without rebuilding: release:verify checked the 6 original files before and after, and the channel document was added as a new asset. Published 5.1.7 on Android and Windows discovered and installed it."
     },
     {
       "id": "GOV-05",
@@ -1146,9 +1155,13 @@
       "stage": "GOV-2026-12-07",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Prompt 02 stays at 5.2.0."
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/PROMPT_INDEX.md",
+        "docs/development-program/phases/02.md",
+        "docs/development-program/DEVELOPMENT_HANDOFF.md"
+      ],
+      "notes": "2.4.1A1-M1 takes 5.1.9; 2.4.1A2 to 2.7.2 move one patch later (5.1.10 to 5.1.39); 2.8 stays at 5.2.0. Closed when 5.1.9 is published."
     }
   ]
 }

@@ -1,0 +1,6175 @@
+{
+ "format": "planaday-capability-manifest",
+ "formatVersion": 1,
+ "release": {
+  "version": "5.1.8",
+  "tag": "v5.1.8-rc.1",
+  "sourceCommit": "47213b6d29ae8e17d6f637a473ba98d6bbaf837a"
+ },
+ "platforms": {
+  "android": {
+   "applicationId": "com.dayplana.planner",
+   "minSdk": 23,
+   "targetSdk": 37,
+   "permissions": [
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.ACCESS_LOCAL_NETWORK",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.CAMERA",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+    "android.permission.INTERNET",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
+    "android.permission.SCHEDULE_EXACT_ALARM",
+    "android.permission.USE_FULL_SCREEN_INTENT",
+    "android.permission.VIBRATE",
+    "android.permission.WAKE_LOCK"
+   ],
+   "forbiddenPermissions": [
+    "android.permission.DELETE_PACKAGES",
+    "android.permission.INSTALL_PACKAGES"
+   ]
+  },
+  "windows": {
+   "architecture": "x64",
+   "storageOrigin": "http://127.0.0.1:41932"
+  },
+  "server": {
+   "image": "ghcr.io/iceessence/planaday",
+   "syncProtocolVersion": 2
+  }
+ },
+ "presentations": [
+  {
+   "id": "advanced",
+   "status": "delivered",
+   "revision": "9f05a8e82f3045b9"
+  },
+  {
+   "id": "computer",
+   "status": "delivered",
+   "revision": "697eb83891858b35"
+  },
+  {
+   "id": "custom",
+   "status": "planned",
+   "revision": "c3b3d63588cfc022"
+  },
+  {
+   "id": "game_menu",
+   "status": "delivered",
+   "revision": "37b18f9335bcb4ae"
+  },
+  {
+   "id": "minimalist",
+   "status": "planned",
+   "revision": "a5c8c452545064e9"
+  },
+  {
+   "id": "phone",
+   "status": "delivered",
+   "revision": "be9ac4af125af2ed"
+  },
+  {
+   "id": "simple",
+   "status": "delivered",
+   "revision": "3827ca9ed6424796"
+  }
+ ],
+ "modules": [
+  {
+   "id": "ai_assistant",
+   "revision": "d9f50544fc214908",
+   "views": [
+    "ai_assistant"
+   ],
+   "actions": [
+    "ai_assistant.ask"
+   ],
+   "settings": [
+    "ai_assistant.connection"
+   ],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "ai_assistant/action:ai_assistant.ask",
+    "ai_assistant/form:AiAssistantView-form-1",
+    "ai_assistant/tab:assistant",
+    "ai_assistant/tab:setup"
+   ]
+  },
+  {
+   "id": "all_in_one",
+   "revision": "5769830fd0822fd9",
+   "views": [
+    "all_in_one"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": []
+  },
+  {
+   "id": "automations",
+   "revision": "93bb33ddc0656499",
+   "views": [
+    "automations"
+   ],
+   "actions": [
+    "automations.open"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "automations/form:dp-automation-create-form",
+    "automations/sheet:new-automation-rule"
+   ]
+  },
+  {
+   "id": "book_writing",
+   "revision": "7ba7a33302f8a555",
+   "views": [
+    "book_writing"
+   ],
+   "actions": [
+    "book_writing.createChapter"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "book_writing/action:book_writing.createChapter",
+    "book_writing/tab:arcs",
+    "book_writing/tab:characters",
+    "book_writing/tab:continuity",
+    "book_writing/tab:manuscript",
+    "book_writing/tab:world"
+   ]
+  },
+  {
+   "id": "calculator",
+   "revision": "548d15c149945302",
+   "views": [
+    "calculator"
+   ],
+   "actions": [
+    "calculator.open"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "calculator/tab:cartesian",
+    "calculator/tab:currency",
+    "calculator/tab:graph",
+    "calculator/tab:ineq_gt",
+    "calculator/tab:ineq_lt",
+    "calculator/tab:parametric",
+    "calculator/tab:polar",
+    "calculator/tab:scientific",
+    "calculator/tab:standard",
+    "calculator/tab:units"
+   ]
+  },
+  {
+   "id": "calendar",
+   "revision": "e6d85c9b394d7491",
+   "views": [
+    "calendar"
+   ],
+   "actions": [
+    "calendar.createEvent",
+    "calendar.goToday"
+   ],
+   "settings": [
+    "calendar.dateClick",
+    "calendar.defaults.eventDuration",
+    "calendar.display.chorePills",
+    "calendar.display.compactHeader",
+    "calendar.display.dayWidth",
+    "calendar.display.taskPills",
+    "calendar.display.weekNumbers",
+    "calendar.grid.endHour",
+    "calendar.grid.interval",
+    "calendar.grid.lineStyle",
+    "calendar.grid.major",
+    "calendar.grid.majorInterval",
+    "calendar.grid.minor",
+    "calendar.grid.opacity",
+    "calendar.grid.startHour",
+    "calendar.grid.thickness",
+    "calendar.overlap",
+    "calendar.panel",
+    "calendar.scroll.horizontal",
+    "calendar.scroll.vertical",
+    "calendar.text.adaptive"
+   ],
+   "widgets": [
+    "next_event"
+   ],
+   "surfaces": [],
+   "nested": [
+    "calendar/action:calendar.createEvent",
+    "calendar/confirm:FlowCalendarView-confirm-1",
+    "calendar/form:dp-cal-event-form",
+    "calendar/sheet:FlowCalendarView-sheet-1",
+    "calendar/sheet:FlowCalendarView-sheet-2",
+    "calendar/sheet:FlowCalendarView-sheet-3",
+    "calendar/sheet:FlowCalendarView-sheet-4",
+    "calendar/sheet:FlowCalendarView-sheet-5",
+    "calendar/sheet:conflict-inspector",
+    "calendar/tab:delete"
+   ]
+  },
+  {
+   "id": "chores",
+   "revision": "50ccdc53bc144bee",
+   "views": [
+    "chores"
+   ],
+   "actions": [
+    "chores.create",
+    "chores.roomHealth"
+   ],
+   "settings": [
+    "chores.defaults.autoDeduct",
+    "chores.defaults.recurrence",
+    "chores.defaults.recurrenceUnit",
+    "chores.defaults.room",
+    "chores.defaults.snoozeUnit",
+    "chores.defaults.snoozeValue",
+    "chores.display.explanation",
+    "chores.display.freshness",
+    "chores.reminderTime",
+    "chores.reminders",
+    "chores.titleClick"
+   ],
+   "widgets": [
+    "due_chores",
+    "recommended_chore"
+   ],
+   "surfaces": [
+    "chores.action.create",
+    "chores.action.export",
+    "chores.action.replayDate",
+    "chores.action.search",
+    "chores.section.analytics",
+    "chores.section.filters",
+    "chores.section.roomHealth"
+   ],
+   "nested": [
+    "chores/action:chores.create",
+    "chores/form:ChoresView-form-1",
+    "chores/form:dp-chore-add-form",
+    "chores/sheet:ChoresView-sheet-1",
+    "chores/sheet:ChoresView-sheet-2",
+    "chores/sheet:ChoresView-sheet-3",
+    "chores/sheet:ChoresView-sheet-4",
+    "chores/sheet:ChoresView-sheet-5",
+    "chores/sheet:new-chore",
+    "chores/sheet:replay-another-date",
+    "chores/sheet:sort-filter-chores",
+    "chores/tab:custom",
+    "chores/tab:duration",
+    "chores/tab:until"
+   ]
+  },
+  {
+   "id": "code_studio",
+   "revision": "0b05186a73ada823",
+   "views": [
+    "code_studio"
+   ],
+   "actions": [
+    "code_studio.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "code_studio/action:code_studio.create"
+   ]
+  },
+  {
+   "id": "countdown",
+   "revision": "fdd8846b4ca983fc",
+   "views": [
+    "countdown"
+   ],
+   "actions": [
+    "countdown.create"
+   ],
+   "settings": [],
+   "widgets": [
+    "countdowns"
+   ],
+   "surfaces": [],
+   "nested": [
+    "countdown/action:countdown.create",
+    "countdown/action:events.create",
+    "countdown/dialog:edit-countdown",
+    "countdown/dialog:edit-life-event-occasion",
+    "countdown/form:LifeEventsView-form-1",
+    "countdown/form:LifeEventsView-form-2",
+    "countdown/form:dp-countdown-edit-form",
+    "countdown/form:dp-occasion-edit-form",
+    "countdown/tab:countdowns",
+    "countdown/tab:occasions"
+   ]
+  },
+  {
+   "id": "custom_tab",
+   "revision": "866a13f6825aec5f",
+   "views": [
+    "custom_tab"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "custom_tab/form:CustomTabView-form-1",
+    "custom_tab/form:CustomTabView-form-2"
+   ]
+  },
+  {
+   "id": "diary",
+   "revision": "7fe949aad515b7d9",
+   "views": [
+    "diary"
+   ],
+   "actions": [
+    "diary.write"
+   ],
+   "settings": [
+    "diary.panel"
+   ],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "diary/action:diary.write"
+   ]
+  },
+  {
+   "id": "digital_planner",
+   "revision": "163765684dc802f7",
+   "views": [
+    "digital_planner"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": []
+  },
+  {
+   "id": "events",
+   "revision": "362ec99bd4133527",
+   "views": [
+    "events"
+   ],
+   "actions": [
+    "events.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "events/action:countdown.create",
+    "events/action:events.create",
+    "events/dialog:edit-countdown",
+    "events/dialog:edit-life-event-occasion",
+    "events/form:LifeEventsView-form-1",
+    "events/form:LifeEventsView-form-2",
+    "events/form:dp-countdown-edit-form",
+    "events/form:dp-occasion-edit-form",
+    "events/tab:countdowns",
+    "events/tab:occasions"
+   ]
+  },
+  {
+   "id": "files",
+   "revision": "19f3e6b07a5a47ef",
+   "views": [
+    "files"
+   ],
+   "actions": [
+    "files.open"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": []
+  },
+  {
+   "id": "finance",
+   "revision": "85cc6e35e450923d",
+   "views": [
+    "finance"
+   ],
+   "actions": [
+    "finance.createExpense"
+   ],
+   "settings": [
+    "finance.currency"
+   ],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "finance/action:finance.createExpense",
+    "finance/dialog:edit-bill-subscription",
+    "finance/dialog:edit-budget-envelope",
+    "finance/dialog:edit-expense",
+    "finance/form:FinanceView-form-1",
+    "finance/form:FinanceView-form-2",
+    "finance/form:FinanceView-form-3",
+    "finance/form:FinanceView-form-4",
+    "finance/form:dp-bill-edit-form",
+    "finance/form:dp-envelope-edit-form",
+    "finance/form:dp-expense-add-form",
+    "finance/form:dp-expense-edit-form",
+    "finance/sheet:log-expense"
+   ]
+  },
+  {
+   "id": "game_dev",
+   "revision": "1baf5cdb45f728d5",
+   "views": [
+    "game_dev"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "game_dev/tab:balance",
+    "game_dev/tab:gdd",
+    "game_dev/tab:logic",
+    "game_dev/tab:progress",
+    "game_dev/tab:skills"
+   ]
+  },
+  {
+   "id": "goals",
+   "revision": "3ae530c5b911e0a9",
+   "views": [
+    "goals"
+   ],
+   "actions": [
+    "goals.create"
+   ],
+   "settings": [],
+   "widgets": [
+    "top_goal"
+   ],
+   "surfaces": [
+    "goals.action.create",
+    "goals.action.search",
+    "goals.section.nextMilestone",
+    "goals.section.reached",
+    "goals.section.summary"
+   ],
+   "nested": [
+    "goals/action:goals.create",
+    "goals/action:habits.create",
+    "goals/dialog:edit-goal",
+    "goals/dialog:edit-habit",
+    "goals/dialog:edit-routine",
+    "goals/form:GoalsHabitsView-form-1",
+    "goals/form:GoalsHabitsView-form-2",
+    "goals/form:dp-goal-add-form",
+    "goals/form:dp-goal-edit-form",
+    "goals/form:dp-habit-add-form",
+    "goals/form:dp-habit-edit-form",
+    "goals/form:dp-routine-edit-form",
+    "goals/sheet:new-goal",
+    "goals/sheet:new-habit",
+    "goals/sheet:new-routine",
+    "goals/sheet:sort-filter-habits",
+    "goals/sheet:sort-goals",
+    "goals/tab:goals",
+    "goals/tab:habits"
+   ]
+  },
+  {
+   "id": "guide",
+   "revision": "fe32ab6ff7a1242e",
+   "views": [
+    "guide"
+   ],
+   "actions": [
+    "guide.open"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": []
+  },
+  {
+   "id": "habits",
+   "revision": "143408aa8aa5ee4a",
+   "views": [
+    "habits"
+   ],
+   "actions": [
+    "habits.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [
+    "habits.action.create",
+    "habits.action.excuse",
+    "habits.action.search",
+    "habits.section.routines",
+    "habits.section.streaks",
+    "habits.section.summary",
+    "habits.section.week"
+   ],
+   "nested": [
+    "habits/action:goals.create",
+    "habits/action:habits.create",
+    "habits/dialog:edit-goal",
+    "habits/dialog:edit-habit",
+    "habits/dialog:edit-routine",
+    "habits/form:GoalsHabitsView-form-1",
+    "habits/form:GoalsHabitsView-form-2",
+    "habits/form:dp-goal-add-form",
+    "habits/form:dp-goal-edit-form",
+    "habits/form:dp-habit-add-form",
+    "habits/form:dp-habit-edit-form",
+    "habits/form:dp-routine-edit-form",
+    "habits/sheet:new-goal",
+    "habits/sheet:new-habit",
+    "habits/sheet:new-routine",
+    "habits/sheet:sort-filter-habits",
+    "habits/sheet:sort-goals",
+    "habits/tab:goals",
+    "habits/tab:habits"
+   ]
+  },
+  {
+   "id": "health",
+   "revision": "8a2ce447b0ab69fc",
+   "views": [
+    "health"
+   ],
+   "actions": [
+    "health.addMedication"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "health/action:health.addMedication",
+    "health/action:household.addMember",
+    "health/dialog:edit-medication",
+    "health/form:HouseholdHealthView-form-1",
+    "health/form:dp-med-add-form",
+    "health/form:dp-med-edit-form",
+    "health/form:dp-member-add-form",
+    "health/sheet:add-household-member",
+    "health/sheet:add-medication",
+    "health/tab:household"
+   ]
+  },
+  {
+   "id": "history",
+   "revision": "10e8d0c2b6006848",
+   "views": [
+    "history"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "history/dialog:HistoryView-dialog-1"
+   ]
+  },
+  {
+   "id": "home",
+   "revision": "771453bb6359f094",
+   "views": [
+    "home"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [
+    "kpis",
+    "timers",
+    "upcoming"
+   ],
+   "surfaces": [],
+   "nested": [
+    "home/form:HomeDashboard-form-1",
+    "home/tab:duration",
+    "home/tab:until"
+   ]
+  },
+  {
+   "id": "home_assets",
+   "revision": "d2c35ce2fd0f142f",
+   "views": [
+    "home_assets"
+   ],
+   "actions": [
+    "home_assets.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "home_assets/action:home_assets.create",
+    "home_assets/action:people.create",
+    "home_assets/action:travel.createTrip",
+    "home_assets/dialog:TravelPeopleHomeView-dialog-1",
+    "home_assets/form:TravelPeopleHomeView-form-1",
+    "home_assets/form:TravelPeopleHomeView-form-2",
+    "home_assets/form:TravelPeopleHomeView-form-3",
+    "home_assets/form:TravelPeopleHomeView-form-4",
+    "home_assets/form:TravelPeopleHomeView-form-5",
+    "home_assets/form:TravelPeopleHomeView-form-6",
+    "home_assets/form:dp-person-add-form",
+    "home_assets/form:dp-trip-add-form",
+    "home_assets/sheet:add-a-person",
+    "home_assets/sheet:plan-a-trip",
+    "home_assets/tab:people",
+    "home_assets/tab:travel"
+   ]
+  },
+  {
+   "id": "household",
+   "revision": "d7bc1b1ea40914f9",
+   "views": [
+    "household"
+   ],
+   "actions": [
+    "household.addMember"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "household/action:health.addMedication",
+    "household/action:household.addMember",
+    "household/dialog:edit-medication",
+    "household/form:HouseholdHealthView-form-1",
+    "household/form:dp-med-add-form",
+    "household/form:dp-med-edit-form",
+    "household/form:dp-member-add-form",
+    "household/sheet:add-household-member",
+    "household/sheet:add-medication",
+    "household/tab:household"
+   ]
+  },
+  {
+   "id": "insights",
+   "revision": "ef42673626bf9e75",
+   "views": [
+    "insights"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "insights/form:StudioExtrasView-form-1",
+    "insights/form:dp-space-add-form",
+    "insights/sheet:new-space",
+    "insights/tab:insights",
+    "insights/tab:rituals",
+    "insights/tab:spaces"
+   ]
+  },
+  {
+   "id": "kanban",
+   "revision": "27f844d959c0c037",
+   "views": [
+    "kanban"
+   ],
+   "actions": [
+    "kanban.createCard"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "kanban/action:kanban.createCard"
+   ]
+  },
+  {
+   "id": "lab",
+   "revision": "dde2b99d74b3aba3",
+   "views": [
+    "lab"
+   ],
+   "actions": [
+    "lab.open"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "lab/form:LabWetNirView-form-1",
+    "lab/form:LabWorkspaceView-form-1",
+    "lab/form:LabWorkspaceView-form-10",
+    "lab/form:LabWorkspaceView-form-11",
+    "lab/form:LabWorkspaceView-form-12",
+    "lab/form:LabWorkspaceView-form-13",
+    "lab/form:LabWorkspaceView-form-2",
+    "lab/form:LabWorkspaceView-form-3",
+    "lab/form:LabWorkspaceView-form-4",
+    "lab/form:LabWorkspaceView-form-5",
+    "lab/form:LabWorkspaceView-form-6",
+    "lab/form:LabWorkspaceView-form-7",
+    "lab/form:LabWorkspaceView-form-8",
+    "lab/form:LabWorkspaceView-form-9"
+   ]
+  },
+  {
+   "id": "learning",
+   "revision": "7de43744400a0ff0",
+   "views": [
+    "learning"
+   ],
+   "actions": [
+    "learning.createCard"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "learning/action:learning.createCard",
+    "learning/form:LearningMediaView-form-1",
+    "learning/form:LearningMediaView-form-2",
+    "learning/form:LearningMediaView-form-3",
+    "learning/tab:learning"
+   ]
+  },
+  {
+   "id": "meals",
+   "revision": "cf30e4c2f213d1b9",
+   "views": [
+    "meals"
+   ],
+   "actions": [
+    "meals.log"
+   ],
+   "settings": [],
+   "widgets": [
+    "meals"
+   ],
+   "surfaces": [],
+   "nested": [
+    "meals/action:meals.log",
+    "meals/form:dp-food-log-form",
+    "meals/sheet:log-meal-or-drink"
+   ]
+  },
+  {
+   "id": "media",
+   "revision": "b022e8ff5a03a90f",
+   "views": [
+    "media"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "media/action:learning.createCard",
+    "media/form:LearningMediaView-form-1",
+    "media/form:LearningMediaView-form-2",
+    "media/form:LearningMediaView-form-3",
+    "media/tab:learning"
+   ]
+  },
+  {
+   "id": "music",
+   "revision": "59f685adff772444",
+   "views": [
+    "music"
+   ],
+   "actions": [
+    "music.next",
+    "music.playPause",
+    "music.previous",
+    "music.search",
+    "music.shuffle"
+   ],
+   "settings": [
+    "music.audio"
+   ],
+   "widgets": [
+    "now_playing"
+   ],
+   "surfaces": [],
+   "nested": [
+    "music/confirm:MusicView-confirm-1",
+    "music/confirm:discard-this-smart-playlist",
+    "music/form:MusicArtistCreditControls-form-1",
+    "music/form:MusicView-form-1",
+    "music/form:PlaylistManagerModal-form-1",
+    "music/form:SmartPlaylistBuilderModal-form-1",
+    "music/sheet:continue-this-shuffle",
+    "music/tab:albums",
+    "music/tab:all",
+    "music/tab:artists",
+    "music/tab:compact",
+    "music/tab:diagnostics",
+    "music/tab:discover",
+    "music/tab:downloads",
+    "music/tab:existing",
+    "music/tab:explore",
+    "music/tab:favorites",
+    "music/tab:genres",
+    "music/tab:library",
+    "music/tab:new",
+    "music/tab:no_repeat",
+    "music/tab:playlists",
+    "music/tab:pure",
+    "music/tab:radio",
+    "music/tab:rating_queue",
+    "music/tab:separate",
+    "music/tab:servers",
+    "music/tab:stats"
+   ]
+  },
+  {
+   "id": "notes",
+   "revision": "67dd9ce7d3745e28",
+   "views": [
+    "notes"
+   ],
+   "actions": [
+    "notes.create"
+   ],
+   "settings": [
+    "notes.editor.defaultView",
+    "notes.editor.font",
+    "notes.editor.fontSize",
+    "notes.editor.timestamp",
+    "notes.editor.width",
+    "notes.editor.wordStats"
+   ],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "notes/action:notes.create",
+    "notes/dialog:NotesView-dialog-1",
+    "notes/dialog:attachment-preview",
+    "notes/dialog:stylus-mouse-sketch-block",
+    "notes/form:NotesView-form-1"
+   ]
+  },
+  {
+   "id": "pantry",
+   "revision": "3b0768ff29c4e952",
+   "views": [
+    "pantry"
+   ],
+   "actions": [
+    "pantry.add"
+   ],
+   "settings": [],
+   "widgets": [
+    "pantry_alerts"
+   ],
+   "surfaces": [],
+   "nested": [
+    "pantry/action:pantry.add",
+    "pantry/dialog:edit-pantry-lot",
+    "pantry/form:dp-pantry-add-form",
+    "pantry/form:dp-pantry-edit-form",
+    "pantry/sheet:add-pantry-item"
+   ]
+  },
+  {
+   "id": "pdf_studio",
+   "revision": "967af222c0c5db2b",
+   "views": [
+    "pdf_studio"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": []
+  },
+  {
+   "id": "people",
+   "revision": "f98ecff20c81b2b6",
+   "views": [
+    "people"
+   ],
+   "actions": [
+    "people.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "people/action:home_assets.create",
+    "people/action:people.create",
+    "people/action:travel.createTrip",
+    "people/dialog:TravelPeopleHomeView-dialog-1",
+    "people/form:TravelPeopleHomeView-form-1",
+    "people/form:TravelPeopleHomeView-form-2",
+    "people/form:TravelPeopleHomeView-form-3",
+    "people/form:TravelPeopleHomeView-form-4",
+    "people/form:TravelPeopleHomeView-form-5",
+    "people/form:TravelPeopleHomeView-form-6",
+    "people/form:dp-person-add-form",
+    "people/form:dp-trip-add-form",
+    "people/sheet:add-a-person",
+    "people/sheet:plan-a-trip",
+    "people/tab:people",
+    "people/tab:travel"
+   ]
+  },
+  {
+   "id": "photo_studio",
+   "revision": "d9816de06825cd24",
+   "views": [
+    "photo_studio"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": []
+  },
+  {
+   "id": "planner",
+   "revision": "e86bfa34c2ce7d87",
+   "views": [
+    "planner"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "planner/form:PeriodPlannerView-form-1"
+   ]
+  },
+  {
+   "id": "presentations",
+   "revision": "a804238832094099",
+   "views": [
+    "presentations"
+   ],
+   "actions": [
+    "presentations.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "presentations/action:presentations.create"
+   ]
+  },
+  {
+   "id": "projects",
+   "revision": "910cab23d5b14a74",
+   "views": [
+    "projects"
+   ],
+   "actions": [
+    "projects.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "projects/action:projects.create",
+    "projects/tab:custom_types",
+    "projects/tab:projects"
+   ]
+  },
+  {
+   "id": "quick_glance",
+   "revision": "4cc673c00d94bb4e",
+   "views": [
+    "quick_glance"
+   ],
+   "actions": [],
+   "settings": [
+    "quick_glance.facts",
+    "quick_glance.panel"
+   ],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "quick_glance/form:QuickGlanceView-form-1",
+    "quick_glance/form:QuickGlanceView-form-2"
+   ]
+  },
+  {
+   "id": "receipts",
+   "revision": "40cb0c62e0a57975",
+   "views": [
+    "receipts"
+   ],
+   "actions": [
+    "receipts.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "receipts/action:receipts.create",
+    "receipts/dialog:ReceiptLibraryAndAnalytics-dialog-1",
+    "receipts/dialog:import-existing-document-from-planaday",
+    "receipts/dialog:safely-reverse-receipt-import",
+    "receipts/dialog:scan-printed-packaging-expiration-date",
+    "receipts/form:ReceiptLibraryAndAnalytics-form-1",
+    "receipts/form:ReceiptLibraryAndAnalytics-form-2",
+    "receipts/tab:scan"
+   ]
+  },
+  {
+   "id": "recipes",
+   "revision": "aee4b5c551e1ca00",
+   "views": [
+    "recipes"
+   ],
+   "actions": [
+    "recipes.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "recipes/action:recipes.create",
+    "recipes/dialog:RecipesView-dialog-1",
+    "recipes/dialog:bundled-cooking-density-reference-appendix-b",
+    "recipes/dialog:finish-flow-deduct-pantry-log-leftovers",
+    "recipes/dialog:smart-recipe-clipper-url-or-offline-text",
+    "recipes/form:dp-recipe-edit-form"
+   ]
+  },
+  {
+   "id": "reports",
+   "revision": "b81c250af9d3185c",
+   "views": [
+    "reports"
+   ],
+   "actions": [
+    "reports.open"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": []
+  },
+  {
+   "id": "rituals",
+   "revision": "a60eceff7e982bd6",
+   "views": [
+    "rituals"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "rituals/form:StudioExtrasView-form-1",
+    "rituals/form:dp-space-add-form",
+    "rituals/sheet:new-space",
+    "rituals/tab:insights",
+    "rituals/tab:rituals",
+    "rituals/tab:spaces"
+   ]
+  },
+  {
+   "id": "scanner",
+   "revision": "90c643ee6ab9180b",
+   "views": [
+    "scanner"
+   ],
+   "actions": [
+    "scanner.scan"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "scanner/action:scanner.scan"
+   ]
+  },
+  {
+   "id": "settings",
+   "revision": "6e8d0a57b95b1028",
+   "views": [
+    "settings"
+   ],
+   "actions": [
+    "settings.open"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "settings/dialog:LayoutPanels-dialog-1",
+    "settings/dialog:delete-this-profile",
+    "settings/dialog:remove-device-sign-in",
+    "settings/dialog:rename-device",
+    "settings/dialog:rename-profile",
+    "settings/dialog:reset-this-screen",
+    "settings/form:AuthorizedDevices-form-1",
+    "settings/form:ConnectionManagerPanel-form-1",
+    "settings/form:ConnectionManagerPanel-form-2",
+    "settings/form:ConnectionManagerPanel-form-3",
+    "settings/form:LayoutPanels-form-1",
+    "settings/form:SettingsView-form-1",
+    "settings/tab:computer",
+    "settings/tab:connections",
+    "settings/tab:export",
+    "settings/tab:integrations",
+    "settings/tab:modules",
+    "settings/tab:music",
+    "settings/tab:notifications",
+    "settings/tab:plan",
+    "settings/tab:profiles",
+    "settings/tab:replace",
+    "settings/tab:schedule",
+    "settings/tab:sync",
+    "settings/tab:theme",
+    "settings/tab:updates"
+   ]
+  },
+  {
+   "id": "shared",
+   "revision": "a1245c2f32557acd",
+   "views": [
+    "shared"
+   ],
+   "actions": [
+    "shared.open"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "shared/form:SharedHubView-form-1",
+    "shared/form:SharedHubView-form-2",
+    "shared/form:SharedHubView-form-3",
+    "shared/form:SharedHubView-form-4",
+    "shared/form:SharedHubView-form-5",
+    "shared/tab:activity",
+    "shared/tab:family",
+    "shared/tab:items",
+    "shared/tab:shares"
+   ]
+  },
+  {
+   "id": "shopping",
+   "revision": "6d1b400e24c11485",
+   "views": [
+    "shopping"
+   ],
+   "actions": [
+    "shopping.add"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [
+    "shopping.action.create",
+    "shopping.action.parDrops",
+    "shopping.action.scan",
+    "shopping.action.search",
+    "shopping.section.quickAdd",
+    "shopping.section.stores",
+    "shopping.section.summary"
+   ],
+   "nested": [
+    "shopping/action:shopping.add",
+    "shopping/dialog:edit-grocery-item",
+    "shopping/form:GroceryView-form-1",
+    "shopping/form:dp-grocery-add-form",
+    "shopping/form:dp-grocery-edit-form",
+    "shopping/sheet:add-grocery-item",
+    "shopping/sheet:sort-filter-the-list"
+   ]
+  },
+  {
+   "id": "smart_home",
+   "revision": "242821152ebb9664",
+   "views": [
+    "smart_home"
+   ],
+   "actions": [
+    "smart_home.open"
+   ],
+   "settings": [
+    "smart_home.connection"
+   ],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "smart_home/dialog:confirm-sensitive-security-device-action",
+    "smart_home/form:SmartHomeView-form-1",
+    "smart_home/tab:controls",
+    "smart_home/tab:dashboard",
+    "smart_home/tab:energy",
+    "smart_home/tab:setup"
+   ]
+  },
+  {
+   "id": "spaces",
+   "revision": "df184f8594b95a95",
+   "views": [
+    "spaces"
+   ],
+   "actions": [],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "spaces/form:StudioExtrasView-form-1",
+    "spaces/form:dp-space-add-form",
+    "spaces/sheet:new-space",
+    "spaces/tab:insights",
+    "spaces/tab:rituals",
+    "spaces/tab:spaces"
+   ]
+  },
+  {
+   "id": "spreadsheets",
+   "revision": "2f23e049b607e33f",
+   "views": [
+    "spreadsheets"
+   ],
+   "actions": [
+    "spreadsheets.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "spreadsheets/action:spreadsheets.create",
+    "spreadsheets/dialog:print-very-large-sheet"
+   ]
+  },
+  {
+   "id": "task_calendar",
+   "revision": "3144e7ba010484b4",
+   "views": [
+    "task_calendar"
+   ],
+   "actions": [
+    "task_calendar.scheduleTask"
+   ],
+   "settings": [
+    "task_calendar.endTime",
+    "task_calendar.panel",
+    "task_calendar.pastEnd"
+   ],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "task_calendar/action:task_calendar.scheduleTask",
+    "task_calendar/form:TaskCalendarView-form-1"
+   ]
+  },
+  {
+   "id": "tasks",
+   "revision": "8a9f8059c636fb5e",
+   "views": [
+    "tasks"
+   ],
+   "actions": [
+    "tasks.create",
+    "tasks.openToday"
+   ],
+   "settings": [
+    "tasks.autoCarryOver",
+    "tasks.carryForwardSimple",
+    "tasks.defaults.estimate",
+    "tasks.defaults.priority",
+    "tasks.display.compactCards",
+    "tasks.display.estimates",
+    "tasks.display.subtaskProgress",
+    "tasks.titleClick"
+   ],
+   "widgets": [
+    "next_task",
+    "overdue",
+    "reminder"
+   ],
+   "surfaces": [
+    "tasks.action.board",
+    "tasks.action.carryForward",
+    "tasks.action.create",
+    "tasks.action.search",
+    "tasks.action.taskCalendar",
+    "tasks.section.filters",
+    "tasks.section.quickAdd",
+    "tasks.section.summary"
+   ],
+   "nested": [
+    "tasks/action:tasks.create",
+    "tasks/dialog:TasksView-dialog-1",
+    "tasks/form:TasksView-form-1",
+    "tasks/form:dp-task-add-form",
+    "tasks/menu:favorite-limit",
+    "tasks/sheet:new-task",
+    "tasks/sheet:sort-filter-tasks",
+    "tasks/tab:board"
+   ]
+  },
+  {
+   "id": "thoughts",
+   "revision": "513db3453bb216f3",
+   "views": [
+    "thoughts"
+   ],
+   "actions": [
+    "thoughts.capture"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "thoughts/action:thoughts.capture"
+   ]
+  },
+  {
+   "id": "time_suite",
+   "revision": "600e81bb2e1ec924",
+   "views": [
+    "alarms",
+    "clock",
+    "stopwatch",
+    "timers"
+   ],
+   "actions": [
+    "time.createAlarm",
+    "time.pinnedAlarms",
+    "time.startTimer",
+    "time.stopwatch",
+    "time.upcomingAlarms"
+   ],
+   "settings": [
+    "time_suite.alarm.advanceReminderEnabled",
+    "time_suite.alarm.advanceReminderMin",
+    "time_suite.alarm.countdown",
+    "time_suite.alarm.profile",
+    "time_suite.alarm.ramp",
+    "time_suite.alarm.snooze",
+    "time_suite.alarm.upcomingGroupMode",
+    "time_suite.alarm.upcomingOverview",
+    "time_suite.alarm.upcomingShowActions",
+    "time_suite.alarm.upcomingWindowHours",
+    "time_suite.bar",
+    "time_suite.clock",
+    "time_suite.notifications",
+    "time_suite.stopwatch.extremes",
+    "time_suite.stopwatch.precision",
+    "time_suite.timer.autoRepeat"
+   ],
+   "widgets": [
+    "active_timer",
+    "clock",
+    "next_alarm"
+   ],
+   "surfaces": [],
+   "nested": [
+    "alarms/action:time.createAlarm",
+    "alarms/action:time.pinnedAlarms",
+    "alarms/action:time.startTimer",
+    "alarms/action:time.upcomingAlarms",
+    "alarms/confirm:discard-alarm-changes",
+    "alarms/form:TimeSuiteView-form-1",
+    "alarms/form:dp-alarm-editor-form",
+    "alarms/menu:TimeSuiteView-menu-1",
+    "alarms/sheet:AlarmEditorSheet-sheet-1",
+    "alarms/sheet:TimeSuiteView-sheet-1",
+    "alarms/tab:alarms",
+    "alarms/tab:clock",
+    "alarms/tab:edit",
+    "alarms/tab:focus",
+    "alarms/tab:stopwatch",
+    "alarms/tab:timers",
+    "clock/action:time.createAlarm",
+    "clock/action:time.pinnedAlarms",
+    "clock/action:time.startTimer",
+    "clock/action:time.upcomingAlarms",
+    "clock/confirm:discard-alarm-changes",
+    "clock/form:TimeSuiteView-form-1",
+    "clock/form:dp-alarm-editor-form",
+    "clock/menu:TimeSuiteView-menu-1",
+    "clock/sheet:AlarmEditorSheet-sheet-1",
+    "clock/sheet:TimeSuiteView-sheet-1",
+    "clock/tab:alarms",
+    "clock/tab:clock",
+    "clock/tab:edit",
+    "clock/tab:focus",
+    "clock/tab:stopwatch",
+    "clock/tab:timers",
+    "stopwatch/action:time.createAlarm",
+    "stopwatch/action:time.pinnedAlarms",
+    "stopwatch/action:time.startTimer",
+    "stopwatch/action:time.upcomingAlarms",
+    "stopwatch/confirm:discard-alarm-changes",
+    "stopwatch/form:TimeSuiteView-form-1",
+    "stopwatch/form:dp-alarm-editor-form",
+    "stopwatch/menu:TimeSuiteView-menu-1",
+    "stopwatch/sheet:AlarmEditorSheet-sheet-1",
+    "stopwatch/sheet:TimeSuiteView-sheet-1",
+    "stopwatch/tab:alarms",
+    "stopwatch/tab:clock",
+    "stopwatch/tab:edit",
+    "stopwatch/tab:focus",
+    "stopwatch/tab:stopwatch",
+    "stopwatch/tab:timers",
+    "timers/action:time.createAlarm",
+    "timers/action:time.pinnedAlarms",
+    "timers/action:time.startTimer",
+    "timers/action:time.upcomingAlarms",
+    "timers/confirm:discard-alarm-changes",
+    "timers/form:TimeSuiteView-form-1",
+    "timers/form:dp-alarm-editor-form",
+    "timers/menu:TimeSuiteView-menu-1",
+    "timers/sheet:AlarmEditorSheet-sheet-1",
+    "timers/sheet:TimeSuiteView-sheet-1",
+    "timers/tab:alarms",
+    "timers/tab:clock",
+    "timers/tab:edit",
+    "timers/tab:focus",
+    "timers/tab:stopwatch",
+    "timers/tab:timers"
+   ]
+  },
+  {
+   "id": "today",
+   "revision": "38999a8a40ab775a",
+   "views": [
+    "today"
+   ],
+   "actions": [
+    "today.quickAdd"
+   ],
+   "settings": [
+    "general.weatherUnit",
+    "today.compact",
+    "today.dailyNotesMode",
+    "today.openBook",
+    "today.panel",
+    "today.sections.checklist",
+    "today.sections.facts",
+    "today.sections.freeTime",
+    "today.sections.gratitude",
+    "today.sections.kpis",
+    "today.sections.notes",
+    "today.sections.quickAdd",
+    "today.sections.tonight",
+    "today.sections.top3",
+    "today.upcomingDays",
+    "today.weather"
+   ],
+   "widgets": [
+    "agenda",
+    "weather"
+   ],
+   "surfaces": [
+    "today.action.calendar",
+    "today.action.create",
+    "today.action.pickDate",
+    "today.action.plannedActual",
+    "today.section.chores",
+    "today.section.freeTime",
+    "today.section.glance",
+    "today.section.notes",
+    "today.section.priorities",
+    "today.section.summary"
+   ],
+   "nested": [
+    "today/action:today.quickAdd",
+    "today/dialog:TodaySpread-dialog-1",
+    "today/dialog:TodaySpread-dialog-2",
+    "today/form:TodaySpread-form-1",
+    "today/form:TodaySpread-form-2",
+    "today/form:TodaySpread-form-3",
+    "today/form:TodaySpread-form-4",
+    "today/sheet:TodaySpread-sheet-1",
+    "today/sheet:add-to-today",
+    "today/sheet:go-to-a-date",
+    "today/tab:compact",
+    "today/tab:duration",
+    "today/tab:open_book",
+    "today/tab:until"
+   ]
+  },
+  {
+   "id": "trash",
+   "revision": "1c1565082d564541",
+   "views": [
+    "trash"
+   ],
+   "actions": [
+    "trash.open"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "trash/dialog:confirm-permanent-deletion"
+   ]
+  },
+  {
+   "id": "travel",
+   "revision": "a1d4f697802d03e6",
+   "views": [
+    "travel"
+   ],
+   "actions": [
+    "travel.createTrip"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "travel/action:home_assets.create",
+    "travel/action:people.create",
+    "travel/action:travel.createTrip",
+    "travel/dialog:TravelPeopleHomeView-dialog-1",
+    "travel/form:TravelPeopleHomeView-form-1",
+    "travel/form:TravelPeopleHomeView-form-2",
+    "travel/form:TravelPeopleHomeView-form-3",
+    "travel/form:TravelPeopleHomeView-form-4",
+    "travel/form:TravelPeopleHomeView-form-5",
+    "travel/form:TravelPeopleHomeView-form-6",
+    "travel/form:dp-person-add-form",
+    "travel/form:dp-trip-add-form",
+    "travel/sheet:add-a-person",
+    "travel/sheet:plan-a-trip",
+    "travel/tab:people",
+    "travel/tab:travel"
+   ]
+  },
+  {
+   "id": "whiteboard",
+   "revision": "33254df8fa22f969",
+   "views": [
+    "whiteboard"
+   ],
+   "actions": [
+    "whiteboard.create"
+   ],
+   "settings": [],
+   "widgets": [],
+   "surfaces": [],
+   "nested": [
+    "whiteboard/action:whiteboard.create"
+   ]
+  }
+ ],
+ "views": [
+  {
+   "id": "ai_assistant",
+   "phone": "dedicated",
+   "revision": "ed3ddb265b01eb77"
+  },
+  {
+   "id": "alarms",
+   "phone": "dedicated",
+   "revision": "65e0ada9d1cdb575"
+  },
+  {
+   "id": "all_in_one",
+   "phone": "dedicated",
+   "revision": "1b8e960d26a317cc"
+  },
+  {
+   "id": "automations",
+   "phone": "dedicated",
+   "revision": "1c064d8798915174"
+  },
+  {
+   "id": "book_writing",
+   "phone": "dedicated",
+   "revision": "03cb7428a07bc068"
+  },
+  {
+   "id": "calculator",
+   "phone": "dedicated",
+   "revision": "2266cc8e4b5a54a1"
+  },
+  {
+   "id": "calendar",
+   "phone": "dedicated",
+   "revision": "96e92b96e773dc8e"
+  },
+  {
+   "id": "chores",
+   "phone": "dedicated",
+   "revision": "9520d7e3a74776d5"
+  },
+  {
+   "id": "clock",
+   "phone": "dedicated",
+   "revision": "56d2b2da6b44f45d"
+  },
+  {
+   "id": "code_studio",
+   "phone": "dedicated",
+   "revision": "c011c5e4f8dc8a5a"
+  },
+  {
+   "id": "countdown",
+   "phone": "dedicated",
+   "revision": "d8334ff7e56f2042"
+  },
+  {
+   "id": "custom_tab",
+   "phone": "dedicated",
+   "revision": "95c1c93e367c4632"
+  },
+  {
+   "id": "diary",
+   "phone": "dedicated",
+   "revision": "3f61002a4b049206"
+  },
+  {
+   "id": "digital_planner",
+   "phone": "dedicated",
+   "revision": "6eda0fd119019cf6"
+  },
+  {
+   "id": "events",
+   "phone": "dedicated",
+   "revision": "c0f435f1437cac8d"
+  },
+  {
+   "id": "files",
+   "phone": "dedicated",
+   "revision": "410d6fff3e513253"
+  },
+  {
+   "id": "finance",
+   "phone": "dedicated",
+   "revision": "bb64fa81f95fcf84"
+  },
+  {
+   "id": "game_dev",
+   "phone": "dedicated",
+   "revision": "b5348966a2c721b5"
+  },
+  {
+   "id": "goals",
+   "phone": "dedicated",
+   "revision": "57eb5b761cc83232"
+  },
+  {
+   "id": "guide",
+   "phone": "dedicated",
+   "revision": "644f070b7b7dedf1"
+  },
+  {
+   "id": "habits",
+   "phone": "dedicated",
+   "revision": "75886c3fbaed7514"
+  },
+  {
+   "id": "health",
+   "phone": "dedicated",
+   "revision": "87a0c0b7044d3333"
+  },
+  {
+   "id": "history",
+   "phone": "dedicated",
+   "revision": "021fbad3de08cbad"
+  },
+  {
+   "id": "home",
+   "phone": "dedicated",
+   "revision": "958d5fb3ef477ffe"
+  },
+  {
+   "id": "home_assets",
+   "phone": "dedicated",
+   "revision": "359516b673e098cc"
+  },
+  {
+   "id": "household",
+   "phone": "dedicated",
+   "revision": "6ce387a782aeca34"
+  },
+  {
+   "id": "insights",
+   "phone": "dedicated",
+   "revision": "33ba4b51dbee1216"
+  },
+  {
+   "id": "kanban",
+   "phone": "dedicated",
+   "revision": "743225d25e078d0f"
+  },
+  {
+   "id": "lab",
+   "phone": "dedicated",
+   "revision": "67cae412f022052f"
+  },
+  {
+   "id": "learning",
+   "phone": "dedicated",
+   "revision": "78c89904f9272e80"
+  },
+  {
+   "id": "meals",
+   "phone": "dedicated",
+   "revision": "ff9afd197ee31072"
+  },
+  {
+   "id": "media",
+   "phone": "dedicated",
+   "revision": "fe4f0a6a9687383d"
+  },
+  {
+   "id": "music",
+   "phone": "dedicated",
+   "revision": "b2086bea64ad415d"
+  },
+  {
+   "id": "notes",
+   "phone": "dedicated",
+   "revision": "38520c7b33c24531"
+  },
+  {
+   "id": "pantry",
+   "phone": "dedicated",
+   "revision": "0f7838737e45ea50"
+  },
+  {
+   "id": "pdf_studio",
+   "phone": "dedicated",
+   "revision": "5d89a2e0b8905f3b"
+  },
+  {
+   "id": "people",
+   "phone": "dedicated",
+   "revision": "1e632f71ca9a6779"
+  },
+  {
+   "id": "photo_studio",
+   "phone": "dedicated",
+   "revision": "7e48239e32fb072e"
+  },
+  {
+   "id": "planner",
+   "phone": "dedicated",
+   "revision": "12d95ba079c160bd"
+  },
+  {
+   "id": "presentations",
+   "phone": "dedicated",
+   "revision": "50f88a588ac78652"
+  },
+  {
+   "id": "projects",
+   "phone": "dedicated",
+   "revision": "052703f583df83fc"
+  },
+  {
+   "id": "quick_glance",
+   "phone": "dedicated",
+   "revision": "c36f696f81de4e87"
+  },
+  {
+   "id": "receipts",
+   "phone": "dedicated",
+   "revision": "d11c902d99dcd6c7"
+  },
+  {
+   "id": "recipes",
+   "phone": "dedicated",
+   "revision": "613a762a8d83f675"
+  },
+  {
+   "id": "reports",
+   "phone": "dedicated",
+   "revision": "a68cd431c821cfb4"
+  },
+  {
+   "id": "rituals",
+   "phone": "dedicated",
+   "revision": "81fcf4c82020639e"
+  },
+  {
+   "id": "scanner",
+   "phone": "dedicated",
+   "revision": "3e8ce14f68e3eccd"
+  },
+  {
+   "id": "settings",
+   "phone": "dedicated",
+   "revision": "98e4e212896c2e27"
+  },
+  {
+   "id": "shared",
+   "phone": "dedicated",
+   "revision": "cccaf926694d78bc"
+  },
+  {
+   "id": "shopping",
+   "phone": "dedicated",
+   "revision": "0d5273b47e6708a6"
+  },
+  {
+   "id": "smart_home",
+   "phone": "dedicated",
+   "revision": "36fbc229de5f3794"
+  },
+  {
+   "id": "spaces",
+   "phone": "dedicated",
+   "revision": "3e44e9ff8c033ad1"
+  },
+  {
+   "id": "spreadsheets",
+   "phone": "dedicated",
+   "revision": "9259db4a88d581f9"
+  },
+  {
+   "id": "stopwatch",
+   "phone": "dedicated",
+   "revision": "a61f07c342191612"
+  },
+  {
+   "id": "task_calendar",
+   "phone": "dedicated",
+   "revision": "a4ba24a106808346"
+  },
+  {
+   "id": "tasks",
+   "phone": "dedicated",
+   "revision": "5d35291d8933a75e"
+  },
+  {
+   "id": "thoughts",
+   "phone": "dedicated",
+   "revision": "85dd307a8448bd68"
+  },
+  {
+   "id": "timers",
+   "phone": "dedicated",
+   "revision": "a61f07c342191612"
+  },
+  {
+   "id": "today",
+   "phone": "dedicated",
+   "revision": "a7bf0dc5aa2101e9"
+  },
+  {
+   "id": "trash",
+   "phone": "dedicated",
+   "revision": "f1f038d4e23e30c4"
+  },
+  {
+   "id": "travel",
+   "phone": "dedicated",
+   "revision": "ab648132e09576f3"
+  },
+  {
+   "id": "whiteboard",
+   "phone": "dedicated",
+   "revision": "50c066b662ad106c"
+  }
+ ],
+ "actions": [
+  {
+   "id": "ai_assistant.ask",
+   "module": "ai_assistant",
+   "revision": "ce12b106a0633dd2"
+  },
+  {
+   "id": "automations.open",
+   "module": "automations",
+   "revision": "9c60e59fb63fc2c0"
+  },
+  {
+   "id": "book_writing.createChapter",
+   "module": "book_writing",
+   "revision": "16091a184b56960b"
+  },
+  {
+   "id": "calculator.open",
+   "module": "calculator",
+   "revision": "a93336d40ae73b3e"
+  },
+  {
+   "id": "calendar.createEvent",
+   "module": "calendar",
+   "revision": "1fc40c6b88c932b0"
+  },
+  {
+   "id": "calendar.goToday",
+   "module": "calendar",
+   "revision": "6acbc17b18414718"
+  },
+  {
+   "id": "chores.create",
+   "module": "chores",
+   "revision": "2c98500ab2708813"
+  },
+  {
+   "id": "chores.roomHealth",
+   "module": "chores",
+   "revision": "d6a7c99c11987297"
+  },
+  {
+   "id": "code_studio.create",
+   "module": "code_studio",
+   "revision": "3e1ecb7e90a2e108"
+  },
+  {
+   "id": "countdown.create",
+   "module": "countdown",
+   "revision": "00cf8c67d8a3ea8e"
+  },
+  {
+   "id": "diary.write",
+   "module": "diary",
+   "revision": "0a71cf37e61f1bcd"
+  },
+  {
+   "id": "events.create",
+   "module": "events",
+   "revision": "33f7d3ef5473cab0"
+  },
+  {
+   "id": "files.open",
+   "module": "files",
+   "revision": "07950082807d6c5e"
+  },
+  {
+   "id": "finance.createExpense",
+   "module": "finance",
+   "revision": "5c59cd6278256e61"
+  },
+  {
+   "id": "goals.create",
+   "module": "goals",
+   "revision": "1731c6687d222651"
+  },
+  {
+   "id": "guide.open",
+   "module": "guide",
+   "revision": "5967d4c0594943c4"
+  },
+  {
+   "id": "habits.create",
+   "module": "habits",
+   "revision": "a1eff0ae2c42d4c4"
+  },
+  {
+   "id": "health.addMedication",
+   "module": "health",
+   "revision": "5677f5104f324f89"
+  },
+  {
+   "id": "home_assets.create",
+   "module": "home_assets",
+   "revision": "58d9da13f9ac026b"
+  },
+  {
+   "id": "household.addMember",
+   "module": "household",
+   "revision": "ebb129eb0dd3e3b7"
+  },
+  {
+   "id": "kanban.createCard",
+   "module": "kanban",
+   "revision": "4baeec5b80d8c153"
+  },
+  {
+   "id": "lab.open",
+   "module": "lab",
+   "revision": "1c085c64f5587876"
+  },
+  {
+   "id": "learning.createCard",
+   "module": "learning",
+   "revision": "6d09025e0b38d72d"
+  },
+  {
+   "id": "meals.log",
+   "module": "meals",
+   "revision": "bccad9bb7d2ee2ef"
+  },
+  {
+   "id": "music.next",
+   "module": "music",
+   "revision": "9079f8c04f7109ec"
+  },
+  {
+   "id": "music.playPause",
+   "module": "music",
+   "revision": "ff7353ea5039d106"
+  },
+  {
+   "id": "music.previous",
+   "module": "music",
+   "revision": "790b315851ab5ad1"
+  },
+  {
+   "id": "music.search",
+   "module": "music",
+   "revision": "eb5ac76b8f31b426"
+  },
+  {
+   "id": "music.shuffle",
+   "module": "music",
+   "revision": "a9b2a238dc484567"
+  },
+  {
+   "id": "notes.create",
+   "module": "notes",
+   "revision": "31588367120b4663"
+  },
+  {
+   "id": "pantry.add",
+   "module": "pantry",
+   "revision": "55e0e8eb4eb8500d"
+  },
+  {
+   "id": "people.create",
+   "module": "people",
+   "revision": "5b94724cba65aa96"
+  },
+  {
+   "id": "presentations.create",
+   "module": "presentations",
+   "revision": "68d3ee4935acbf1c"
+  },
+  {
+   "id": "projects.create",
+   "module": "projects",
+   "revision": "bce49dbcc77d5599"
+  },
+  {
+   "id": "receipts.create",
+   "module": "receipts",
+   "revision": "fa57b0e21a3ef472"
+  },
+  {
+   "id": "recipes.create",
+   "module": "recipes",
+   "revision": "2c8848ec9fe22be4"
+  },
+  {
+   "id": "reports.open",
+   "module": "reports",
+   "revision": "88ed888f6cd384bb"
+  },
+  {
+   "id": "scanner.scan",
+   "module": "scanner",
+   "revision": "99ebadd7aa341c4b"
+  },
+  {
+   "id": "settings.open",
+   "module": "settings",
+   "revision": "351e2de58951f259"
+  },
+  {
+   "id": "shared.open",
+   "module": "shared",
+   "revision": "d33d6e3e4d2c8af7"
+  },
+  {
+   "id": "shopping.add",
+   "module": "shopping",
+   "revision": "cf47f58bc4158881"
+  },
+  {
+   "id": "smart_home.open",
+   "module": "smart_home",
+   "revision": "2aad6e09e166f118"
+  },
+  {
+   "id": "spreadsheets.create",
+   "module": "spreadsheets",
+   "revision": "e999da6ad0d3519d"
+  },
+  {
+   "id": "task_calendar.scheduleTask",
+   "module": "task_calendar",
+   "revision": "5fcf8b0ed3420025"
+  },
+  {
+   "id": "tasks.create",
+   "module": "tasks",
+   "revision": "4160ccd85a37ad8d"
+  },
+  {
+   "id": "tasks.openToday",
+   "module": "tasks",
+   "revision": "75adf720a95ae28a"
+  },
+  {
+   "id": "thoughts.capture",
+   "module": "thoughts",
+   "revision": "01362400b118dc10"
+  },
+  {
+   "id": "time.createAlarm",
+   "module": "time_suite",
+   "revision": "2d2bbf71e6aeea66"
+  },
+  {
+   "id": "time.pinnedAlarms",
+   "module": "time_suite",
+   "revision": "62279ca95ca31881"
+  },
+  {
+   "id": "time.startTimer",
+   "module": "time_suite",
+   "revision": "f96f4312f7af5b74"
+  },
+  {
+   "id": "time.stopwatch",
+   "module": "time_suite",
+   "revision": "84b0848ec1807ef8"
+  },
+  {
+   "id": "time.upcomingAlarms",
+   "module": "time_suite",
+   "revision": "94455f78d6ad6fd1"
+  },
+  {
+   "id": "today.quickAdd",
+   "module": "today",
+   "revision": "c32e90df435bbd2a"
+  },
+  {
+   "id": "trash.open",
+   "module": "trash",
+   "revision": "6fa61873cd97bf41"
+  },
+  {
+   "id": "travel.createTrip",
+   "module": "travel",
+   "revision": "a49b35f1df6febdc"
+  },
+  {
+   "id": "whiteboard.create",
+   "module": "whiteboard",
+   "revision": "56c1cbc5e5e9a4f4"
+  }
+ ],
+ "settings": [
+  {
+   "id": "accessibility.contrastLevel",
+   "module": "app",
+   "scope": "installation",
+   "revision": "4ead32dc1bd9caf1"
+  },
+  {
+   "id": "accessibility.density",
+   "module": "app",
+   "scope": "installation",
+   "revision": "4e3abca5a2083905"
+  },
+  {
+   "id": "accessibility.fontSizePx",
+   "module": "app",
+   "scope": "installation",
+   "revision": "e3df9532284fc4cb"
+  },
+  {
+   "id": "accessibility.hapticsEnabled",
+   "module": "app",
+   "scope": "installation",
+   "revision": "7d033af94d32ef74"
+  },
+  {
+   "id": "accessibility.lineHeight",
+   "module": "app",
+   "scope": "installation",
+   "revision": "1f07a69ac6c362be"
+  },
+  {
+   "id": "accessibility.reducedMotion",
+   "module": "app",
+   "scope": "installation",
+   "revision": "eb8189be7e314e82"
+  },
+  {
+   "id": "accessibility.rtl",
+   "module": "app",
+   "scope": "installation",
+   "revision": "331b20a0cd11726c"
+  },
+  {
+   "id": "accessibility.uiScalePct",
+   "module": "app",
+   "scope": "installation",
+   "revision": "6ebad1ebcbe5e4a4"
+  },
+  {
+   "id": "ai_assistant.connection",
+   "module": "ai_assistant",
+   "scope": "installation",
+   "revision": "e379f6e847aeb2c8"
+  },
+  {
+   "id": "appearance.cardRadius",
+   "module": "app",
+   "scope": "installation",
+   "revision": "a6a9b189e1ea0bd2"
+  },
+  {
+   "id": "appearance.colorScheme",
+   "module": "app",
+   "scope": "installation",
+   "revision": "463713e37f0b62b5"
+  },
+  {
+   "id": "appearance.eventCategories",
+   "module": "app",
+   "scope": "installation",
+   "revision": "9d4b93c2eeaa3203"
+  },
+  {
+   "id": "appearance.fontPairing",
+   "module": "app",
+   "scope": "installation",
+   "revision": "601beedb5e1f058d"
+  },
+  {
+   "id": "appearance.iconPack",
+   "module": "app",
+   "scope": "installation",
+   "revision": "ac47d897688e4800"
+  },
+  {
+   "id": "appearance.paperGrain",
+   "module": "app",
+   "scope": "installation",
+   "revision": "fe34c5dd995e18f0"
+  },
+  {
+   "id": "appearance.paperMaterial",
+   "module": "app",
+   "scope": "installation",
+   "revision": "47f372c61660bf90"
+  },
+  {
+   "id": "appearance.plannerTitle",
+   "module": "app",
+   "scope": "installation",
+   "revision": "176bc02726f30820"
+  },
+  {
+   "id": "appearance.theme",
+   "module": "app",
+   "scope": "installation",
+   "revision": "ebb7dd021d8b0c33"
+  },
+  {
+   "id": "calendar.dateClick",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "29fe0b12f0d2d92b"
+  },
+  {
+   "id": "calendar.defaults.eventDuration",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "a05d5e7d3ad7e438"
+  },
+  {
+   "id": "calendar.display.chorePills",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "65ee7c73d4385c30"
+  },
+  {
+   "id": "calendar.display.compactHeader",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "c44c204ea9587f84"
+  },
+  {
+   "id": "calendar.display.dayWidth",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "028bb4e10bd4700a"
+  },
+  {
+   "id": "calendar.display.taskPills",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "e2691fb40d250f18"
+  },
+  {
+   "id": "calendar.display.weekNumbers",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "8a138398e15484c4"
+  },
+  {
+   "id": "calendar.grid.endHour",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "b22d51fc830fc69c"
+  },
+  {
+   "id": "calendar.grid.interval",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "e19961875fbcc672"
+  },
+  {
+   "id": "calendar.grid.lineStyle",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "d65d28ceb878a74b"
+  },
+  {
+   "id": "calendar.grid.major",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "780b3ca9e3edad44"
+  },
+  {
+   "id": "calendar.grid.majorInterval",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "a2691e0de1873857"
+  },
+  {
+   "id": "calendar.grid.minor",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "97570274efae0ab4"
+  },
+  {
+   "id": "calendar.grid.opacity",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "c00988e3cac1f586"
+  },
+  {
+   "id": "calendar.grid.startHour",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "ca1de8c83d92d246"
+  },
+  {
+   "id": "calendar.grid.thickness",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "3ab33b092b7ac238"
+  },
+  {
+   "id": "calendar.overlap",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "c16f2538fe19aea5"
+  },
+  {
+   "id": "calendar.panel",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "cccdb859e8793d7f"
+  },
+  {
+   "id": "calendar.scroll.horizontal",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "4a3de4691ab8bc5f"
+  },
+  {
+   "id": "calendar.scroll.vertical",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "ed291e146c6b682e"
+  },
+  {
+   "id": "calendar.text.adaptive",
+   "module": "calendar",
+   "scope": "installation",
+   "revision": "936ba340b192bc32"
+  },
+  {
+   "id": "chores.defaults.autoDeduct",
+   "module": "chores",
+   "scope": "installation",
+   "revision": "5afaa4378e069678"
+  },
+  {
+   "id": "chores.defaults.recurrence",
+   "module": "chores",
+   "scope": "workspace",
+   "revision": "06e28c3e9a433994"
+  },
+  {
+   "id": "chores.defaults.recurrenceUnit",
+   "module": "chores",
+   "scope": "workspace",
+   "revision": "fae581cc0483723f"
+  },
+  {
+   "id": "chores.defaults.room",
+   "module": "chores",
+   "scope": "installation",
+   "revision": "b95f5a875d1a1c8a"
+  },
+  {
+   "id": "chores.defaults.snoozeUnit",
+   "module": "chores",
+   "scope": "workspace",
+   "revision": "ea959e35b96429d2"
+  },
+  {
+   "id": "chores.defaults.snoozeValue",
+   "module": "chores",
+   "scope": "workspace",
+   "revision": "b46596c387df67c5"
+  },
+  {
+   "id": "chores.display.explanation",
+   "module": "chores",
+   "scope": "installation",
+   "revision": "ac0f73fd20e8e44e"
+  },
+  {
+   "id": "chores.display.freshness",
+   "module": "chores",
+   "scope": "installation",
+   "revision": "d5988d41609544dd"
+  },
+  {
+   "id": "chores.reminders",
+   "module": "chores",
+   "scope": "installation",
+   "revision": "6091532164d60561"
+  },
+  {
+   "id": "chores.reminderTime",
+   "module": "chores",
+   "scope": "installation",
+   "revision": "90073eb5c461cd4a"
+  },
+  {
+   "id": "chores.titleClick",
+   "module": "chores",
+   "scope": "installation",
+   "revision": "55454775c8338d72"
+  },
+  {
+   "id": "diagnostics.storage",
+   "module": "app",
+   "scope": "installation",
+   "revision": "e566f313010350c6"
+  },
+  {
+   "id": "diary.panel",
+   "module": "diary",
+   "scope": "installation",
+   "revision": "f93112ae2473394a"
+  },
+  {
+   "id": "finance.currency",
+   "module": "finance",
+   "scope": "installation",
+   "revision": "a41a51f176d4d1e1"
+  },
+  {
+   "id": "general.creationMode",
+   "module": "app",
+   "scope": "installation",
+   "revision": "ddc830fbc82920ba"
+  },
+  {
+   "id": "general.dailyCapacityHours",
+   "module": "app",
+   "scope": "installation",
+   "revision": "2b82f4ab769829b6"
+  },
+  {
+   "id": "general.dayBoundaryHour",
+   "module": "app",
+   "scope": "installation",
+   "revision": "22a08e08829fc367"
+  },
+  {
+   "id": "general.locale",
+   "module": "app",
+   "scope": "installation",
+   "revision": "d7f92feba7e3962e"
+  },
+  {
+   "id": "general.showWeekends",
+   "module": "app",
+   "scope": "installation",
+   "revision": "c368c731225b0218"
+  },
+  {
+   "id": "general.startupView",
+   "module": "app",
+   "scope": "installation",
+   "revision": "ca4a931a289fb5fe"
+  },
+  {
+   "id": "general.timeFormat",
+   "module": "app",
+   "scope": "installation",
+   "revision": "9964d43e3a397c57"
+  },
+  {
+   "id": "general.weatherUnit",
+   "module": "today",
+   "scope": "installation",
+   "revision": "2b10cb209bf94cc2"
+  },
+  {
+   "id": "general.weekStartsOn",
+   "module": "app",
+   "scope": "installation",
+   "revision": "7b0bdaa084215b12"
+  },
+  {
+   "id": "layout.computer",
+   "module": "app",
+   "scope": "presentation",
+   "revision": "14cc028cee5672c5"
+  },
+  {
+   "id": "layout.gameMenu",
+   "module": "app",
+   "scope": "presentation",
+   "revision": "ee53a9b0a29166d1"
+  },
+  {
+   "id": "music.audio",
+   "module": "music",
+   "scope": "installation",
+   "revision": "cf2b6072666e9731"
+  },
+  {
+   "id": "navigation.bottomBar",
+   "module": "app",
+   "scope": "installation",
+   "revision": "65dc9ffb1c72417d"
+  },
+  {
+   "id": "navigation.modules",
+   "module": "app",
+   "scope": "installation",
+   "revision": "e75526e99a3a1451"
+  },
+  {
+   "id": "notes.editor.defaultView",
+   "module": "notes",
+   "scope": "installation",
+   "revision": "070a5807d35992d6"
+  },
+  {
+   "id": "notes.editor.font",
+   "module": "notes",
+   "scope": "installation",
+   "revision": "4f5769c7a2b2272f"
+  },
+  {
+   "id": "notes.editor.fontSize",
+   "module": "notes",
+   "scope": "installation",
+   "revision": "47dd1fad81889bdc"
+  },
+  {
+   "id": "notes.editor.timestamp",
+   "module": "notes",
+   "scope": "installation",
+   "revision": "05ced8924ea412ec"
+  },
+  {
+   "id": "notes.editor.width",
+   "module": "notes",
+   "scope": "installation",
+   "revision": "95f52e707e060bdb"
+  },
+  {
+   "id": "notes.editor.wordStats",
+   "module": "notes",
+   "scope": "installation",
+   "revision": "65a87d5ac8d8d791"
+  },
+  {
+   "id": "notifications.enabled",
+   "module": "app",
+   "scope": "installation",
+   "revision": "bdf89af7d9658ab0"
+  },
+  {
+   "id": "notifications.quietHours",
+   "module": "app",
+   "scope": "installation",
+   "revision": "e83b3c1c18625a52"
+  },
+  {
+   "id": "notifications.volume",
+   "module": "app",
+   "scope": "installation",
+   "revision": "f9f28b62d26e1d82"
+  },
+  {
+   "id": "performance.bookSpineShadow",
+   "module": "app",
+   "scope": "installation",
+   "revision": "126b4ed99d140906"
+  },
+  {
+   "id": "performance.lowEnergyMode",
+   "module": "app",
+   "scope": "installation",
+   "revision": "025853565e4c09e6"
+  },
+  {
+   "id": "quick_glance.facts",
+   "module": "quick_glance",
+   "scope": "installation",
+   "revision": "2c8e03a6f4297246"
+  },
+  {
+   "id": "quick_glance.panel",
+   "module": "quick_glance",
+   "scope": "installation",
+   "revision": "66a64ec442a0d883"
+  },
+  {
+   "id": "security.pairing",
+   "module": "app",
+   "scope": "installation",
+   "revision": "d39053ac0af9b1ad"
+  },
+  {
+   "id": "smart_home.connection",
+   "module": "smart_home",
+   "scope": "installation",
+   "revision": "daadd36d7e56b409"
+  },
+  {
+   "id": "sync.policy",
+   "module": "app",
+   "scope": "installation",
+   "revision": "cee2c72d3db39a6f"
+  },
+  {
+   "id": "task_calendar.endTime",
+   "module": "task_calendar",
+   "scope": "installation",
+   "revision": "504a0ec8ffa39501"
+  },
+  {
+   "id": "task_calendar.panel",
+   "module": "task_calendar",
+   "scope": "installation",
+   "revision": "ff91748d502aa6a6"
+  },
+  {
+   "id": "task_calendar.pastEnd",
+   "module": "task_calendar",
+   "scope": "installation",
+   "revision": "6577dbb821572beb"
+  },
+  {
+   "id": "tasks.autoCarryOver",
+   "module": "tasks",
+   "scope": "installation",
+   "revision": "922d3d73c65d0f15"
+  },
+  {
+   "id": "tasks.carryForwardSimple",
+   "module": "tasks",
+   "scope": "installation",
+   "revision": "37a035fdf8fd2794"
+  },
+  {
+   "id": "tasks.defaults.estimate",
+   "module": "tasks",
+   "scope": "installation",
+   "revision": "b9db185512dd2f25"
+  },
+  {
+   "id": "tasks.defaults.priority",
+   "module": "tasks",
+   "scope": "installation",
+   "revision": "efdc303ed928ac1d"
+  },
+  {
+   "id": "tasks.display.compactCards",
+   "module": "tasks",
+   "scope": "installation",
+   "revision": "2e35ada9682e60ce"
+  },
+  {
+   "id": "tasks.display.estimates",
+   "module": "tasks",
+   "scope": "installation",
+   "revision": "2ba49090f93bf61b"
+  },
+  {
+   "id": "tasks.display.subtaskProgress",
+   "module": "tasks",
+   "scope": "installation",
+   "revision": "e6f33f0dcfe27e0c"
+  },
+  {
+   "id": "tasks.titleClick",
+   "module": "tasks",
+   "scope": "installation",
+   "revision": "ad328241246bcf82"
+  },
+  {
+   "id": "time_suite.alarm.advanceReminderEnabled",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "d1151c546857326e"
+  },
+  {
+   "id": "time_suite.alarm.advanceReminderMin",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "e9db4bdedfc1dece"
+  },
+  {
+   "id": "time_suite.alarm.countdown",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "04b2d7cc70bde0e7"
+  },
+  {
+   "id": "time_suite.alarm.profile",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "377a006f62ed53c7"
+  },
+  {
+   "id": "time_suite.alarm.ramp",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "9343d7cb375c5dc2"
+  },
+  {
+   "id": "time_suite.alarm.snooze",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "f1a71a618cf29e45"
+  },
+  {
+   "id": "time_suite.alarm.upcomingGroupMode",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "ffec7718bc6c2d69"
+  },
+  {
+   "id": "time_suite.alarm.upcomingOverview",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "4820d31e7d1189b1"
+  },
+  {
+   "id": "time_suite.alarm.upcomingShowActions",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "b6fda5358a350342"
+  },
+  {
+   "id": "time_suite.alarm.upcomingWindowHours",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "ebb9cfc00284564d"
+  },
+  {
+   "id": "time_suite.bar",
+   "module": "time_suite",
+   "scope": "device",
+   "revision": "f3d5cde440676f08"
+  },
+  {
+   "id": "time_suite.clock",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "5550e79881c31ed9"
+  },
+  {
+   "id": "time_suite.notifications",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "91f361144d5662a9"
+  },
+  {
+   "id": "time_suite.stopwatch.extremes",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "c48fbbc1c9206618"
+  },
+  {
+   "id": "time_suite.stopwatch.precision",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "a76c3f7de45b59eb"
+  },
+  {
+   "id": "time_suite.timer.autoRepeat",
+   "module": "time_suite",
+   "scope": "installation",
+   "revision": "52e4ee3e92d8ca37"
+  },
+  {
+   "id": "today.compact",
+   "module": "today",
+   "scope": "installation",
+   "revision": "69380c12d569637e"
+  },
+  {
+   "id": "today.dailyNotesMode",
+   "module": "today",
+   "scope": "installation",
+   "revision": "4a9459db866253ef"
+  },
+  {
+   "id": "today.openBook",
+   "module": "today",
+   "scope": "installation",
+   "revision": "f3d756e6387fa4d6"
+  },
+  {
+   "id": "today.panel",
+   "module": "today",
+   "scope": "installation",
+   "revision": "97632c32805d24e0"
+  },
+  {
+   "id": "today.sections.checklist",
+   "module": "today",
+   "scope": "installation",
+   "revision": "5a6f396068adeb29"
+  },
+  {
+   "id": "today.sections.facts",
+   "module": "today",
+   "scope": "installation",
+   "revision": "617d7c764e5ff974"
+  },
+  {
+   "id": "today.sections.freeTime",
+   "module": "today",
+   "scope": "installation",
+   "revision": "2d389c60a04ff544"
+  },
+  {
+   "id": "today.sections.gratitude",
+   "module": "today",
+   "scope": "installation",
+   "revision": "f88d220fedb121c5"
+  },
+  {
+   "id": "today.sections.kpis",
+   "module": "today",
+   "scope": "installation",
+   "revision": "9c96b8b57832200b"
+  },
+  {
+   "id": "today.sections.notes",
+   "module": "today",
+   "scope": "installation",
+   "revision": "32be39fdde219165"
+  },
+  {
+   "id": "today.sections.quickAdd",
+   "module": "today",
+   "scope": "installation",
+   "revision": "c4e55a608cd0c5e4"
+  },
+  {
+   "id": "today.sections.tonight",
+   "module": "today",
+   "scope": "installation",
+   "revision": "60f275e5e889fc77"
+  },
+  {
+   "id": "today.sections.top3",
+   "module": "today",
+   "scope": "installation",
+   "revision": "06d9ed5b59cccf66"
+  },
+  {
+   "id": "today.upcomingDays",
+   "module": "today",
+   "scope": "installation",
+   "revision": "7dba284c60538729"
+  },
+  {
+   "id": "today.weather",
+   "module": "today",
+   "scope": "installation",
+   "revision": "94508bbf9685ad50"
+  }
+ ],
+ "widgets": [
+  {
+   "id": "active_timer",
+   "module": "time_suite",
+   "revision": "0862d4b942c24ecf"
+  },
+  {
+   "id": "agenda",
+   "module": "today",
+   "revision": "80a537fdf4600f91"
+  },
+  {
+   "id": "clock",
+   "module": "time_suite",
+   "revision": "42d1cb3264bfdd74"
+  },
+  {
+   "id": "countdowns",
+   "module": "countdown",
+   "revision": "99837af046775efb"
+  },
+  {
+   "id": "due_chores",
+   "module": "chores",
+   "revision": "23d61cb47e1cf659"
+  },
+  {
+   "id": "kpis",
+   "module": "home",
+   "revision": "7f79dc9afbb87585"
+  },
+  {
+   "id": "meals",
+   "module": "meals",
+   "revision": "8970123049207339"
+  },
+  {
+   "id": "next_alarm",
+   "module": "time_suite",
+   "revision": "222ad9ef84906cbb"
+  },
+  {
+   "id": "next_event",
+   "module": "calendar",
+   "revision": "9b6925b39bf69e29"
+  },
+  {
+   "id": "next_task",
+   "module": "tasks",
+   "revision": "d55ce07fffbb92f4"
+  },
+  {
+   "id": "now_playing",
+   "module": "music",
+   "revision": "ee745d597dcbea69"
+  },
+  {
+   "id": "overdue",
+   "module": "tasks",
+   "revision": "f402f3801f6ec0db"
+  },
+  {
+   "id": "pantry_alerts",
+   "module": "pantry",
+   "revision": "17dffc60e033c37b"
+  },
+  {
+   "id": "recommended_chore",
+   "module": "chores",
+   "revision": "70960287a53b635a"
+  },
+  {
+   "id": "reminder",
+   "module": "tasks",
+   "revision": "6ee8bf8351290978"
+  },
+  {
+   "id": "timers",
+   "module": "home",
+   "revision": "633480d4719706ee"
+  },
+  {
+   "id": "top_goal",
+   "module": "goals",
+   "revision": "9e3b44db68cfe533"
+  },
+  {
+   "id": "upcoming",
+   "module": "home",
+   "revision": "8024671a8ba22ebe"
+  },
+  {
+   "id": "weather",
+   "module": "today",
+   "revision": "44cce9cb9cd1e392"
+  }
+ ],
+ "surfaces": [
+  {
+   "id": "chores.action.create",
+   "module": "chores",
+   "revision": "5ae4375314298687"
+  },
+  {
+   "id": "chores.action.export",
+   "module": "chores",
+   "revision": "77cd042bd58d1473"
+  },
+  {
+   "id": "chores.action.replayDate",
+   "module": "chores",
+   "revision": "65c579d63c3db5ab"
+  },
+  {
+   "id": "chores.action.search",
+   "module": "chores",
+   "revision": "3e56eb4fcf42a424"
+  },
+  {
+   "id": "chores.section.analytics",
+   "module": "chores",
+   "revision": "e17a334ab5321311"
+  },
+  {
+   "id": "chores.section.filters",
+   "module": "chores",
+   "revision": "8e9ee867c508d401"
+  },
+  {
+   "id": "chores.section.roomHealth",
+   "module": "chores",
+   "revision": "c542bfcbbe6ed45e"
+  },
+  {
+   "id": "goals.action.create",
+   "module": "goals",
+   "revision": "507185f7597d8845"
+  },
+  {
+   "id": "goals.action.search",
+   "module": "goals",
+   "revision": "ece05c346f8e50c0"
+  },
+  {
+   "id": "goals.section.nextMilestone",
+   "module": "goals",
+   "revision": "2a9f3b9b90543e5c"
+  },
+  {
+   "id": "goals.section.reached",
+   "module": "goals",
+   "revision": "fcda3110319a7e06"
+  },
+  {
+   "id": "goals.section.summary",
+   "module": "goals",
+   "revision": "826bd47a9139878c"
+  },
+  {
+   "id": "habits.action.create",
+   "module": "habits",
+   "revision": "9e4bab4d010452b1"
+  },
+  {
+   "id": "habits.action.excuse",
+   "module": "habits",
+   "revision": "4343ad0c4d3d2540"
+  },
+  {
+   "id": "habits.action.search",
+   "module": "habits",
+   "revision": "5c83aa2acaad187d"
+  },
+  {
+   "id": "habits.section.routines",
+   "module": "habits",
+   "revision": "1a6b5a814bededd6"
+  },
+  {
+   "id": "habits.section.streaks",
+   "module": "habits",
+   "revision": "0c607fe06f8e6f58"
+  },
+  {
+   "id": "habits.section.summary",
+   "module": "habits",
+   "revision": "3a38f41df0e7969f"
+  },
+  {
+   "id": "habits.section.week",
+   "module": "habits",
+   "revision": "f280070b43e5fa27"
+  },
+  {
+   "id": "shopping.action.create",
+   "module": "shopping",
+   "revision": "317a6e6e22670551"
+  },
+  {
+   "id": "shopping.action.parDrops",
+   "module": "shopping",
+   "revision": "16de62248fa729be"
+  },
+  {
+   "id": "shopping.action.scan",
+   "module": "shopping",
+   "revision": "09732d3ce4d989d3"
+  },
+  {
+   "id": "shopping.action.search",
+   "module": "shopping",
+   "revision": "aa2cee3b7d3c899f"
+  },
+  {
+   "id": "shopping.section.quickAdd",
+   "module": "shopping",
+   "revision": "8c01c2d83556e79e"
+  },
+  {
+   "id": "shopping.section.stores",
+   "module": "shopping",
+   "revision": "824dd66ca09c3a74"
+  },
+  {
+   "id": "shopping.section.summary",
+   "module": "shopping",
+   "revision": "864efadcc57aad02"
+  },
+  {
+   "id": "tasks.action.board",
+   "module": "tasks",
+   "revision": "22d0ce98cc3c7f38"
+  },
+  {
+   "id": "tasks.action.carryForward",
+   "module": "tasks",
+   "revision": "d5c0941b0f30eb6b"
+  },
+  {
+   "id": "tasks.action.create",
+   "module": "tasks",
+   "revision": "92271d6ca83526d7"
+  },
+  {
+   "id": "tasks.action.search",
+   "module": "tasks",
+   "revision": "65d164687d414bf0"
+  },
+  {
+   "id": "tasks.action.taskCalendar",
+   "module": "tasks",
+   "revision": "c72f5e53baea694d"
+  },
+  {
+   "id": "tasks.section.filters",
+   "module": "tasks",
+   "revision": "43e8d19816245e30"
+  },
+  {
+   "id": "tasks.section.quickAdd",
+   "module": "tasks",
+   "revision": "e84bb81bb28a3deb"
+  },
+  {
+   "id": "tasks.section.summary",
+   "module": "tasks",
+   "revision": "19aed30003611758"
+  },
+  {
+   "id": "today.action.calendar",
+   "module": "today",
+   "revision": "f62cf15a545af451"
+  },
+  {
+   "id": "today.action.create",
+   "module": "today",
+   "revision": "ef0deac1ea5d6b44"
+  },
+  {
+   "id": "today.action.pickDate",
+   "module": "today",
+   "revision": "60eb4fb4a2cceb39"
+  },
+  {
+   "id": "today.action.plannedActual",
+   "module": "today",
+   "revision": "dd6dd54030f3e7ac"
+  },
+  {
+   "id": "today.section.chores",
+   "module": "today",
+   "revision": "6e65f0d92ab07b3b"
+  },
+  {
+   "id": "today.section.freeTime",
+   "module": "today",
+   "revision": "1fe81413707ca4ae"
+  },
+  {
+   "id": "today.section.glance",
+   "module": "today",
+   "revision": "4c0e13150cd03bfe"
+  },
+  {
+   "id": "today.section.notes",
+   "module": "today",
+   "revision": "53419b7217147f90"
+  },
+  {
+   "id": "today.section.priorities",
+   "module": "today",
+   "revision": "99d20b53ce881bd1"
+  },
+  {
+   "id": "today.section.summary",
+   "module": "today",
+   "revision": "c9710cb4d5404d8c"
+  }
+ ],
+ "settingsCenterCategories": [
+  {
+   "id": "about",
+   "revision": "f82f6e1849262fae"
+  },
+  {
+   "id": "accessibility",
+   "revision": "913392f40bc95d3a"
+  },
+  {
+   "id": "accounts",
+   "revision": "ec401c1da88614cd"
+  },
+  {
+   "id": "advanced",
+   "revision": "d1201720d59653a5"
+  },
+  {
+   "id": "appearance",
+   "revision": "58d1fe42c8ea3b62"
+  },
+  {
+   "id": "backups",
+   "revision": "f21ab217a8df48a8"
+  },
+  {
+   "id": "connections",
+   "revision": "d2cc73d1041756c0"
+  },
+  {
+   "id": "data_storage",
+   "revision": "13c0fe1a936249ed"
+  },
+  {
+   "id": "diagnostics",
+   "revision": "7c5f59839293b96c"
+  },
+  {
+   "id": "general",
+   "revision": "89954a537b2d2a8a"
+  },
+  {
+   "id": "import_export",
+   "revision": "579f41a5264e6e3a"
+  },
+  {
+   "id": "layout_explorer",
+   "revision": "c7248a324c10198f"
+  },
+  {
+   "id": "layout_profiles",
+   "revision": "4c4dd50f7d63d017"
+  },
+  {
+   "id": "module_customization",
+   "revision": "e3ea84c22c9e3913"
+  },
+  {
+   "id": "module_settings",
+   "revision": "43f635e69280f556"
+  },
+  {
+   "id": "navigation",
+   "revision": "d7dd31b91ee928b6"
+  },
+  {
+   "id": "notifications",
+   "revision": "04ae1e3d9a43bfb1"
+  },
+  {
+   "id": "offline",
+   "revision": "f8d8182e477e205c"
+  },
+  {
+   "id": "performance",
+   "revision": "649e7b82206c4b41"
+  },
+  {
+   "id": "presentation_modes",
+   "revision": "b1787a90d11f566e"
+  },
+  {
+   "id": "security",
+   "revision": "456bc2801792d6a8"
+  },
+  {
+   "id": "updates",
+   "revision": "cded3f9d93321bee"
+  },
+  {
+   "id": "workspaces",
+   "revision": "23a64d5abe9498b0"
+  }
+ ],
+ "settingsContainers": [
+  {
+   "id": "dropdown",
+   "revision": "a822dae035c6d2d4"
+  },
+  {
+   "id": "header",
+   "revision": "96c1594fd4b21e0c"
+  },
+  {
+   "id": "inline",
+   "revision": "bcbabd0dd3382ba3"
+  },
+  {
+   "id": "menu",
+   "revision": "50d6b4f7ddfb67df"
+  },
+  {
+   "id": "page",
+   "revision": "76b025dee29d461a"
+  },
+  {
+   "id": "panel",
+   "revision": "57ca1577814415e6"
+  },
+  {
+   "id": "sheet",
+   "revision": "5a939a93ceb7fc38"
+  },
+  {
+   "id": "sidebar",
+   "revision": "8ab596c16a7e8d0e"
+  },
+  {
+   "id": "tab",
+   "revision": "49b68eabef575eeb"
+  },
+  {
+   "id": "toolbar",
+   "revision": "3d9932d62aed3956"
+  }
+ ],
+ "nested": [
+  {
+   "id": "ai_assistant/action:ai_assistant.ask",
+   "kind": "action"
+  },
+  {
+   "id": "ai_assistant/form:AiAssistantView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "ai_assistant/tab:assistant",
+   "kind": "tab"
+  },
+  {
+   "id": "ai_assistant/tab:setup",
+   "kind": "tab"
+  },
+  {
+   "id": "alarms/action:time.createAlarm",
+   "kind": "action"
+  },
+  {
+   "id": "alarms/action:time.pinnedAlarms",
+   "kind": "action"
+  },
+  {
+   "id": "alarms/action:time.startTimer",
+   "kind": "action"
+  },
+  {
+   "id": "alarms/action:time.upcomingAlarms",
+   "kind": "action"
+  },
+  {
+   "id": "alarms/confirm:discard-alarm-changes",
+   "kind": "confirm"
+  },
+  {
+   "id": "alarms/form:dp-alarm-editor-form",
+   "kind": "form"
+  },
+  {
+   "id": "alarms/form:TimeSuiteView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "alarms/menu:TimeSuiteView-menu-1",
+   "kind": "menu"
+  },
+  {
+   "id": "alarms/sheet:AlarmEditorSheet-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "alarms/sheet:TimeSuiteView-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "alarms/tab:alarms",
+   "kind": "tab"
+  },
+  {
+   "id": "alarms/tab:clock",
+   "kind": "tab"
+  },
+  {
+   "id": "alarms/tab:edit",
+   "kind": "tab"
+  },
+  {
+   "id": "alarms/tab:focus",
+   "kind": "tab"
+  },
+  {
+   "id": "alarms/tab:stopwatch",
+   "kind": "tab"
+  },
+  {
+   "id": "alarms/tab:timers",
+   "kind": "tab"
+  },
+  {
+   "id": "automations/form:dp-automation-create-form",
+   "kind": "form"
+  },
+  {
+   "id": "automations/sheet:new-automation-rule",
+   "kind": "sheet"
+  },
+  {
+   "id": "book_writing/action:book_writing.createChapter",
+   "kind": "action"
+  },
+  {
+   "id": "book_writing/tab:arcs",
+   "kind": "tab"
+  },
+  {
+   "id": "book_writing/tab:characters",
+   "kind": "tab"
+  },
+  {
+   "id": "book_writing/tab:continuity",
+   "kind": "tab"
+  },
+  {
+   "id": "book_writing/tab:manuscript",
+   "kind": "tab"
+  },
+  {
+   "id": "book_writing/tab:world",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:cartesian",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:currency",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:graph",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:ineq_gt",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:ineq_lt",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:parametric",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:polar",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:scientific",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:standard",
+   "kind": "tab"
+  },
+  {
+   "id": "calculator/tab:units",
+   "kind": "tab"
+  },
+  {
+   "id": "calendar/action:calendar.createEvent",
+   "kind": "action"
+  },
+  {
+   "id": "calendar/confirm:FlowCalendarView-confirm-1",
+   "kind": "confirm"
+  },
+  {
+   "id": "calendar/form:dp-cal-event-form",
+   "kind": "form"
+  },
+  {
+   "id": "calendar/sheet:conflict-inspector",
+   "kind": "sheet"
+  },
+  {
+   "id": "calendar/sheet:FlowCalendarView-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "calendar/sheet:FlowCalendarView-sheet-2",
+   "kind": "sheet"
+  },
+  {
+   "id": "calendar/sheet:FlowCalendarView-sheet-3",
+   "kind": "sheet"
+  },
+  {
+   "id": "calendar/sheet:FlowCalendarView-sheet-4",
+   "kind": "sheet"
+  },
+  {
+   "id": "calendar/sheet:FlowCalendarView-sheet-5",
+   "kind": "sheet"
+  },
+  {
+   "id": "calendar/tab:delete",
+   "kind": "tab"
+  },
+  {
+   "id": "chores/action:chores.create",
+   "kind": "action"
+  },
+  {
+   "id": "chores/form:ChoresView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "chores/form:dp-chore-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "chores/sheet:ChoresView-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "chores/sheet:ChoresView-sheet-2",
+   "kind": "sheet"
+  },
+  {
+   "id": "chores/sheet:ChoresView-sheet-3",
+   "kind": "sheet"
+  },
+  {
+   "id": "chores/sheet:ChoresView-sheet-4",
+   "kind": "sheet"
+  },
+  {
+   "id": "chores/sheet:ChoresView-sheet-5",
+   "kind": "sheet"
+  },
+  {
+   "id": "chores/sheet:new-chore",
+   "kind": "sheet"
+  },
+  {
+   "id": "chores/sheet:replay-another-date",
+   "kind": "sheet"
+  },
+  {
+   "id": "chores/sheet:sort-filter-chores",
+   "kind": "sheet"
+  },
+  {
+   "id": "chores/tab:custom",
+   "kind": "tab"
+  },
+  {
+   "id": "chores/tab:duration",
+   "kind": "tab"
+  },
+  {
+   "id": "chores/tab:until",
+   "kind": "tab"
+  },
+  {
+   "id": "clock/action:time.createAlarm",
+   "kind": "action"
+  },
+  {
+   "id": "clock/action:time.pinnedAlarms",
+   "kind": "action"
+  },
+  {
+   "id": "clock/action:time.startTimer",
+   "kind": "action"
+  },
+  {
+   "id": "clock/action:time.upcomingAlarms",
+   "kind": "action"
+  },
+  {
+   "id": "clock/confirm:discard-alarm-changes",
+   "kind": "confirm"
+  },
+  {
+   "id": "clock/form:dp-alarm-editor-form",
+   "kind": "form"
+  },
+  {
+   "id": "clock/form:TimeSuiteView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "clock/menu:TimeSuiteView-menu-1",
+   "kind": "menu"
+  },
+  {
+   "id": "clock/sheet:AlarmEditorSheet-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "clock/sheet:TimeSuiteView-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "clock/tab:alarms",
+   "kind": "tab"
+  },
+  {
+   "id": "clock/tab:clock",
+   "kind": "tab"
+  },
+  {
+   "id": "clock/tab:edit",
+   "kind": "tab"
+  },
+  {
+   "id": "clock/tab:focus",
+   "kind": "tab"
+  },
+  {
+   "id": "clock/tab:stopwatch",
+   "kind": "tab"
+  },
+  {
+   "id": "clock/tab:timers",
+   "kind": "tab"
+  },
+  {
+   "id": "code_studio/action:code_studio.create",
+   "kind": "action"
+  },
+  {
+   "id": "countdown/action:countdown.create",
+   "kind": "action"
+  },
+  {
+   "id": "countdown/action:events.create",
+   "kind": "action"
+  },
+  {
+   "id": "countdown/dialog:edit-countdown",
+   "kind": "dialog"
+  },
+  {
+   "id": "countdown/dialog:edit-life-event-occasion",
+   "kind": "dialog"
+  },
+  {
+   "id": "countdown/form:dp-countdown-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "countdown/form:dp-occasion-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "countdown/form:LifeEventsView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "countdown/form:LifeEventsView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "countdown/tab:countdowns",
+   "kind": "tab"
+  },
+  {
+   "id": "countdown/tab:occasions",
+   "kind": "tab"
+  },
+  {
+   "id": "custom_tab/form:CustomTabView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "custom_tab/form:CustomTabView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "diary/action:diary.write",
+   "kind": "action"
+  },
+  {
+   "id": "events/action:countdown.create",
+   "kind": "action"
+  },
+  {
+   "id": "events/action:events.create",
+   "kind": "action"
+  },
+  {
+   "id": "events/dialog:edit-countdown",
+   "kind": "dialog"
+  },
+  {
+   "id": "events/dialog:edit-life-event-occasion",
+   "kind": "dialog"
+  },
+  {
+   "id": "events/form:dp-countdown-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "events/form:dp-occasion-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "events/form:LifeEventsView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "events/form:LifeEventsView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "events/tab:countdowns",
+   "kind": "tab"
+  },
+  {
+   "id": "events/tab:occasions",
+   "kind": "tab"
+  },
+  {
+   "id": "finance/action:finance.createExpense",
+   "kind": "action"
+  },
+  {
+   "id": "finance/dialog:edit-bill-subscription",
+   "kind": "dialog"
+  },
+  {
+   "id": "finance/dialog:edit-budget-envelope",
+   "kind": "dialog"
+  },
+  {
+   "id": "finance/dialog:edit-expense",
+   "kind": "dialog"
+  },
+  {
+   "id": "finance/form:dp-bill-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "finance/form:dp-envelope-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "finance/form:dp-expense-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "finance/form:dp-expense-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "finance/form:FinanceView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "finance/form:FinanceView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "finance/form:FinanceView-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "finance/form:FinanceView-form-4",
+   "kind": "form"
+  },
+  {
+   "id": "finance/sheet:log-expense",
+   "kind": "sheet"
+  },
+  {
+   "id": "game_dev/tab:balance",
+   "kind": "tab"
+  },
+  {
+   "id": "game_dev/tab:gdd",
+   "kind": "tab"
+  },
+  {
+   "id": "game_dev/tab:logic",
+   "kind": "tab"
+  },
+  {
+   "id": "game_dev/tab:progress",
+   "kind": "tab"
+  },
+  {
+   "id": "game_dev/tab:skills",
+   "kind": "tab"
+  },
+  {
+   "id": "goals/action:goals.create",
+   "kind": "action"
+  },
+  {
+   "id": "goals/action:habits.create",
+   "kind": "action"
+  },
+  {
+   "id": "goals/dialog:edit-goal",
+   "kind": "dialog"
+  },
+  {
+   "id": "goals/dialog:edit-habit",
+   "kind": "dialog"
+  },
+  {
+   "id": "goals/dialog:edit-routine",
+   "kind": "dialog"
+  },
+  {
+   "id": "goals/form:dp-goal-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "goals/form:dp-goal-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "goals/form:dp-habit-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "goals/form:dp-habit-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "goals/form:dp-routine-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "goals/form:GoalsHabitsView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "goals/form:GoalsHabitsView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "goals/sheet:new-goal",
+   "kind": "sheet"
+  },
+  {
+   "id": "goals/sheet:new-habit",
+   "kind": "sheet"
+  },
+  {
+   "id": "goals/sheet:new-routine",
+   "kind": "sheet"
+  },
+  {
+   "id": "goals/sheet:sort-filter-habits",
+   "kind": "sheet"
+  },
+  {
+   "id": "goals/sheet:sort-goals",
+   "kind": "sheet"
+  },
+  {
+   "id": "goals/tab:goals",
+   "kind": "tab"
+  },
+  {
+   "id": "goals/tab:habits",
+   "kind": "tab"
+  },
+  {
+   "id": "habits/action:goals.create",
+   "kind": "action"
+  },
+  {
+   "id": "habits/action:habits.create",
+   "kind": "action"
+  },
+  {
+   "id": "habits/dialog:edit-goal",
+   "kind": "dialog"
+  },
+  {
+   "id": "habits/dialog:edit-habit",
+   "kind": "dialog"
+  },
+  {
+   "id": "habits/dialog:edit-routine",
+   "kind": "dialog"
+  },
+  {
+   "id": "habits/form:dp-goal-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "habits/form:dp-goal-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "habits/form:dp-habit-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "habits/form:dp-habit-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "habits/form:dp-routine-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "habits/form:GoalsHabitsView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "habits/form:GoalsHabitsView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "habits/sheet:new-goal",
+   "kind": "sheet"
+  },
+  {
+   "id": "habits/sheet:new-habit",
+   "kind": "sheet"
+  },
+  {
+   "id": "habits/sheet:new-routine",
+   "kind": "sheet"
+  },
+  {
+   "id": "habits/sheet:sort-filter-habits",
+   "kind": "sheet"
+  },
+  {
+   "id": "habits/sheet:sort-goals",
+   "kind": "sheet"
+  },
+  {
+   "id": "habits/tab:goals",
+   "kind": "tab"
+  },
+  {
+   "id": "habits/tab:habits",
+   "kind": "tab"
+  },
+  {
+   "id": "health/action:health.addMedication",
+   "kind": "action"
+  },
+  {
+   "id": "health/action:household.addMember",
+   "kind": "action"
+  },
+  {
+   "id": "health/dialog:edit-medication",
+   "kind": "dialog"
+  },
+  {
+   "id": "health/form:dp-med-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "health/form:dp-med-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "health/form:dp-member-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "health/form:HouseholdHealthView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "health/sheet:add-household-member",
+   "kind": "sheet"
+  },
+  {
+   "id": "health/sheet:add-medication",
+   "kind": "sheet"
+  },
+  {
+   "id": "health/tab:household",
+   "kind": "tab"
+  },
+  {
+   "id": "history/dialog:HistoryView-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "home_assets/action:home_assets.create",
+   "kind": "action"
+  },
+  {
+   "id": "home_assets/action:people.create",
+   "kind": "action"
+  },
+  {
+   "id": "home_assets/action:travel.createTrip",
+   "kind": "action"
+  },
+  {
+   "id": "home_assets/dialog:TravelPeopleHomeView-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "home_assets/form:dp-person-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "home_assets/form:dp-trip-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "home_assets/form:TravelPeopleHomeView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "home_assets/form:TravelPeopleHomeView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "home_assets/form:TravelPeopleHomeView-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "home_assets/form:TravelPeopleHomeView-form-4",
+   "kind": "form"
+  },
+  {
+   "id": "home_assets/form:TravelPeopleHomeView-form-5",
+   "kind": "form"
+  },
+  {
+   "id": "home_assets/form:TravelPeopleHomeView-form-6",
+   "kind": "form"
+  },
+  {
+   "id": "home_assets/sheet:add-a-person",
+   "kind": "sheet"
+  },
+  {
+   "id": "home_assets/sheet:plan-a-trip",
+   "kind": "sheet"
+  },
+  {
+   "id": "home_assets/tab:people",
+   "kind": "tab"
+  },
+  {
+   "id": "home_assets/tab:travel",
+   "kind": "tab"
+  },
+  {
+   "id": "home/form:HomeDashboard-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "home/tab:duration",
+   "kind": "tab"
+  },
+  {
+   "id": "home/tab:until",
+   "kind": "tab"
+  },
+  {
+   "id": "household/action:health.addMedication",
+   "kind": "action"
+  },
+  {
+   "id": "household/action:household.addMember",
+   "kind": "action"
+  },
+  {
+   "id": "household/dialog:edit-medication",
+   "kind": "dialog"
+  },
+  {
+   "id": "household/form:dp-med-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "household/form:dp-med-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "household/form:dp-member-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "household/form:HouseholdHealthView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "household/sheet:add-household-member",
+   "kind": "sheet"
+  },
+  {
+   "id": "household/sheet:add-medication",
+   "kind": "sheet"
+  },
+  {
+   "id": "household/tab:household",
+   "kind": "tab"
+  },
+  {
+   "id": "insights/form:dp-space-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "insights/form:StudioExtrasView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "insights/sheet:new-space",
+   "kind": "sheet"
+  },
+  {
+   "id": "insights/tab:insights",
+   "kind": "tab"
+  },
+  {
+   "id": "insights/tab:rituals",
+   "kind": "tab"
+  },
+  {
+   "id": "insights/tab:spaces",
+   "kind": "tab"
+  },
+  {
+   "id": "kanban/action:kanban.createCard",
+   "kind": "action"
+  },
+  {
+   "id": "lab/form:LabWetNirView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-10",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-11",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-12",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-13",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-4",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-5",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-6",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-7",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-8",
+   "kind": "form"
+  },
+  {
+   "id": "lab/form:LabWorkspaceView-form-9",
+   "kind": "form"
+  },
+  {
+   "id": "learning/action:learning.createCard",
+   "kind": "action"
+  },
+  {
+   "id": "learning/form:LearningMediaView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "learning/form:LearningMediaView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "learning/form:LearningMediaView-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "learning/tab:learning",
+   "kind": "tab"
+  },
+  {
+   "id": "meals/action:meals.log",
+   "kind": "action"
+  },
+  {
+   "id": "meals/form:dp-food-log-form",
+   "kind": "form"
+  },
+  {
+   "id": "meals/sheet:log-meal-or-drink",
+   "kind": "sheet"
+  },
+  {
+   "id": "media/action:learning.createCard",
+   "kind": "action"
+  },
+  {
+   "id": "media/form:LearningMediaView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "media/form:LearningMediaView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "media/form:LearningMediaView-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "media/tab:learning",
+   "kind": "tab"
+  },
+  {
+   "id": "music/confirm:discard-this-smart-playlist",
+   "kind": "confirm"
+  },
+  {
+   "id": "music/confirm:MusicView-confirm-1",
+   "kind": "confirm"
+  },
+  {
+   "id": "music/form:MusicArtistCreditControls-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "music/form:MusicView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "music/form:PlaylistManagerModal-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "music/form:SmartPlaylistBuilderModal-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "music/sheet:continue-this-shuffle",
+   "kind": "sheet"
+  },
+  {
+   "id": "music/tab:albums",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:all",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:artists",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:compact",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:diagnostics",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:discover",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:downloads",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:existing",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:explore",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:favorites",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:genres",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:library",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:new",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:no_repeat",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:playlists",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:pure",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:radio",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:rating_queue",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:separate",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:servers",
+   "kind": "tab"
+  },
+  {
+   "id": "music/tab:stats",
+   "kind": "tab"
+  },
+  {
+   "id": "notes/action:notes.create",
+   "kind": "action"
+  },
+  {
+   "id": "notes/dialog:attachment-preview",
+   "kind": "dialog"
+  },
+  {
+   "id": "notes/dialog:NotesView-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "notes/dialog:stylus-mouse-sketch-block",
+   "kind": "dialog"
+  },
+  {
+   "id": "notes/form:NotesView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "pantry/action:pantry.add",
+   "kind": "action"
+  },
+  {
+   "id": "pantry/dialog:edit-pantry-lot",
+   "kind": "dialog"
+  },
+  {
+   "id": "pantry/form:dp-pantry-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "pantry/form:dp-pantry-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "pantry/sheet:add-pantry-item",
+   "kind": "sheet"
+  },
+  {
+   "id": "people/action:home_assets.create",
+   "kind": "action"
+  },
+  {
+   "id": "people/action:people.create",
+   "kind": "action"
+  },
+  {
+   "id": "people/action:travel.createTrip",
+   "kind": "action"
+  },
+  {
+   "id": "people/dialog:TravelPeopleHomeView-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "people/form:dp-person-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "people/form:dp-trip-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "people/form:TravelPeopleHomeView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "people/form:TravelPeopleHomeView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "people/form:TravelPeopleHomeView-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "people/form:TravelPeopleHomeView-form-4",
+   "kind": "form"
+  },
+  {
+   "id": "people/form:TravelPeopleHomeView-form-5",
+   "kind": "form"
+  },
+  {
+   "id": "people/form:TravelPeopleHomeView-form-6",
+   "kind": "form"
+  },
+  {
+   "id": "people/sheet:add-a-person",
+   "kind": "sheet"
+  },
+  {
+   "id": "people/sheet:plan-a-trip",
+   "kind": "sheet"
+  },
+  {
+   "id": "people/tab:people",
+   "kind": "tab"
+  },
+  {
+   "id": "people/tab:travel",
+   "kind": "tab"
+  },
+  {
+   "id": "planner/form:PeriodPlannerView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "presentations/action:presentations.create",
+   "kind": "action"
+  },
+  {
+   "id": "projects/action:projects.create",
+   "kind": "action"
+  },
+  {
+   "id": "projects/tab:custom_types",
+   "kind": "tab"
+  },
+  {
+   "id": "projects/tab:projects",
+   "kind": "tab"
+  },
+  {
+   "id": "quick_glance/form:QuickGlanceView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "quick_glance/form:QuickGlanceView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "receipts/action:receipts.create",
+   "kind": "action"
+  },
+  {
+   "id": "receipts/dialog:import-existing-document-from-planaday",
+   "kind": "dialog"
+  },
+  {
+   "id": "receipts/dialog:ReceiptLibraryAndAnalytics-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "receipts/dialog:safely-reverse-receipt-import",
+   "kind": "dialog"
+  },
+  {
+   "id": "receipts/dialog:scan-printed-packaging-expiration-date",
+   "kind": "dialog"
+  },
+  {
+   "id": "receipts/form:ReceiptLibraryAndAnalytics-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "receipts/form:ReceiptLibraryAndAnalytics-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "receipts/tab:scan",
+   "kind": "tab"
+  },
+  {
+   "id": "recipes/action:recipes.create",
+   "kind": "action"
+  },
+  {
+   "id": "recipes/dialog:bundled-cooking-density-reference-appendix-b",
+   "kind": "dialog"
+  },
+  {
+   "id": "recipes/dialog:finish-flow-deduct-pantry-log-leftovers",
+   "kind": "dialog"
+  },
+  {
+   "id": "recipes/dialog:RecipesView-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "recipes/dialog:smart-recipe-clipper-url-or-offline-text",
+   "kind": "dialog"
+  },
+  {
+   "id": "recipes/form:dp-recipe-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "rituals/form:dp-space-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "rituals/form:StudioExtrasView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "rituals/sheet:new-space",
+   "kind": "sheet"
+  },
+  {
+   "id": "rituals/tab:insights",
+   "kind": "tab"
+  },
+  {
+   "id": "rituals/tab:rituals",
+   "kind": "tab"
+  },
+  {
+   "id": "rituals/tab:spaces",
+   "kind": "tab"
+  },
+  {
+   "id": "scanner/action:scanner.scan",
+   "kind": "action"
+  },
+  {
+   "id": "settings/dialog:delete-this-profile",
+   "kind": "dialog"
+  },
+  {
+   "id": "settings/dialog:LayoutPanels-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "settings/dialog:remove-device-sign-in",
+   "kind": "dialog"
+  },
+  {
+   "id": "settings/dialog:rename-device",
+   "kind": "dialog"
+  },
+  {
+   "id": "settings/dialog:rename-profile",
+   "kind": "dialog"
+  },
+  {
+   "id": "settings/dialog:reset-this-screen",
+   "kind": "dialog"
+  },
+  {
+   "id": "settings/form:AuthorizedDevices-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "settings/form:ConnectionManagerPanel-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "settings/form:ConnectionManagerPanel-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "settings/form:ConnectionManagerPanel-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "settings/form:LayoutPanels-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "settings/form:SettingsView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "settings/tab:computer",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:connections",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:export",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:integrations",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:modules",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:music",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:notifications",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:plan",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:profiles",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:replace",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:schedule",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:sync",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:theme",
+   "kind": "tab"
+  },
+  {
+   "id": "settings/tab:updates",
+   "kind": "tab"
+  },
+  {
+   "id": "shared/form:SharedHubView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "shared/form:SharedHubView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "shared/form:SharedHubView-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "shared/form:SharedHubView-form-4",
+   "kind": "form"
+  },
+  {
+   "id": "shared/form:SharedHubView-form-5",
+   "kind": "form"
+  },
+  {
+   "id": "shared/tab:activity",
+   "kind": "tab"
+  },
+  {
+   "id": "shared/tab:family",
+   "kind": "tab"
+  },
+  {
+   "id": "shared/tab:items",
+   "kind": "tab"
+  },
+  {
+   "id": "shared/tab:shares",
+   "kind": "tab"
+  },
+  {
+   "id": "shopping/action:shopping.add",
+   "kind": "action"
+  },
+  {
+   "id": "shopping/dialog:edit-grocery-item",
+   "kind": "dialog"
+  },
+  {
+   "id": "shopping/form:dp-grocery-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "shopping/form:dp-grocery-edit-form",
+   "kind": "form"
+  },
+  {
+   "id": "shopping/form:GroceryView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "shopping/sheet:add-grocery-item",
+   "kind": "sheet"
+  },
+  {
+   "id": "shopping/sheet:sort-filter-the-list",
+   "kind": "sheet"
+  },
+  {
+   "id": "smart_home/dialog:confirm-sensitive-security-device-action",
+   "kind": "dialog"
+  },
+  {
+   "id": "smart_home/form:SmartHomeView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "smart_home/tab:controls",
+   "kind": "tab"
+  },
+  {
+   "id": "smart_home/tab:dashboard",
+   "kind": "tab"
+  },
+  {
+   "id": "smart_home/tab:energy",
+   "kind": "tab"
+  },
+  {
+   "id": "smart_home/tab:setup",
+   "kind": "tab"
+  },
+  {
+   "id": "spaces/form:dp-space-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "spaces/form:StudioExtrasView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "spaces/sheet:new-space",
+   "kind": "sheet"
+  },
+  {
+   "id": "spaces/tab:insights",
+   "kind": "tab"
+  },
+  {
+   "id": "spaces/tab:rituals",
+   "kind": "tab"
+  },
+  {
+   "id": "spaces/tab:spaces",
+   "kind": "tab"
+  },
+  {
+   "id": "spreadsheets/action:spreadsheets.create",
+   "kind": "action"
+  },
+  {
+   "id": "spreadsheets/dialog:print-very-large-sheet",
+   "kind": "dialog"
+  },
+  {
+   "id": "stopwatch/action:time.createAlarm",
+   "kind": "action"
+  },
+  {
+   "id": "stopwatch/action:time.pinnedAlarms",
+   "kind": "action"
+  },
+  {
+   "id": "stopwatch/action:time.startTimer",
+   "kind": "action"
+  },
+  {
+   "id": "stopwatch/action:time.upcomingAlarms",
+   "kind": "action"
+  },
+  {
+   "id": "stopwatch/confirm:discard-alarm-changes",
+   "kind": "confirm"
+  },
+  {
+   "id": "stopwatch/form:dp-alarm-editor-form",
+   "kind": "form"
+  },
+  {
+   "id": "stopwatch/form:TimeSuiteView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "stopwatch/menu:TimeSuiteView-menu-1",
+   "kind": "menu"
+  },
+  {
+   "id": "stopwatch/sheet:AlarmEditorSheet-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "stopwatch/sheet:TimeSuiteView-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "stopwatch/tab:alarms",
+   "kind": "tab"
+  },
+  {
+   "id": "stopwatch/tab:clock",
+   "kind": "tab"
+  },
+  {
+   "id": "stopwatch/tab:edit",
+   "kind": "tab"
+  },
+  {
+   "id": "stopwatch/tab:focus",
+   "kind": "tab"
+  },
+  {
+   "id": "stopwatch/tab:stopwatch",
+   "kind": "tab"
+  },
+  {
+   "id": "stopwatch/tab:timers",
+   "kind": "tab"
+  },
+  {
+   "id": "task_calendar/action:task_calendar.scheduleTask",
+   "kind": "action"
+  },
+  {
+   "id": "task_calendar/form:TaskCalendarView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "tasks/action:tasks.create",
+   "kind": "action"
+  },
+  {
+   "id": "tasks/dialog:TasksView-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "tasks/form:dp-task-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "tasks/form:TasksView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "tasks/menu:favorite-limit",
+   "kind": "menu"
+  },
+  {
+   "id": "tasks/sheet:new-task",
+   "kind": "sheet"
+  },
+  {
+   "id": "tasks/sheet:sort-filter-tasks",
+   "kind": "sheet"
+  },
+  {
+   "id": "tasks/tab:board",
+   "kind": "tab"
+  },
+  {
+   "id": "thoughts/action:thoughts.capture",
+   "kind": "action"
+  },
+  {
+   "id": "timers/action:time.createAlarm",
+   "kind": "action"
+  },
+  {
+   "id": "timers/action:time.pinnedAlarms",
+   "kind": "action"
+  },
+  {
+   "id": "timers/action:time.startTimer",
+   "kind": "action"
+  },
+  {
+   "id": "timers/action:time.upcomingAlarms",
+   "kind": "action"
+  },
+  {
+   "id": "timers/confirm:discard-alarm-changes",
+   "kind": "confirm"
+  },
+  {
+   "id": "timers/form:dp-alarm-editor-form",
+   "kind": "form"
+  },
+  {
+   "id": "timers/form:TimeSuiteView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "timers/menu:TimeSuiteView-menu-1",
+   "kind": "menu"
+  },
+  {
+   "id": "timers/sheet:AlarmEditorSheet-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "timers/sheet:TimeSuiteView-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "timers/tab:alarms",
+   "kind": "tab"
+  },
+  {
+   "id": "timers/tab:clock",
+   "kind": "tab"
+  },
+  {
+   "id": "timers/tab:edit",
+   "kind": "tab"
+  },
+  {
+   "id": "timers/tab:focus",
+   "kind": "tab"
+  },
+  {
+   "id": "timers/tab:stopwatch",
+   "kind": "tab"
+  },
+  {
+   "id": "timers/tab:timers",
+   "kind": "tab"
+  },
+  {
+   "id": "today/action:today.quickAdd",
+   "kind": "action"
+  },
+  {
+   "id": "today/dialog:TodaySpread-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "today/dialog:TodaySpread-dialog-2",
+   "kind": "dialog"
+  },
+  {
+   "id": "today/form:TodaySpread-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "today/form:TodaySpread-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "today/form:TodaySpread-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "today/form:TodaySpread-form-4",
+   "kind": "form"
+  },
+  {
+   "id": "today/sheet:add-to-today",
+   "kind": "sheet"
+  },
+  {
+   "id": "today/sheet:go-to-a-date",
+   "kind": "sheet"
+  },
+  {
+   "id": "today/sheet:TodaySpread-sheet-1",
+   "kind": "sheet"
+  },
+  {
+   "id": "today/tab:compact",
+   "kind": "tab"
+  },
+  {
+   "id": "today/tab:duration",
+   "kind": "tab"
+  },
+  {
+   "id": "today/tab:open_book",
+   "kind": "tab"
+  },
+  {
+   "id": "today/tab:until",
+   "kind": "tab"
+  },
+  {
+   "id": "trash/dialog:confirm-permanent-deletion",
+   "kind": "dialog"
+  },
+  {
+   "id": "travel/action:home_assets.create",
+   "kind": "action"
+  },
+  {
+   "id": "travel/action:people.create",
+   "kind": "action"
+  },
+  {
+   "id": "travel/action:travel.createTrip",
+   "kind": "action"
+  },
+  {
+   "id": "travel/dialog:TravelPeopleHomeView-dialog-1",
+   "kind": "dialog"
+  },
+  {
+   "id": "travel/form:dp-person-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "travel/form:dp-trip-add-form",
+   "kind": "form"
+  },
+  {
+   "id": "travel/form:TravelPeopleHomeView-form-1",
+   "kind": "form"
+  },
+  {
+   "id": "travel/form:TravelPeopleHomeView-form-2",
+   "kind": "form"
+  },
+  {
+   "id": "travel/form:TravelPeopleHomeView-form-3",
+   "kind": "form"
+  },
+  {
+   "id": "travel/form:TravelPeopleHomeView-form-4",
+   "kind": "form"
+  },
+  {
+   "id": "travel/form:TravelPeopleHomeView-form-5",
+   "kind": "form"
+  },
+  {
+   "id": "travel/form:TravelPeopleHomeView-form-6",
+   "kind": "form"
+  },
+  {
+   "id": "travel/sheet:add-a-person",
+   "kind": "sheet"
+  },
+  {
+   "id": "travel/sheet:plan-a-trip",
+   "kind": "sheet"
+  },
+  {
+   "id": "travel/tab:people",
+   "kind": "tab"
+  },
+  {
+   "id": "travel/tab:travel",
+   "kind": "tab"
+  },
+  {
+   "id": "whiteboard/action:whiteboard.create",
+   "kind": "action"
+  }
+ ],
+ "recordTypes": [
+  "alarm",
+  "automation_rule",
+  "bill",
+  "book_chapter",
+  "book_entity",
+  "book_project",
+  "budget_envelope",
+  "calc_saved",
+  "chore",
+  "code_project",
+  "code_snippet",
+  "context_mode",
+  "countdown",
+  "custom_entity",
+  "custom_schema",
+  "custom_space",
+  "custom_sticker",
+  "decor_item",
+  "diary",
+  "event",
+  "expense",
+  "file_folder",
+  "food_log",
+  "game_entity",
+  "game_project",
+  "gift",
+  "goal",
+  "grocery_item",
+  "habit",
+  "hobby_project",
+  "home_asset",
+  "household_member",
+  "interval_preset",
+  "kanban_board",
+  "kanban_card",
+  "lab_budget",
+  "lab_calibration",
+  "lab_email_draft",
+  "lab_inventory",
+  "lab_meeting",
+  "lab_order",
+  "lab_price_entry",
+  "lab_price_template",
+  "lab_qms_item",
+  "lab_research",
+  "lab_sample",
+  "lab_subcontract",
+  "lab_task",
+  "lab_wet_nir",
+  "lab_work_hour",
+  "life_event",
+  "meal_plan",
+  "media_item",
+  "medication",
+  "music_artist_credit",
+  "music_artwork_override",
+  "music_library",
+  "music_listen",
+  "music_rating",
+  "note",
+  "notebook",
+  "packing_template",
+  "pantry_lot",
+  "pantry_zone",
+  "party",
+  "pdf_doc",
+  "period_reflection",
+  "person",
+  "pet_plant",
+  "photo_asset",
+  "planner_book",
+  "planner_page",
+  "presentation",
+  "product_alias",
+  "product_catalog",
+  "project",
+  "quick_capture",
+  "receipt",
+  "recipe",
+  "review_card",
+  "room",
+  "routine",
+  "saved_view",
+  "scanned_doc",
+  "shopping_session",
+  "spread_template",
+  "spreadsheet",
+  "storage_item",
+  "task",
+  "thought",
+  "timeblock",
+  "timer",
+  "triage_item",
+  "trip",
+  "vehicle",
+  "warranty",
+  "wellness_log",
+  "whiteboard",
+  "wishlist_item",
+  "workout"
+ ],
+ "databaseVersions": [
+  1,
+  2,
+  3
+ ],
+ "criticalWorkflows": [
+  {
+   "id": "auth-storage-identity",
+   "tests": [
+    "tests/authorizedDevices.test.tsx",
+    "tests/credentialProtection.test.ts",
+    "tests/desktopSecureVault.test.ts",
+    "tests/storageDiagnosticsAndUpgrade.test.tsx",
+    "tests/windowsStorageIdentity.test.ts"
+   ]
+  },
+  {
+   "id": "backup-restore",
+   "tests": [
+    "tests/androidBackupRules.test.ts",
+    "tests/musicArtworkSyncAndRestore.test.ts",
+    "tests/restoreRecoveryUi.test.tsx",
+    "tests/safeRestore.test.ts",
+    "tests/serverDisasterRecovery112.test.ts",
+    "tests/sqliteBackup.test.ts"
+   ]
+  },
+  {
+   "id": "custom-preferences",
+   "tests": [
+    "tests/customizationsAndInteractions.test.tsx",
+    "tests/layoutExplorer24.test.ts",
+    "tests/layoutPreferences24.test.ts",
+    "tests/registry24.test.ts",
+    "tests/settingsCoverage241.test.ts",
+    "tests/settingsPlacement241.test.tsx",
+    "tests/settingsRecovery241.test.tsx"
+   ]
+  },
+  {
+   "id": "deletion-revocation",
+   "tests": [
+    "tests/choreTombstoneRetention.test.ts",
+    "tests/credentialRotationClient.test.ts",
+    "tests/credentialRotationServer.test.ts",
+    "tests/familySharingSecurity.test.ts",
+    "tests/scopedUndo241A1.test.ts"
+   ]
+  },
+  {
+   "id": "install-update",
+   "tests": [
+    "tests/androidUpdater110c.test.ts",
+    "tests/desktopUpdater110c.test.ts",
+    "tests/releaseEngineering110g.test.ts",
+    "tests/softwareUpdate110c.test.ts",
+    "tests/softwareUpdatesPanel110c.test.tsx",
+    "tests/updateSecurity110c.test.ts",
+    "tests/upgradeAndConnectionRecovery.test.ts",
+    "tests/upgrades.test.ts",
+    "tests/verifiedChannel110c.test.ts"
+   ]
+  },
+  {
+   "id": "integrations",
+   "tests": [
+    "tests/aiAssistant.test.tsx",
+    "tests/connectionManagerPrompt110.test.tsx",
+    "tests/connectionManagerReview110.test.tsx",
+    "tests/homeAssistantAndAutomations.test.tsx",
+    "tests/integrationStreaming.test.ts",
+    "tests/smartHome111.test.tsx"
+   ]
+  },
+  {
+   "id": "interaction-safety",
+   "tests": [
+    "tests/choreRoomUndo241A1.test.tsx",
+    "tests/interactionAuditMatrix241A1.test.ts",
+    "tests/keyboardInsets22.test.ts",
+    "tests/keyboardReveal241A1.test.ts",
+    "tests/keyboardSelectors241A1.test.tsx",
+    "tests/overlayPolicy241A1.test.ts",
+    "tests/toastIntegration241A1.test.tsx",
+    "tests/toastManager241A1.test.ts"
+   ]
+  },
+  {
+   "id": "media-playback",
+   "tests": [
+    "tests/musicCompletion110e.test.tsx",
+    "tests/musicDownloads21.test.ts",
+    "tests/musicPlayerAndIntegrations.test.tsx",
+    "tests/musicQueue21.test.tsx",
+    "tests/musicRepairsAndAnalytics.test.ts",
+    "tests/musicShuffleCycles21.test.ts",
+    "tests/navidromeAndOfflineMusic.test.ts"
+   ]
+  },
+  {
+   "id": "native-alarms-timers",
+   "tests": [
+    "tests/alarmAuthority.test.tsx",
+    "tests/alarmCancellationRegression.test.tsx",
+    "tests/alarmPins241A1.test.tsx",
+    "tests/alarmRecovery20.test.ts",
+    "tests/alarmRecoveryDevice20.test.tsx",
+    "tests/alarmTimingAndPermissions.test.tsx",
+    "tests/alarmUpcomingSkip24f1.test.tsx",
+    "tests/audioRoutingAndChronometer.test.ts",
+    "tests/nativeAlarmLedger.test.ts",
+    "tests/nativeAlarms.test.ts",
+    "tests/stopwatchService.test.ts",
+    "tests/timerAuthorityRegression.test.tsx"
+   ]
+  },
+  {
+   "id": "offline-records-outbox",
+   "tests": [
+    "tests/malformedRecords20.test.tsx",
+    "tests/minimalRecords20.test.tsx",
+    "tests/outboxNativeRecovery112.test.ts",
+    "tests/phase1-reliability.test.ts"
+   ]
+  },
+  {
+   "id": "permissions",
+   "tests": [
+    "tests/accessibilityNotifications23.test.tsx",
+    "tests/alarmTimingAndPermissions.test.tsx",
+    "tests/androidLocalNetwork110f.test.tsx"
+   ]
+  },
+  {
+   "id": "sync",
+   "tests": [
+    "tests/distributedSyncDedupe.test.ts",
+    "tests/musicSyncPrompt18.test.ts",
+    "tests/serverDataIntegrityAndAccess.test.ts",
+    "tests/serverReliability.test.ts",
+    "tests/syncBatchIsolation20.test.ts"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "id": "tests/accessibilityNotifications23.test.tsx",
+   "sha256": "7a643ba6d49286183dae568b29ffcca0c34901dd9d993a96815990ebbc6b02aa"
+  },
+  {
+   "id": "tests/aiAssistant.test.tsx",
+   "sha256": "26c837970817242ad9d1034636302db2d42a9229d7d9d9215ef5f1e8bc457835"
+  },
+  {
+   "id": "tests/alarmAuthority.test.tsx",
+   "sha256": "891764c27727df9935de6ad0ba49c07412a1ccf74d04661402b82ab948229367"
+  },
+  {
+   "id": "tests/alarmCancellationRegression.test.tsx",
+   "sha256": "f0954f5c48892260242e6382d1ca741ed85d5060ee13382bdf70ff10da203505"
+  },
+  {
+   "id": "tests/alarmColdStart241A1.test.tsx",
+   "sha256": "6fa28558d8f4355604f478c7e8c919ab7b929c947c465aa936a8f50d9f512723"
+  },
+  {
+   "id": "tests/alarmPins241A1.test.tsx",
+   "sha256": "aa5fc545fc061a0e4561a994d5ae6747c12c87eba5505a7f6480f8ec9f683290"
+  },
+  {
+   "id": "tests/alarmRecovery20.test.ts",
+   "sha256": "1c50db729ddf34f04db792ea564ce7410a54f5b142460e665b781f69446fc14c"
+  },
+  {
+   "id": "tests/alarmRecoveryDevice20.test.tsx",
+   "sha256": "1b37cb7f410c18f574a2e9819a7fc37dd0ca85e29d8cf01e2bdbaa00d24d675f"
+  },
+  {
+   "id": "tests/alarmTimingAndPermissions.test.tsx",
+   "sha256": "407bbd53226122775b531a5cd4853153893db436bb4dd0d1e1f8af077704dfc4"
+  },
+  {
+   "id": "tests/alarmUpcomingSkip24f1.test.tsx",
+   "sha256": "daa3dfde765ba6b0f7743de0398375f1a58780d15b55029dc3b0b9b4f9ee4b40"
+  },
+  {
+   "id": "tests/alarmVolume.test.ts",
+   "sha256": "af569884b195303faf99311f80c1f2c57cd89e83086ecb25ec9e554204d770e6"
+  },
+  {
+   "id": "tests/alarmsClock21.test.tsx",
+   "sha256": "cfbe5c2c18d5f9bbfe882be00bf6a1d48bb370ba820a085e7150900954433cca"
+  },
+  {
+   "id": "tests/androidBackupRules.test.ts",
+   "sha256": "1323aab6e82489918303d2df9c9e7690312dc856fbedf18f3ceb7eee7368a735"
+  },
+  {
+   "id": "tests/androidLocalNetwork110f.test.tsx",
+   "sha256": "417b44c80c2dab58b13e60490c72408e7b01a83b096cebd3fbc6a3d4a9529c21"
+  },
+  {
+   "id": "tests/androidUpdater110c.test.ts",
+   "sha256": "d9be8c7b921a1df7f1ca33f9ce096e177e0af5bc01bb2ee0dd2c26ab3a004c66"
+  },
+  {
+   "id": "tests/audioRoutingAndChronometer.test.ts",
+   "sha256": "fc7f5659abdc4c70551323c9cd60f721a96f1b896241676378d1e6e8526951ba"
+  },
+  {
+   "id": "tests/audit-references.test.ts",
+   "sha256": "e0aeca089117cf45717144b3a7a5ceeb69f448c093dd2a9db68e40ac4941f37a"
+  },
+  {
+   "id": "tests/authorizedDevices.test.tsx",
+   "sha256": "8b59b0d8ca273b23a352d2520bd3ad177e13b16b4d2e3bc007b981353c795778"
+  },
+  {
+   "id": "tests/blobCacheLeases.test.ts",
+   "sha256": "49954dadc257343babdfb9c049c0190c846c1358ebfb53807a71e984e0ee6267"
+  },
+  {
+   "id": "tests/calendarSettingsShell21.test.tsx",
+   "sha256": "1bd462ea9a1fa3585098db0dbe7aad6b32425b8296a23841558f660d0436d410"
+  },
+  {
+   "id": "tests/choreActions.test.ts",
+   "sha256": "7e66906689d1e81262974b98772a0919a63a5760ca26b60e04a3e865bc73bb5a"
+  },
+  {
+   "id": "tests/choreEngine.test.ts",
+   "sha256": "ee55c6500af62a8d35b58daeb4d2ddc7e430673f59488f01f4dbbe8267de8526"
+  },
+  {
+   "id": "tests/chorePerformance.test.ts",
+   "sha256": "6c775a30fcbb77fe22f34ed524403404eae24234dbb17792c8a5d3b0eb524801"
+  },
+  {
+   "id": "tests/choreReminders.test.tsx",
+   "sha256": "584c2929bada6e807c4a202b3744764f46eac8e574313ff53d1fca21c2c84cd5"
+  },
+  {
+   "id": "tests/choreRoomUndo241A1.test.tsx",
+   "sha256": "45b72e7c28caef02a66f66187b9344271751f8bf388b4de4849e34f28920b7ad"
+  },
+  {
+   "id": "tests/choreRooms21.test.ts",
+   "sha256": "0719738582d8b8424d7967497809940d3e2789b79fbc7006d18ac2b779d97052"
+  },
+  {
+   "id": "tests/choreTombstoneRetention.test.ts",
+   "sha256": "121bfd28a4a6761ab26d5949ef38a3c0899037010279e003464cc9d988f6a57d"
+  },
+  {
+   "id": "tests/choresBaselineRepro.test.ts",
+   "sha256": "c188e1a78208b6e0322e423407e5e55bb60e3995c4beda929e613472dd1cb871"
+  },
+  {
+   "id": "tests/choresUi.test.tsx",
+   "sha256": "a9f4dc33ece9140cd5800ce102763a97ff5d477c9e175d6918a045c240a2bcb7"
+  },
+  {
+   "id": "tests/choresUnitsSnooze24f1.test.tsx",
+   "sha256": "90bdc8651c78582a034aa5d64edb403d771b15521930af926b26fd91db5e0811"
+  },
+  {
+   "id": "tests/chronometerAndMobileNav.test.tsx",
+   "sha256": "15afb6b52fc69f7ed7983e59f88fc059303cc50d941ceb8ef27401510ff3f6ff"
+  },
+  {
+   "id": "tests/connectionManagerPrompt110.test.tsx",
+   "sha256": "53a7856e18fe7136ddff06e4830239c6dda6ce1fb0f648e8f46f73484a9650d8"
+  },
+  {
+   "id": "tests/connectionManagerReview110.test.tsx",
+   "sha256": "58aa7f95726f7e962fa7ae0ff218a0ebe602c101db3a059a927245cb64a374dd"
+  },
+  {
+   "id": "tests/credentialProtection.test.ts",
+   "sha256": "e3f38e96ba09e1b686590bb57a1e9787bec2f7cb7b1ddb9f12b99b872f124eb5"
+  },
+  {
+   "id": "tests/credentialRotationClient.test.ts",
+   "sha256": "4fc2d3ebf28f1dc9f369c48dc234c9a3ca593b0364c0c720f941967e76fb993d"
+  },
+  {
+   "id": "tests/credentialRotationServer.test.ts",
+   "sha256": "4b066e17a7d8ce01a2040f1ac0b25ba3f8ae6e1575e52bc9314e0ac082be0791"
+  },
+  {
+   "id": "tests/customizationsAndInteractions.test.tsx",
+   "sha256": "0d4fb282285ce5cb9f925f7a62f84e4dc43680f1483b21c38105c0c6b9782e5e"
+  },
+  {
+   "id": "tests/daily-notes-relationships.test.ts",
+   "sha256": "10f025341bcdfb12aee75740c0566590bd4bdedaeec8ece0d1728be6cf4bcec4"
+  },
+  {
+   "id": "tests/dailyNotesScale.test.ts",
+   "sha256": "9be76989526265e73741bfdd3ef7e4fbbfc72afd72795e26103aae90dcd00438"
+  },
+  {
+   "id": "tests/dateLabels24.test.ts",
+   "sha256": "66fc76d93a0f6ce3ba9b263138cdb16e8014941dd387b2a7d177ec29f7e51b65"
+  },
+  {
+   "id": "tests/day-planning.test.ts",
+   "sha256": "243e6c7e7f9c41b99161b90fb934201385541ee1f55b4457409fd2bef70a9553"
+  },
+  {
+   "id": "tests/designSystem241.test.tsx",
+   "sha256": "94ede0e4ee8d862f5bc2976ed0ab78144d5a77443b624a4272b5cd578922d1d3"
+  },
+  {
+   "id": "tests/desktopSecureVault.test.ts",
+   "sha256": "d826a59318356963384f2a4395978e737a7c18c6b38e21e17b3a186f5f53bd0b"
+  },
+  {
+   "id": "tests/desktopUpdater110c.test.ts",
+   "sha256": "21735e4bc26bae4771d326d3c90daaa59f8f77525bc00f7ac91c39a7cca57c79"
+  },
+  {
+   "id": "tests/distributedSyncDedupe.test.ts",
+   "sha256": "bc13f06b8b51636229112bdf2ba9c7e1a29f18b064eaf803bec9dc706039a9da"
+  },
+  {
+   "id": "tests/draftPrivacy23.test.tsx",
+   "sha256": "ade4eba49ea054d0a1c477110b5c408a45e117237d675f08e7fc04f079aa2950"
+  },
+  {
+   "id": "tests/expansion-v4.test.ts",
+   "sha256": "496380454aab2af10817532efe1148eb288bc722c445148d5dcc3d8ac8482904"
+  },
+  {
+   "id": "tests/familySharingSecurity.test.ts",
+   "sha256": "fd0a7b54de1be429b1da1bf123181060667de6ab5bb207668d5426a78a336be8"
+  },
+  {
+   "id": "tests/fieldErrorVisibility22.test.tsx",
+   "sha256": "bf3528099c83dc9a9cc9805b9766155f9c9676ba53fb527219b4bd241693336c"
+  },
+  {
+   "id": "tests/fieldsInput21.test.tsx",
+   "sha256": "7ad9c819c3f05c9507a3d694c08306b3f6992707f849d3f75a49487745fb723d"
+  },
+  {
+   "id": "tests/formIntegration22.test.tsx",
+   "sha256": "f2f71e2358531f77357724939a9e37711ce0ec4118fe001abf58e8d332bf3a20"
+  },
+  {
+   "id": "tests/homeAssistantAndAutomations.test.tsx",
+   "sha256": "4abdc647f9cee20a0c29dda112b45a55a2ad5a39b8ec43c0a2254387748312e0"
+  },
+  {
+   "id": "tests/human-audit-v5.test.tsx",
+   "sha256": "88bf74981a26e93370a9a617244f1c794a1d3cf0f57d60d691b9f67be425831d"
+  },
+  {
+   "id": "tests/imeEnterNav23.test.tsx",
+   "sha256": "8b90afa52b8a9972a4e50a4f6874942304a9fe10b18f5b16bb6f5fad99d1fad2"
+  },
+  {
+   "id": "tests/inputPerformance23.test.tsx",
+   "sha256": "f0d669e35756af0d74e2e163c4b204eba6b7762b80663ea0c578f3e94ce157d6"
+  },
+  {
+   "id": "tests/inputPolicyGuard21.test.ts",
+   "sha256": "5d4cdcc016ebbc03efa8af2f00afd7a180663a3e5aed3f7fce4795e77ff3394d"
+  },
+  {
+   "id": "tests/inputPolicyGuard22.test.ts",
+   "sha256": "f8aaeb37657b71a36441a1838792ff306c4060a8dc0b2bfc6683216ca0f70d9d"
+  },
+  {
+   "id": "tests/integration-optimization-v42.test.tsx",
+   "sha256": "0d2d099848cd4f296938d6ec3b2672ff910a9580d80c2dda359a39e58b3be460"
+  },
+  {
+   "id": "tests/integrationStreaming.test.ts",
+   "sha256": "7d1a581d81840f4a84752421edfccb98e96c69d2c2c86c9987d7faed2b4b8dce"
+  },
+  {
+   "id": "tests/interactionAuditMatrix241A1.test.ts",
+   "sha256": "8643b1bb61c554c25091f3f2fb016bece7039609e3e456b90d7d8bf2529aef99"
+  },
+  {
+   "id": "tests/keyboardInsets22.test.ts",
+   "sha256": "5382b945db92dc9e1eb43e8d16bcdeb55b1280d353fcb10627c628308d4c96b6"
+  },
+  {
+   "id": "tests/keyboardReveal241A1.test.ts",
+   "sha256": "39d51d973d321996743b0163c5b82570b2947d8269ceada2a4d0e6cca76835f9"
+  },
+  {
+   "id": "tests/keyboardSelectors241A1.test.tsx",
+   "sha256": "e1fe767fc494ca09de509c868b62920c3f727190b18de6503467922d52840c27"
+  },
+  {
+   "id": "tests/layoutComparisonLedger24.test.ts",
+   "sha256": "9db7b2755aae6bc646d175c51a4c5e2d26ccaeb51662a6c75f132a568eda029a"
+  },
+  {
+   "id": "tests/layoutExplorer24.test.ts",
+   "sha256": "d9421c712622a9726bc1e734823dbbd32da43c4b7e38d549251abae2bfa9d89b"
+  },
+  {
+   "id": "tests/layoutExplorerUi24.test.tsx",
+   "sha256": "2d9132f5b0209dc5f4536e306a650ba2124ecda7bb0cdf8751b887eefbe8b961"
+  },
+  {
+   "id": "tests/layoutPreferences24.test.ts",
+   "sha256": "1f87fa069145b80680ac7c7eff74dea5a523759835e1b3c3dbca6477c089f940"
+  },
+  {
+   "id": "tests/layoutPreviewSandbox24.test.ts",
+   "sha256": "59a6d8a7204334120adfd970f3c443ccb13286ad5e2d7b8a0adb6e9ac0a10991"
+  },
+  {
+   "id": "tests/learningCardMessage241A1.test.tsx",
+   "sha256": "fb9a532d72f15f1c978cfcb45f6ba8f96597b5a06d2c14b3182e91456e6f364a"
+  },
+  {
+   "id": "tests/malformedRecords20.test.tsx",
+   "sha256": "f0fa621a71a13440646f0f82bd70df83a32dae504916fd8347173e69058f64b8"
+  },
+  {
+   "id": "tests/minimalRecords20.test.tsx",
+   "sha256": "24296799ee8aa1cb3b43333fdf5d536182b50fcefc2b32c683503bbd1a96c73c"
+  },
+  {
+   "id": "tests/mobileNavSettings.test.ts",
+   "sha256": "68e2a7a22293df4b8fd96d4342cb371fb5fe7b78ed300ec3abcb97f124569ad1"
+  },
+  {
+   "id": "tests/moduleErrorIsolation20.test.tsx",
+   "sha256": "28131b57495d90c0e6077efd442cbb733d1ac385a81f4ef3e41f359c7c1249c7"
+  },
+  {
+   "id": "tests/musicArtistCreditsPrompt19.test.ts",
+   "sha256": "247caf5feb5e7884030acfafb3f2201d1ba51bceb9a2ecd938434e2bc1d7c0f2"
+  },
+  {
+   "id": "tests/musicArtworkPrompt17.test.tsx",
+   "sha256": "c71245ab3f2cffbacb7439680e8a6ac7110353f7e019fcfd4a09abef5f33f74d"
+  },
+  {
+   "id": "tests/musicArtworkSyncAndRestore.test.ts",
+   "sha256": "a87f63aa513cfdf27a013e3b156002a702924c9d86fa009b916dc0cf74392bb9"
+  },
+  {
+   "id": "tests/musicAudioProcessing110b.test.ts",
+   "sha256": "ce7062c3d94b60cd3fb13e32cbf85859e438342ff508a238c68dcb36416c5057"
+  },
+  {
+   "id": "tests/musicCompletion110e.test.tsx",
+   "sha256": "a2806033c379f4ccf2b5c5f59bd8b445c2dc76256a223866ab651ed3f6f94a7d"
+  },
+  {
+   "id": "tests/musicDownloads21.test.ts",
+   "sha256": "ba52e89856ca7dded4575bc00905d7203db79ffbadbc23ab8fb3837ac9b5e389"
+  },
+  {
+   "id": "tests/musicExpandedAnalytics.test.ts",
+   "sha256": "75ceb0e000c1b04d5e995987b77d9c5404a41b10f68833117a575025a437e34f"
+  },
+  {
+   "id": "tests/musicInfoFields21.test.ts",
+   "sha256": "d25ac56c194c1a6ae0131a9aea833cc8a27a30d9d11893da60139ebff559253a"
+  },
+  {
+   "id": "tests/musicPerformance110e.test.ts",
+   "sha256": "a5dffd9d45cf2533ee1bca5a8136aec8a8a747029f730cc811c1b1f16c7f1ac9"
+  },
+  {
+   "id": "tests/musicPlayerAndIntegrations.test.tsx",
+   "sha256": "37ae4d0288204190da1f07a3d6119b3b833a8b6a61b54a76759e2a40545821f8"
+  },
+  {
+   "id": "tests/musicQueue21.test.tsx",
+   "sha256": "2b5ff052f25af3cce890b798a5305a642f9776635138d9c42b27774dbc989be0"
+  },
+  {
+   "id": "tests/musicRepairsAndAnalytics.test.ts",
+   "sha256": "fbd316e79b8f2a4ed88e6e091bdf28dc4c986ac7f16b1f220aa98617fcbf8529"
+  },
+  {
+   "id": "tests/musicRoleWeightedCredit110b.test.ts",
+   "sha256": "b10018c5f18775c61b5e4bf7fa7be0e83ea939ea372e3067d662da1dd181f5f5"
+  },
+  {
+   "id": "tests/musicShuffleCycles21.test.ts",
+   "sha256": "2fa63930e9447a06cd378478e6c0cde126ea58cb85d1a236e186e888b8b90909"
+  },
+  {
+   "id": "tests/musicSyncPrompt18.test.ts",
+   "sha256": "fd97047b8f34422f3aeff93bb6324761cb7f7fb702e6e655fdd7c7632ac3915d"
+  },
+  {
+   "id": "tests/nativeAlarmLedger.test.ts",
+   "sha256": "0c3f9b61147789c03525133c7c24e8614ca43ac72ce6eb8ef425580ddfb50b41"
+  },
+  {
+   "id": "tests/nativeAlarms.test.ts",
+   "sha256": "1b23b0b220285b114c3f376220d61b9cedd2f79213409d4d4fd63299e4067f3a"
+  },
+  {
+   "id": "tests/navidromeAndOfflineMusic.test.ts",
+   "sha256": "7148d0e56d31c941d50e0857fc56e729e6669be33ba502ef84391eefd9af2f3a"
+  },
+  {
+   "id": "tests/notifications21.test.tsx",
+   "sha256": "c103888069a90185288ed637743b04fac7d358bcf6de6fe25cec23a279c0f53c"
+  },
+  {
+   "id": "tests/numericRegression22.test.tsx",
+   "sha256": "a3193759a28268c040ce0142adfe06c505e88beb9c48a851e2466dfc13343a72"
+  },
+  {
+   "id": "tests/outboxNativeRecovery112.test.ts",
+   "sha256": "5cee3bb140c48d379a0e5db1f3c45a82e2aec16a72b9f730cc2610c1d2979ed4"
+  },
+  {
+   "id": "tests/overlayPolicy241A1.test.ts",
+   "sha256": "6781958c79a7aa39b18890d3ffc876c05517a3618b013d1882757c6bd8e88d4f"
+  },
+  {
+   "id": "tests/performance-benchmarks.test.ts",
+   "sha256": "6aea29bedba5c98cbad4b93762a8691b3ee1c7d3c73021a0aaa1447938cfa28f"
+  },
+  {
+   "id": "tests/periodSpreads.test.ts",
+   "sha256": "4b224a09fa41ac604cff02d5989b4f3a723aec73cdce4e3cde2ce58d61efff7f"
+  },
+  {
+   "id": "tests/phase0.test.ts",
+   "sha256": "2f7d72d3f46884985485e3761962d8b5a5e8a92a3634eb6a3f402a91b7e2b1fc"
+  },
+  {
+   "id": "tests/phase1-reliability.test.ts",
+   "sha256": "aa0a69a0713821be09869e86573e08da821cc8f259f1082be70e4d661d34aa2a"
+  },
+  {
+   "id": "tests/phase1.test.ts",
+   "sha256": "41a0ab7725f04c3e09180fd05afeee971d12554b209bfc47ca0d6e6d4c5e87cb"
+  },
+  {
+   "id": "tests/phase2.test.ts",
+   "sha256": "275e4589997d1004f4959312b53e2b98d107518b31154ec0c6eb72cf9af60968"
+  },
+  {
+   "id": "tests/phase3.test.ts",
+   "sha256": "fe8c7494797153dc28ff71a6a9dc42133871582c874b6505dc74c7698b61eae4"
+  },
+  {
+   "id": "tests/phase4.test.ts",
+   "sha256": "b753dfd6c61ce0e8c34309bd84bfd9da9fd2ab9a7c7e59a5e86883ab4e61b42b"
+  },
+  {
+   "id": "tests/phases3-10.test.ts",
+   "sha256": "c150484da2d9540fd6c339c6fe411ae76fd3e31c0d7dd7b16af3faf476872cf1"
+  },
+  {
+   "id": "tests/phoneModeBack21.test.tsx",
+   "sha256": "0d2b78bd3d37a60ac1ba4b5a1447b8143830d499d7f6224c4f015894d69d78cb"
+  },
+  {
+   "id": "tests/phoneModeModules22.test.tsx",
+   "sha256": "a6b85895caf8c650ccf105c49d74f1ea630a1e055c71be5b6c701adef295d609"
+  },
+  {
+   "id": "tests/phoneScreens24.test.tsx",
+   "sha256": "1a55fcc41cf5bd2e5ba15cc83d544db649f56fae58d7ad577abb2339559aa737"
+  },
+  {
+   "id": "tests/policyGate241A1.test.ts",
+   "sha256": "368c68a3540a92f27a1ca6cca51aedbe14a5259b8c16c0bd778a61f80e7c9586"
+  },
+  {
+   "id": "tests/prompt15IndependentReview.test.ts",
+   "sha256": "094d50e4ea73ccb2bf27f5d6f124d09cb25b4271fff60d4c0f0b0b46c504b955"
+  },
+  {
+   "id": "tests/receipt-intelligence.test.tsx",
+   "sha256": "1eea414189791f5988aeb6dfce55b700f8a926915dc744b91b0b57eff7d5d3b5"
+  },
+  {
+   "id": "tests/redesignCoverage241.test.ts",
+   "sha256": "92965402ead743b8adcee98f2f33a3168d38a2b87725ed2e3db78a8ac1a9a56c"
+  },
+  {
+   "id": "tests/registry24.test.ts",
+   "sha256": "95b3c791f2472c420c70b60d1bba8b369d850487452ae6315b0eb58f6987c7cb"
+  },
+  {
+   "id": "tests/releaseEngineering110g.test.ts",
+   "sha256": "434f55aff4bb99ea8d76041442b13e95b42b375fc5897a4f9004ca8029e676ab"
+  },
+  {
+   "id": "tests/releaseVersionPolicy.test.ts",
+   "sha256": "e9f666ec1862059931ae6ff2e7f09bae5fe2b1e063242890bf79aec41472568f"
+  },
+  {
+   "id": "tests/repair-verification-v41.test.ts",
+   "sha256": "525dcae8ecfbc90784cab7345cdc1c1a478ff3cc5b434bbdcb16c2d696574c70"
+  },
+  {
+   "id": "tests/requirementsMatrix241A1.test.ts",
+   "sha256": "cacb2ec3a3c14ce32e5b2f58a4c3cbfa701cb7106725d3d8ae3eb0f48d29cd20"
+  },
+  {
+   "id": "tests/restoreRecoveryUi.test.tsx",
+   "sha256": "268aa01e8299d38499d7b775f40f7894afa1957a2fa16d57faf700b267288c0a"
+  },
+  {
+   "id": "tests/safeRestore.test.ts",
+   "sha256": "f8f4d65f13aa91a93efbd61938f3fc87ed39d1b16b1ede146691ede242a637e5"
+  },
+  {
+   "id": "tests/scaleBenchmarks.test.ts",
+   "sha256": "d4a36b0d4058e91d1d9d129e181eaa1336f63c98a37c76242d16f747ee1ade88"
+  },
+  {
+   "id": "tests/scopedUndo241A1.test.ts",
+   "sha256": "d417ffb0bac82940f4d0a9b6595da543d30eb0e45f4d8301f462e023a96b1a19"
+  },
+  {
+   "id": "tests/scriptHeaders241A1.test.ts",
+   "sha256": "478105655d434e8e165d50a9c0306dae3c6a6316bf08f2921634b5bdd3f34327"
+  },
+  {
+   "id": "tests/serverDataIntegrityAndAccess.test.ts",
+   "sha256": "ab46b890568754ead422e1cad24df24accd0db3ee2d52ee976e0242fb1448607"
+  },
+  {
+   "id": "tests/serverDisasterRecovery112.test.ts",
+   "sha256": "4b658ac107daf73df91717d042dfeb899694661c51c1c6ccf0795d26fcb1499b"
+  },
+  {
+   "id": "tests/serverReliability.test.ts",
+   "sha256": "d4173fac3510a54eef579c683cf0186411c1731cc0c62ce84c6638da9f2f7b4d"
+  },
+  {
+   "id": "tests/serviceWorkerCachePolicy.test.ts",
+   "sha256": "b6941870e4d487f742540a07a77d85bd28bb339d0e37f89364466ea5df4743c2"
+  },
+  {
+   "id": "tests/settingsCoverage241.test.ts",
+   "sha256": "2d0d129694deb12184d24fd2d8dca87f9b759be124ab7e018da18eabf58087d4"
+  },
+  {
+   "id": "tests/settingsPlacement241.test.tsx",
+   "sha256": "f256da946fb134368c954465cae4ebe2d89089ae14319dab6f1825bae9fde7f3"
+  },
+  {
+   "id": "tests/settingsRecovery241.test.tsx",
+   "sha256": "a8086e5dfe119196cd846d204d9d95bb5de587620551fb458f24e7914afded1a"
+  },
+  {
+   "id": "tests/shellInsets21.test.ts",
+   "sha256": "1c417dec108afd641baba177e90ab69c2cbb049b54718b7f96852c4627d589a0"
+  },
+  {
+   "id": "tests/shells24.test.tsx",
+   "sha256": "11c2a9e468eaddf6033aa44308598198dc3ff585995d00b0e9391854241b25f9"
+  },
+  {
+   "id": "tests/simpleModeAndEntitlements.test.tsx",
+   "sha256": "801e47b2ee62c5f997ea281e4eba361b3f3738d1f800b794727d55b867b425c2"
+  },
+  {
+   "id": "tests/smartHome111.test.tsx",
+   "sha256": "bf5821e7de0bc233350727809350221fd53bee6b6ef7828abb67c673c8b02772"
+  },
+  {
+   "id": "tests/softwareUpdate110c.test.ts",
+   "sha256": "a83b6dfbef90089c4b178201dbc0d89b3f4aedb59189931e12943dbebf751563"
+  },
+  {
+   "id": "tests/softwareUpdatesPanel110c.test.tsx",
+   "sha256": "32094ca4f51d0a5a9006c6c8fe31433c9f82d768502271718f3ac95f150f38a6"
+  },
+  {
+   "id": "tests/sqliteBackup.test.ts",
+   "sha256": "898129fce558a061594d4814170c327360f3cd6657583c23c2dd46b252980a53"
+  },
+  {
+   "id": "tests/stopwatchService.test.ts",
+   "sha256": "d4502464786c2343f0a1a1fb4131cde229d813ba00b8f91a952f6b5074b9f0af"
+  },
+  {
+   "id": "tests/storageDiagnosticsAndUpgrade.test.tsx",
+   "sha256": "42f9f0f50c8c915e42e061b3db73b101d28501e689fdaa301f2e3bb91a684b69"
+  },
+  {
+   "id": "tests/syncBatchIsolation20.test.ts",
+   "sha256": "52c142049073411ace8fb4a12af71660fa9577388852a68cf30ede258ef1b866"
+  },
+  {
+   "id": "tests/tasks-inbox.test.tsx",
+   "sha256": "7709cb1725daf87f923ebd2f1674edca68869913ecc9f33244138300fb7845ac"
+  },
+  {
+   "id": "tests/tasksChoresRelationships.test.ts",
+   "sha256": "3c34cb2d5bf2224d4a768d731a87d6eb0869542f585c0a4abe505c6528f2b8d9"
+  },
+  {
+   "id": "tests/timerAuthorityRegression.test.tsx",
+   "sha256": "810c62378ac4cc60318e847d2793d243737fc48a235bd83268744f84834ea844"
+  },
+  {
+   "id": "tests/toastIntegration241A1.test.tsx",
+   "sha256": "f7c437a5213d305448b3a67b89f087b6038c03c60863c5cd8c3d09c4e8d13ec2"
+  },
+  {
+   "id": "tests/toastManager241A1.test.ts",
+   "sha256": "e25872d302f3e9bb8a9fb6be2768e568e3702b34ceef8cc197887d40fc761e27"
+  },
+  {
+   "id": "tests/ui-smoke.test.tsx",
+   "sha256": "af161fc4a43fe9b1b6304b4a13e9d8618c1794bd1b00db0be9ded4b06efcbce8"
+  },
+  {
+   "id": "tests/updateSecurity110c.test.ts",
+   "sha256": "3f18025bfeb77998cd9e53772867b8b67d420bdb37304a5b52b7ec8aaf8baf4f"
+  },
+  {
+   "id": "tests/upgradeAndConnectionRecovery.test.ts",
+   "sha256": "db3ffba1b94ae193ea22958636567a122044c1f8e7832638fdc48dd01b87bd66"
+  },
+  {
+   "id": "tests/upgrades.test.ts",
+   "sha256": "e8fcf4e6b4fcb8eebcf856af0e48a94e5193d086d4dab1fd55e2abb0857d5731"
+  },
+  {
+   "id": "tests/v42-features.test.ts",
+   "sha256": "47c00379ee0f39f13a0068dcf401c71c80ffb8c77785c8e1541230fba1810900"
+  },
+  {
+   "id": "tests/verifiedChannel110c.test.ts",
+   "sha256": "97f30d88cd66be2a2e9d83b8502de7bc4abb65e7d1f819bb76c45fb228bf548c"
+  },
+  {
+   "id": "tests/windowsStorageIdentity.test.ts",
+   "sha256": "0bd67a3a982e30cb5afe3835d160073e79e344da500f4e340287a7b75feeeffa"
+  }
+ ],
+ "workflows": [
+  {
+   "id": ".github/workflows/build-apps.yml",
+   "sha256": "224cf8fbf3e7ea113bc39ef57d7c36472bad3b257609c26ad057b3f455eb97d1"
+  },
+  {
+   "id": ".github/workflows/docker-publish.yml",
+   "sha256": "c5562d4ec9fdafc884398093d3e1174c4e7b2e878ef6965f80a8290b0871ab6f"
+  },
+  {
+   "id": ".github/workflows/promote-verified.yml",
+   "sha256": "79d3d20676db3641218a6ee247d6c4de52439e9039d6a5e580dc5a081a5b958f"
+  },
+  {
+   "id": ".github/workflows/verify-dockge-update.yml",
+   "sha256": "f2d12ca65ac304b87996fd37239dc6cc033269179e03216c1d339735fdd568c1"
+  }
+ ],
+ "documentation": [
+  "docs/STORE_DISTRIBUTION.md",
+  "docs/audits/planaday-4.2-refinement/FEATURE_AND_INTEGRATION_MATRIX.md",
+  "docs/audits/planaday-4.2-refinement/REFINEMENT_REPORT.md",
+  "docs/audits/planaday-4.2-refinement/STAGING_AND_ROLLBACK.md",
+  "docs/audits/planaday-ecosystem-stabilization/README.md",
+  "docs/audits/planaday-final-music-reliability/README.md",
+  "docs/audits/planaday-independent-review-continuation/01_AUDIT_CONTINUATION_EXECUTIVE_SUMMARY.md",
+  "docs/audits/planaday-independent-review-continuation/02_COMPLETE_FEATURE_VERIFICATION_MATRIX.md",
+  "docs/audits/planaday-independent-review-continuation/04_COMPLETE_TEST_CATALOG.md",
+  "docs/audits/planaday-independent-review-continuation/05_DESKTOP_FUNCTIONAL_TEST_RESULTS.md",
+  "docs/audits/planaday-independent-review-continuation/06_MOBILE_BROWSER_TEST_RESULTS.md",
+  "docs/audits/planaday-independent-review-continuation/07_ANDROID_APPLICATION_TEST_RESULTS.md",
+  "docs/audits/planaday-independent-review-continuation/08_PHYSICAL_PHONE_TEST_RESULTS.md",
+  "docs/audits/planaday-independent-review-continuation/09_IOS_TEST_RESULTS.md",
+  "docs/audits/planaday-independent-review-continuation/10_MOBILE_KEYBOARD_AND_NOTES_INVESTIGATION.md",
+  "docs/audits/planaday-independent-review-continuation/11_NOTIFICATIONS_AND_BACKGROUND_OPERATION.md",
+  "docs/audits/planaday-independent-review-continuation/12_TRUENAS_DOCKER_STORAGE_VERIFICATION.md",
+  "docs/audits/planaday-independent-review-continuation/13_PRODUCTION_VERSION_COMPARISON.md",
+  "docs/audits/planaday-independent-review-continuation/14_SYNCHRONIZATION_STRESS_TEST_RESULTS.md",
+  "docs/audits/planaday-independent-review-continuation/15_LONG_DURATION_STABILITY_RESULTS.md",
+  "docs/audits/planaday-independent-review-continuation/16_COMPLETE_UI_GLITCH_REGISTER.md",
+  "docs/audits/planaday-independent-review-continuation/17_UPDATED_SECURITY_AND_PRIVACY_REVIEW.md",
+  "docs/audits/planaday-independent-review-continuation/18_PREVIOUS_ISSUE_REVERIFICATION.md",
+  "docs/audits/planaday-independent-review-continuation/19_COMPLETE_UPDATED_ISSUE_REGISTER.md",
+  "docs/audits/planaday-independent-review-continuation/20_UPDATED_PRODUCT_IMPROVEMENT_CATALOG.md",
+  "docs/audits/planaday-independent-review-continuation/21_UPDATED_APPLICATION_SCORECARD.md",
+  "docs/audits/planaday-independent-review-continuation/22_REMAINING_VERIFICATION_BLOCKERS.md",
+  "docs/audits/planaday-independent-review-continuation/23_AUDIT_COVERAGE_AND_COMPLETION_REPORT.md",
+  "docs/audits/planaday-independent-review-continuation/24_FINAL_OWNER_REPORT.md",
+  "docs/audits/planaday-independent-review-continuation/AUDIT_PROGRESS.md",
+  "docs/audits/planaday-independent-review-continuation/evidence/REPLAY.md",
+  "docs/audits/planaday-independent-review-continuation/evidence/source-inventory.md",
+  "docs/audits/planaday-independent-review/01_EXECUTIVE_SUMMARY.md",
+  "docs/audits/planaday-independent-review/02_COMPLETE_FEATURE_MATRIX.md",
+  "docs/audits/planaday-independent-review/03_COMPLETE_ISSUE_REGISTER.md",
+  "docs/audits/planaday-independent-review/04_UI_UX_REVIEW.md",
+  "docs/audits/planaday-independent-review/05_PERFORMANCE_AND_STABILITY.md",
+  "docs/audits/planaday-independent-review/06_STORAGE_AND_SYNCHRONIZATION.md",
+  "docs/audits/planaday-independent-review/07_SECURITY_AND_PRIVACY.md",
+  "docs/audits/planaday-independent-review/08_ARCHITECTURE_AND_CODE_QUALITY.md",
+  "docs/audits/planaday-independent-review/09_TEST_RESULTS_AND_EVIDENCE.md",
+  "docs/audits/planaday-independent-review/10_PRIORITIZED_DEVELOPMENT_ROADMAP.md",
+  "docs/audits/planaday-independent-review/11_NEXT_DEVELOPER_PROMPT.md",
+  "docs/audits/planaday-independent-review/12_AUDIT_COVERAGE.md",
+  "docs/audits/planaday-independent-review/13_APPLICATION_SCORECARD.md",
+  "docs/audits/planaday-independent-review/14_COMPETITOR_ANALYSIS.md",
+  "docs/audits/planaday-independent-review/15_COMPLETE_NEW_FEATURE_CATALOG.md",
+  "docs/audits/planaday-independent-review/16_EXISTING_FEATURE_EXPANSION.md",
+  "docs/audits/planaday-independent-review/17_FEATURE_INTEGRATION_MAP.md",
+  "docs/audits/planaday-independent-review/18_INNOVATION_AND_COMPETITIVE_ADVANTAGE.md",
+  "docs/audits/planaday-independent-review/19_MOBILE_AND_DESKTOP_PRODUCT_VISION.md",
+  "docs/audits/planaday-independent-review/20_FEATURE_PRIORITY_SCORECARD.md",
+  "docs/audits/planaday-independent-review/21_EXPANDED_PRODUCT_ROADMAP.md",
+  "docs/audits/planaday-independent-review/22_USER_TYPE_AND_WORKSPACE_ANALYSIS.md",
+  "docs/audits/planaday-independent-review/23_PROPOSED_MASTER_SPECIFICATION_ADDITIONS.md",
+  "docs/audits/planaday-independent-review/24_TOP_RECOMMENDATIONS_FOR_OWNER.md",
+  "docs/audits/planaday-independent-review/evidence/source-inventory.md",
+  "docs/audits/planaday-master-repair/DEPLOYMENT_AND_OPS_GUIDE.md",
+  "docs/audits/planaday-master-repair/FEATURE_VERIFICATION_MATRIX.md",
+  "docs/audits/planaday-master-repair/ISSUES.md",
+  "docs/audits/planaday-master-repair/PERFORMANCE_AND_SCALE_REPORT.md",
+  "docs/audits/planaday-master-repair/PLANNING_ARCHITECTURE.md",
+  "docs/audits/planaday-master-repair/README.md",
+  "docs/audits/planaday-master-repair/VISUAL_VERIFICATION_REPORT.md",
+  "docs/deployment/DISASTER_RECOVERY.md",
+  "docs/deployment/FEATURE-CHECK-5.0.md",
+  "docs/deployment/README.md",
+  "docs/deployment/SOFTWARE_UPDATES.md",
+  "docs/development-program/ALARM_AUDIO_ASSETS.md",
+  "docs/development-program/ALARM_PINS_AND_TIME_BAR.md",
+  "docs/development-program/ANDROID_UPDATE_RECOVERY.md",
+  "docs/development-program/ARCHITECTURE_DECISIONS.md",
+  "docs/development-program/BACKUP_PORTABILITY_POLICY.md",
+  "docs/development-program/CAPABILITY_BASELINES.md",
+  "docs/development-program/CREDENTIAL_STORAGE.md",
+  "docs/development-program/DATABASE_MIGRATIONS.md",
+  "docs/development-program/DEFECT_INVENTORY.md",
+  "docs/development-program/DESIGN_SYSTEM.md",
+  "docs/development-program/DEVELOPMENT_HANDOFF.md",
+  "docs/development-program/DEVELOPMENT_ROADMAP.md",
+  "docs/development-program/FUTURE_DEPENDENCIES.md",
+  "docs/development-program/GITHUB_RELEASE_MANAGEMENT.md",
+  "docs/development-program/IMPLEMENTATION_PROGRESS.md",
+  "docs/development-program/INPUT_CONTROLS.md",
+  "docs/development-program/INPUT_FIELD_LEDGER.md",
+  "docs/development-program/INTERACTION_COVERAGE.md",
+  "docs/development-program/IN_APP_NOTIFICATIONS.md",
+  "docs/development-program/KNOWN_ISSUES.md",
+  "docs/development-program/LAYOUT_COMPARISON.md",
+  "docs/development-program/MASTER_REQUIREMENTS_CHECKLIST.md",
+  "docs/development-program/OVERLAY_POLICY.md",
+  "docs/development-program/PERFORMANCE_BASELINE.md",
+  "docs/development-program/PHASE_01_CHANGELOG.md",
+  "docs/development-program/PHASE_01_OWNER_ACCEPTANCE_CHECKLIST.md",
+  "docs/development-program/PRESENTATION_ARCHITECTURE.md",
+  "docs/development-program/PRESENTATION_COVERAGE_LEDGER.md",
+  "docs/development-program/PROMPT_1.10F_ACCEPTANCE.md",
+  "docs/development-program/PROMPT_INDEX.md",
+  "docs/development-program/REDESIGN_ACCEPTANCE.md",
+  "docs/development-program/REDESIGN_DIRECTIONS.md",
+  "docs/development-program/REGISTRY_INVENTORY.md",
+  "docs/development-program/RELEASE_CHECKPOINTS.md",
+  "docs/development-program/REPOSITORY_PROTECTION.md",
+  "docs/development-program/REQUIREMENTS_MATRIX.md",
+  "docs/development-program/TECHNOLOGY_INVENTORY.md",
+  "docs/development-program/TESTING_AND_VERIFICATION.md",
+  "docs/development-program/TRUST_BOUNDARY.md",
+  "docs/development-program/UI_REDESIGN_LEDGER.md",
+  "docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md",
+  "docs/development-program/phases/01.md",
+  "docs/development-program/phases/02.md",
+  "docs/development-program/phases/03.md",
+  "docs/development-program/phases/04.md",
+  "docs/development-program/phases/05.md",
+  "docs/development-program/phases/06.md",
+  "docs/development-program/phases/07.md",
+  "docs/development-program/phases/08.md",
+  "docs/development-program/phases/09.md",
+  "docs/development-program/phases/10.md",
+  "docs/development-program/phases/11.md",
+  "docs/development-program/phases/12.md",
+  "docs/development-program/phases/13.md",
+  "docs/development-program/phases/14.md",
+  "docs/development-program/phases/15.md",
+  "docs/development-program/phases/16.md",
+  "docs/development-program/phases/17.md",
+  "docs/development-program/phases/18.md",
+  "docs/development-program/phases/19.md",
+  "docs/development-program/phases/20.md",
+  "docs/development-program/phases/21.md",
+  "docs/development-program/phases/22.md",
+  "docs/development-program/phases/23.md",
+  "docs/development-program/phases/24.md",
+  "docs/development-program/phases/25.md",
+  "docs/development-program/phases/26.md",
+  "docs/development-program/phases/27.md",
+  "docs/development-program/phases/28.md",
+  "docs/development-program/phases/29.md",
+  "docs/development-program/phases/30.md",
+  "docs/development-program/phases/31.md",
+  "docs/development-program/phases/32.md",
+  "docs/development-program/sources/00_READ_ME_FIRST.md",
+  "docs/music/NAVIDROME_AND_ANDROID_AUDIO_GUIDE.md",
+  "docs/play-store/DATA_SAFETY_FORM.md",
+  "docs/play-store/PLAY_STORE_PUBLISHING_GUIDE.md",
+  "docs/play-store/PRICING_EVALUATION.md",
+  "docs/play-store/PRIVACY_POLICY.md",
+  "docs/play-store/STORE_LISTING.md"
+ ],
+ "retirements": []
+}

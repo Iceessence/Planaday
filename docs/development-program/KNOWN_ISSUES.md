@@ -1,6 +1,6 @@
 # Known issues and verification gaps
 
-Prompt 2.4.1A1 (5.1.8, published as a prerelease; Verified promotion waits for the owner):
+Prompt 2.4.1A1 (5.1.8, published as a prerelease and AI Verified at sequence 15 under owner amendment GOV-2026-12-07):
 
 - **Resolved before publication:** packaged acceptance found two defects, fixed in later candidates ([defect inventory](DEFECT_INVENTORY.md)):
   - D-A1-025 (`a126b27`): View alarm from a closed planner opened the start-up view.
@@ -8,17 +8,11 @@ Prompt 2.4.1A1 (5.1.8, published as a prerelease; Verified promotion waits for t
 
   CI found one test-infrastructure fault, fixed in `0030fa3`: a shebang that Windows checkouts break with CRLF. Candidates `0b71fce`, `0030fa3` (build 5253) and `a126b27` (build 5254) were never published.
 
-- **Verified promotion pending independent approval:**
-  - Since Prompt 2.4.1A1, the real promotion needs an approval that GitHub records on the `verified-promotion` environment, from someone other than the implementing developer.
-  - The environment does not exist, and the only credential available to the developer is the owner's administrator account. The promotion dry run ([47921130215](https://github.com/Iceessence/Planaday/actions/runs/47921130215)) succeeded. The policy gate in promote mode stops before the real run with three blockers and the owner actions.
-  - The "Next" line of `release:status` and `release:checkpoint` for a published, unpromoted release still repeats the Prompt 1.12 wording that the real promotion needs no separate owner approval. That text is stale. `release:promote` enforces the independent approval regardless. Correct the text in the next stage that changes the release tooling.
-  - Until the owner completes [repository protection](REPOSITORY_PROTECTION.md#3-owner-actions) actions 1–3:
-    - apps on the Verified channel are not offered 5.1.8;
-    - `:verified` stays on 5.1.7;
-    - the 5.1.8 capability baseline is not recorded.
+- **Resolved by owner amendment GOV-2026-12-07:** the mandatory independent approval that held 5.1.8 back was replaced by automatic AI Verified promotion ([release governance](RELEASE_GOVERNANCE.md)). 5.1.8 was promoted at sequence 15 (run [47962440958](https://github.com/Iceessence/Planaday/actions/runs/47962440958)) and its capability baseline is recorded. The `release:status` wording was corrected in `d1e5690`.
+- **No independent oversight:** the developer works with the owner's administrator credential, so separation of duties between development, review and promotion is not established and is not claimed ([release governance §6](RELEASE_GOVERNANCE.md#6-limits-of-autonomous-development)). Independent approval remains available as an optional configuration.
 - **Protection documented, not yet enforced:** pull-request review, Code Owners review, required status checks, tag protection, secret scanning and push protection are not configured (owner actions 4–7). `.github/CODEOWNERS` is present but not enforced. The release policy gate enforces the capability, baseline and CI-evidence rules in CI and in `release:publish`. A developer with administrator rights could still change workflows or push without review.
-- **In-app update from the Verified channel not verified:** the live update from 5.1.7 through Settings → Software Updates (COMMON-50) needs the channel to carry 5.1.8, which waits for the independent approval.
-- **Policy gate bootstrap:** 5.1.7 has no policy gate, so 5.1.8 runs the candidate's own gate, generator and policy and flags them for review. From the first release after 5.1.8 is promoted, the gate loads from the Verified release instead.
+- **In-app update verified on disposable installations only:** published 5.1.7 updated to 5.1.8 through Settings → Software Updates on a disposable Android 17 emulator and an isolated Windows 11 profile (COMMON-50). The update on the owner's own phone and PC is part of the pending physical-device testing.
+- **Policy gate bootstrap:** 5.1.7 had no policy gate, so 5.1.8 ran the candidate's own gate, generator and policy and flagged them. From 5.1.9 they load from 5.1.8 (`v5.1.8-rc.1`). The AI Verified module (`scripts/policy/ai-verified.mjs`) and `release/policy/governance.json` came with GOV-2026-12-07 after 5.1.8, so for 5.1.9 they load from the candidate and the gate lists their introduction for audit; once a Verified release contains them, they load from Verified.
 - **Start-up slightly slower than 5.1.7:**
   - On the same sample data (headless Chrome), the first usable screen comes about 4 ms later on Phone (+5.7 %) and about 7 ms later on Computer (+7.9 %, not statistically significant).
   - Switching layouts back is 3–12 ms slower, and opening Today on Phone about 3 ms slower.

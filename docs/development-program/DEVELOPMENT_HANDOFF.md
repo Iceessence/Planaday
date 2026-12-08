@@ -2,7 +2,7 @@
 
 ## Active handoff
 
-**Prompt 2.4.1A1 (audit, independent release protection, OWNER-FIX-01–11 and Time Suite pinning) is published as the [5.1.8](https://github.com/Iceessence/Planaday/releases/tag/v5.1.8-rc.1) prerelease and is not on Verified yet.**
+**Prompt 2.4.1A1 (audit, independent release protection, OWNER-FIX-01–11 and Time Suite pinning) is published as [5.1.8](https://github.com/Iceessence/Planaday/releases/tag/v5.1.8-rc.1) and is AI Verified on the Verified channel at sequence 15.**
 
 - **Builds.** All three come from `47213b6` (`47213b6d29ae8e17d6f637a473ba98d6bbaf837a`):
   - signed Android **`5255`** (certificate `b380fd46…`, `minSdk 23`, `compileSdk 37`, `targetSdk 37`, SHA-256 `ae64e3bf…`, `6,319,141` B);
@@ -14,49 +14,46 @@
   - One notification manager with exact batch Undo.
   - Independent alarm pins, pinned Android notifications and a conditional Time Suite bar.
   - An application-wide interaction audit as a CI gate (26 configurations, 0 findings).
-  - Checkpoint G with safeguards 1–8: the capability manifest, append-only baselines, the trusted policy gate and independent promotion approval.
+  - Checkpoint G with safeguards 1–8: the capability manifest, append-only baselines, the trusted policy gate and independent promotion approval (optional since GOV-2026-12-07).
 - **Verified.**
   - Vitest: 150 files, 1,494 tests.
   - Native CI: 10/10 jobs.
   - Docker: 3,200/3,200 across 39 baselines.
   - Packaged upgrades from published 5.1.7 on two Android 17 emulators and an isolated Windows profile kept all data, a remembered sign-in, a downloaded track and an attachment.
-- **Not done.**
-  - Verified promotion (owner actions).
-  - The live in-app update (COMMON-50).
-  - Owner review and physical-device testing.
+  - AI Verified promotion at sequence 15 without approval (GOV-2026-12-07), and the live in-app update from published 5.1.7 on a disposable emulator and an isolated Windows profile (COMMON-50).
+- **Not done.** Owner review and physical-device testing.
 
 [Phase record](phases/02.md#prompt-241a1--audit-trusted-baselines-independent-release-protection-and-owner-fixes) · [Verification](TESTING_AND_VERIFICATION.md#prompt-241a1-verification) · [Requirements matrix](REQUIREMENTS_MATRIX.md) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a1--518) · [Known issues](KNOWN_ISSUES.md)
 
 **Prompt 2.4.1 (corrective inventory, shared design system foundation, Universal Settings container foundation, and five-mode redesign acceptance architecture) is published as [5.1.7](https://github.com/Iceessence/Planaday/releases/tag/v5.1.7-rc.1) and is on Verified at sequence 13.** Signed Android **`5242`** (`com.dayplana.planner`, certificate `b380fd46…`, `minSdk 23`, `compileSdk 37`, `targetSdk 37`, non-debuggable, SHA-256 `adb5ec99…`, `6,296,407` B), the Windows x64 portable (Electron `45.6.1`, SHA-256 `d4c57278…`, `113,058,642` B) and Docker `sha256:ec7ced59…` come from `3b1353c` (`3b1353c51513deed86168100913abe6017a2a6b5`, superseding unpublished candidate `17af195` / build `5241` after live 10-container verification caught and fixed unconditional on-demand trigger claiming in `useModuleSettingsEntry`). Delivered: (1) **`722`** populated `5.1.6` baseline captures across all 5 modes (`0` errors, `0` overflows) and **`441`** mapped nested workflow pieces across all **62** routed views (`59` layout modules) in `presentation-inventory.json`; (2) honest five-mode acceptance gate (`scripts/redesign-gate.ts`, **intentionally failing at `0 of 310`** view × layout combinations complete — `124` `pending`, `124` `shell_only`, `51` `fitted`, `6` `prior_unreviewed`, `5` `partial` — blocking Prompt `2.5` Minimalist Mode until `2.4.2`–`2.4.8` complete) and Layout Explorer `Compare → One module → Redesign status` row; (3) shared design contracts (`designContract.ts`), `useAreaWidth`, **6** composition primitives (`Agenda`, `CanvasFrame`, `Dashboard`, `FullScreenEditor`, `HierarchyNav`, `MasterDetail`), `compose.css` (not eagerly bundled; zero temporary demo routes shipped), `DESIGN_SYSTEM.md`, `REDESIGN_ACCEPTANCE.md`, and `REDESIGN_DIRECTIONS.md` (1,208 lines); (4) Universal Settings foundation with all **10** structurally distinct per-module containers (`inline`, `header`, `toolbar`, `menu`, `dropdown`, `sheet`, `tab`, `sidebar`, `panel`, `page`; zero aliases), ownership enforcement blocking cross-module/app-owned exposure, control-fit fallback (`menu` → `sheet`), narrow/Phone fallback (`sidebar` → `tab`, `panel` → `sheet`, preserving stored preference), **`113 → 124`** registered settings (`+11`), `19` panel settings (`PANEL_BINDINGS`), explicit accounting for `12` unregistered and `8` fixed fields queued for `2.4.2`/`2.4.4`/`2.4.7`/`2.4.8`, unhideable `ALWAYS HERE` recovery nav (`7` links), scoped search, and `Ctrl+,` / `Cmd+,` shortcut. Prompt `2.4-F1` alarm/chores core modules remain byte-identical to `5.1.6`; zero Dexie (`v30`) or SQLite schema bumps. Verified with **`1,358` passing tests** (`6` opt-in skipped locally; helper job passed) across **`136` files**, `0` open input findings across **`156` files** (`244` shared, `67` buffered), `42` chunks passing `verify:bundle`, full **`3,100`-cell** responsive sweep (`0` overflows, `0` FAB overlaps, `0` empty views, `0` runtime errors), live **`10/10`** container & fallback verification, interleaved 6-block ABBA Computer cold-startup check (`86.0` vs `87.7 ms` pooled median, `−0.50 ms` trimmed median, `p = 0.6334`), packaged Windows 11 (`5.1.6 → 5.1.7`, incl. live desktop `sheet` trigger), packaged Android 17 (`5231 → 5242`), live in-app self-updates (`5.1.6 → 5.1.7` via sequence `13`) on both platforms (`0` crashes, `0` `DeadSystemException`), and **`3,122 / 3,122`** candidate Docker assertions across **`38`** baselines. Owner review & physical-device testing are pending. [Phase record](phases/02.md#prompt-241--517) · [Verification](TESTING_AND_VERIFICATION.md#prompt-241-verification) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241--517) · [Known issues](KNOWN_ISSUES.md)
 
-**Prompt 2.4.1A2 handoff.** Not started. It needs separate owner authorization. Target **`5.1.9`**: the universal feature architecture, Checkpoints B–F and M in the [requirements matrix](REQUIREMENTS_MATRIX.md). The full text is in the private assignment.
+**Maintenance assignment 2.4.1A1-M1 (owner policy amendment GOV-2026-12-07) is in progress, target `5.1.9`.** The owner replaced the mandatory independent approval with automatic AI Verified promotion and asked for AI Verified and an optional, on-device Personally Verified record in Settings → Software Updates.
+
+- **Done.**
+  - Governance: `release/policy/governance.json`, `scripts/policy/ai-verified.mjs`, the promote mode of the policy gate, the `ai-verified` workflow job and [release governance](RELEASE_GOVERNANCE.md) (`d1e5690`, `dc6c867`).
+  - 5.1.8 promoted automatically at sequence 15; capability baseline recorded; live in-app update verified.
+  - Schedule reconciled: `2.4.1A1-M1` takes `5.1.9`; `2.4.1A2`–`2.7.2` move one patch later (`5.1.10`–`5.1.39`); `2.8` stays at `5.2.0`.
+- **Remaining.** The 5.1.9 client (GOV-05–GOV-07): report parsing from the signed manifest, Personally Verified records, the Software Updates verification interface and preferences, tests, then the full release cycle and AI Verified promotion.
+
+**Prompt 2.4.1A2 handoff.** Not started. It needs separate owner authorization. Target **`5.1.10`** (moved from `5.1.9` by the GOV-2026-12-07 reconciliation): the universal feature architecture, Checkpoints B–F and M in the [requirements matrix](REQUIREMENTS_MATRIX.md). The full text is in the private assignment.
 
 - **Versions.**
-  - The next application release is **`5.1.9`**; `5.1.8` is occupied.
+  - `5.1.8` is occupied and `5.1.9` belongs to `2.4.1A1-M1`; A2 releases **`5.1.10`**.
   - `versioning.completedConsolidatedPrompt` stays `1` until `2.8` releases `5.2.0`.
 - **Start state.**
   - `main` holds the 5.1.8 records: acceptance (`release/acceptance/5.1.8.json`), channel input (`release/channel/inputs/5.1.8.json`) and checkpoint (`release/checkpoints/5.1.8.json`).
   - `release/docker-baselines.json` holds 40 historical images, 5.1.8 included.
-  - The Verified channel names 5.1.7 at sequence 14, the weekly refresh of sequence 13.
+  - The Verified channel names 5.1.8 at sequence 15.
   - Start with `npm run release:status`.
-- **Owner actions before any Verified promotion.**
-  1. Complete [repository protection §3](REPOSITORY_PROTECTION.md#3-owner-actions) actions 1–3:
-     - a separate developer identity with the Write role;
-     - the `verified-promotion` environment, with "Prevent self-review" and no administrator bypass;
-     - the update-signing key moved into that environment.
-  2. Run `npm run release:promote -- --tag v5.1.8-rc.1`, or the tag of the latest release.
-  3. The owner reviews the protected changes and the policy gate bootstrap, then approves the run.
-
-  After promotion, record that release's capability baseline ([capability baselines §6](CAPABILITY_BASELINES.md#6-recording-the-next-baseline)) and verify the live in-app update (COMMON-50).
+- **Promotion.** Automatic once AI Verified: `npm run release:promote -- --tag <tag>`, no owner approval (GOV-2026-12-07). The channel input must carry the verification report (`verification`) and grouped notes (`releaseNotes`); the workflow builds the manifest with `--require-verification`. After promotion, record the capability baseline ([capability baselines §6](CAPABILITY_BASELINES.md#6-recording-the-next-baseline)) and verify the live in-app update.
 - **Requirements.**
   - 43 requirements are deferred to their authorized stages; A2 owns Checkpoints B, C, D, E, F and M.
-  - A1-S4 and COMMON-50 are blocked on the owner actions.
+  - A1-S4 is owner-accepted as amended by GOV-2026-12-07.
   - Each stage updates `release/policy/requirements.json` and regenerates the matrix (`node scripts/policy/requirements-report.mjs`).
 - **Carried work.** Tracked in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md):
   - physical-device testing of 5.1.7 and 5.1.8: pinned notifications on the lock screen and after a reboot, real Gboard or Samsung Keyboard, touch, TalkBack and Narrator, the manual Dockge update;
   - the owner's visual review of the design system (`REDESIGN_ACCEPTANCE.md` §9);
   - the interaction audit limits;
-  - the stale promotion wording in `release:status`;
   - the `0/310` five-mode redesign gate (`2.4.2`–`2.4.9`);
   - the open settings fields;
   - the deferred items of earlier prompts.
