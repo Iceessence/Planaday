@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.11",
+  "sourceCommit": "aa61b6a079643611ff0dd63885e849c731589a04",
+  "prompt": "2.4.1A3",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Run 48215843068 on source commit aa61b6a079643611ff0dd63885e849c731589a04: signed APK 5.1.11 build 5270 (SHA-256 19ef939203c8058f1a66f45e122cb963211b09e1d0a94240aded4d1f8ab765c2, 6,331,921 B, release-signed by the permanent certificate b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9, minSdk 23, targetSdk 37) installed with adb install -r over published 5.1.10 build 5265 on two disposable Android 17 API 37 emulators; firstInstallTime kept on both. On both, the planner database (IndexedDB v30: record, record content, outbox and blob digests and every store count), the remembered sign-in and attachment state, the music store, the update database (version 20, preferences digest, history, personal table empty), the scheduled native alarms (tags and times), SCHEDULE_EXACT_ALARM and all 14 permission grants were identical before and after the upgrade. Software Updates showed 5.1.11 build 5270 installed on the AI Verified channel (the emulators were offline, so the stored channel state stayed at sequences 15 and 14); a scripted press of I Tested This Release Myself was refused and stored nothing; no Personally Verified record was created. Deliberate ringing: a synthetic daily alarm planted a minute ahead rang on both emulators at its minute through the native alarm audio service (foreground, category alarm). On B the in-app ringing dialog opened on Tasks; hardware Back (KEYCODE_BACK) left the dialog open on Tasks; Dismiss & Open Today closed it and stopped the service. On A, with the app in the background, the alarm notification kept ringing after hardware Back and its Dismiss action stopped the service. On both, Move to Trash cancelled the alarm's native schedule: on A the set returned to the pre-test set; on B the only other change is a seeded daily alarm whose occurrence passed during the session and moved to the next day."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Run 48215843068 on source commit aa61b6a079643611ff0dd63885e849c731589a04: portable Planaday 5.1.11.exe (SHA-256 ff103b9f89c69998855477327f3a9ab8aa1c873e36f10a842c102dd138027692, 113,081,649 B) on Windows 11 x64 with the isolated disposable profile created by 5.1.7 and upgraded by 5.1.8, 5.1.9 and 5.1.10. After published 5.1.10 recorded its state, 5.1.11 found the storage origin http://127.0.0.1:41932, IndexedDB v30 (all digests and store counts), settings, the remembered sign-in (token digest, no plaintext), the attachment, 12 records, 10 outbox entries and the update database (version 20, preferences, history, empty personal table) identical except the app version. A scripted press of I Tested This Release Myself was refused and stored nothing. Deliberate ringing: a synthetic alarm planted a minute ahead opened the in-app ringing dialog on Tasks at its minute; a mouse Back button press through DevTools input left it open on Tasks; Dismiss & Open Today closed it; Move to Trash removed it. Rollback: published 5.1.10 on the upgraded profile read data identical to 5.1.11's except the app version; the return to 5.1.11 found everything identical, so migration.schemaChanges stays false. A2-FIX-1 (D-A2-003) on an installed candidate: test-trust Windows portables built from the candidate's application source (identical to aa61b6a in src, desktop, public, the Vite configuration, the package files and both Android projects; each labels itself as a test build and the package verifier refuses it), each on its own isolated profile, with a disposable signed test channel on loopback offering 5.1.99. After a verified download, the 5.1.11 test build was restarted and Software Updates opened 0.1 to 0.2 s after the page loaded, within the window in which 5.1.10 skips automatic installation: the 30-second countdown appeared within 1.3 s. Cancel kept the download, and leaving and reopening Software Updates brought no countdown back; 35 s after the due time the program was unchanged and no attempt was recorded. In a second start, opened the same way, the countdown ran out, the history recorded auto-install, restart and 'Verified after restart: running 5.1.99', the program was replaced (the previous copy kept), and the data fingerprint was identical. Negative control: the 5.1.10 test build, given the same channel and the same verified download, showed no countdown and recorded no attempt in 62 s when Software Updates was opened early. Restarted without opening Software Updates, it showed the countdown 15 s after the page loaded, and that countdown was cancelled. No Personally Verified record was created."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "Local on the candidate source: both typechecks, the full Vitest suite (162 files, 1,690 passed, 6 skipped opt-in Windows helper tests that pass in windows-helper-tests), also through the two-part CI runner; npm run features -- check (20 features, 21 contracts, 124 tagged tests, 0 problems); npm run features -- mutate (43 of 43 controlled mutants killed); the D-A2-003 regression file (11 of 21 tests fail on the 5.1.10 sources, all 21 pass on the fix); the requirements report; verify:bundle (42 chunks; no contract registry, preservation tool or mutation code in the bundle); release preflight; and baseline.mjs verify --regenerate (5.1.7, 5.1.8, 5.1.9 and 5.1.10 reproduced byte for byte). Native run 48215843068: preflight, linux-tests (features check and controlled mutations included), windows-tests (complete suite in two parts, D-A3-001), windows-helper-tests, capability-gate (trusted 5.1.10; 0 failures, 0 blockers, 0 removed, 31 changed, 12 added), signed android-apk, desktop-windows and three interaction-audit shards passed. Interaction audit in CI: 26 configurations, 2,625 view runs, 12,438 checks, 0 findings; 732 workflow runs each followed by a cleanup check, 146 needed one and removed 311 records, 12 fixture restorations, nothing remaining; @cleanup empty in all 12 workflow configurations; @alarm-ring passed in all five (rang 252 to 589 ms after its minute, Back keeps the dialog open on the same view, Dismiss closes it, the alarm removed). Docker run 48215843061: image 5.1.11 (image ID sha256:bd5e8a289f79469a3b9a9dd3d7a744e9346e4d6d5aa4b6748400cad3ead942db) passed 3,434 of 3,434 assertions across 42 historical baselines in 8 shards, with rollback baseline 5.1.10. Physical-device testing is pending."
+    }
+  },
+  "native": {
+    "run": 48215843068,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 16243581227,
+        "digest": "sha256:82407b1f46bd40f7828afb0fa768af3be36e1db42e5affa115e5fbccd20293a2"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 16242039263,
+        "digest": "sha256:73ab804bb9ab4e894d1bd58389903ac88cd5e46cea9b76ff481d159293c08eb1"
+      }
+    }
+  },
+  "docker": {
+    "run": 48215843061,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 16244135512,
+        "digest": "sha256:1f48b08c8502ba14b9411eb6aa4f1992e76a212e82e6ec9774569b3275ba8fce"
+      },
+      "docker-verification-summary": {
+        "id": 16243576586,
+        "digest": "sha256:e5541cbda9fb580ce8b6c0ae6767a8c1563104ab5cbf39c8f3c7e2cc64de82e6"
+      }
+    }
+  }
+}
