@@ -1,0 +1,260 @@
+{
+  "version": "5.1.12",
+  "summary": [
+    "Prompt 2.4.1A4: an update can no longer silently reset or damage the layouts you arranged. A layout change saves only what you changed; anything this version cannot read stays exactly as saved; every change is checked first and can be undone from Layout history & recovery.",
+    "Parts that future updates add never rearrange a screen you customized: by default they go into the screen’s menu, and Layout Explorer → Find a feature shows where any feature is in each layout.",
+    "On Windows, with “Only on Wi-Fi or Ethernet” on (the default), automatic update downloads now start on Wi-Fi or Ethernet instead of waiting forever. Planaday asks Windows for the connection; an unknown connection is never taken for Wi-Fi."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.11"
+      ],
+      "windows": [
+        "5.1.11"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5",
+        "5.1.6",
+        "5.1.7",
+        "5.1.8",
+        "5.1.9",
+        "5.1.10",
+        "5.1.11"
+      ]
+    },
+    "notes": [
+      "Signed Android 17 (5.1.11 build 5270 -> 5.1.12 build 5276, disposable emulator) and Windows 11 portable (isolated profile last run by 5.1.11) upgrades kept the install, origins, IndexedDB v30, settings, records, pending changes, alarms, permissions, a remembered sign-in, a stored attachment, the update database and a customized layout with values the older version cannot read.",
+      "On Windows, published 5.1.11 ran again on the upgraded profile with identical data and read the format 2 layout without rewriting it, and 5.1.12 found everything again on return.",
+      "The fail-closed Docker gate passed 3,512 assertions across 43 historical baselines (0 failed), including rollback to 5.1.11. The server database is unchanged."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "No database, sync or storage schema change: IndexedDB dayplana-v2 v30, planaday-software-updates version 2, the SQLite schemas and sync protocol 2 are unchanged.",
+      "Stored layouts move to layout format 2 at the first layout change, never at start-up. Versions 5.1.5 to 5.1.11 read format 2; a change made in one of them is saved by its own rules, which drop values it cannot read, and Layout history & recovery in 5.1.12 can bring the earlier state back."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "On Windows, 5.1.11 does not download this update automatically while Only on Wi-Fi or Ethernet is on (the defect fixed in this release is in 5.1.11). Press Download Update once; with Install automatically on, Planaday installs it at the next start.",
+    "A layout change made while rolled back to 5.1.11 or earlier is saved by that version's rules, which drop values it cannot read; Layout history & recovery in 5.1.12 can bring the earlier state back.",
+    "25 features are registered with 31 behavioral contracts. 45 actions, 103 settings and 15 widgets are not yet part of a registered feature and stay protected by ID. Mutation testing shows that the 73 listed faults are caught, not every fault.",
+    "The notification audit does not exercise warning-tone notifications, medication and automation reminders, or operating-system notifications. Android background notifications for reminders on a later day were not re-examined.",
+    "An alarm rings until it is dismissed or snoozed. A configurable maximum ringing time with missed-alarm handling is planned for Prompt 2.4.1A8 (5.1.16) and is not part of this release.",
+    "Pull-request review, Code Owners review, required status checks, tag protection, secret scanning and push protection are documented but not yet configured on the repository.",
+    "Performance was measured in headless Chrome on the development PC, not on physical Android or Windows hardware.",
+    "Owner physical-device testing (Android 17 phone, Windows 11 PC with automatic download and installation, your own layouts after the update, Layout history & recovery, Find a feature, a ringing alarm, TalkBack/Narrator and the manual Dockge update) is pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "On the Android 17 phone and Windows 11 PC: the update, your own layouts after it, a layout change, Layout history & recovery, Find a feature, automatic download and installation on Windows Wi-Fi or Ethernet, TalkBack and Narrator."
+    ]
+  },
+  "releaseNotes": {
+    "added": [
+      "Settings → Look, layouts & modules → Layout history & recovery: go back to the layout from before a recent change (the restore can itself be undone), and see layout data this version keeps but cannot use.",
+      "Layout Explorer → Find a feature: for any feature and layout, whether it is there, where, whether it shows by default, and whether it can be switched on or moved.",
+      "A choice for parts that future updates add: in the screen’s menu (the default), add them yourself, keep them hidden, or let Planaday place them where there is room."
+    ],
+    "improved": [
+      "A layout change saves only what changed and is checked before it is saved; layouts saved by a newer version are shown read-only, and imported layout profiles are checked, with unsafe parts removed and listed.",
+      "Software Updates shows the connection now, and Allow metered connections follows the cost Windows reports."
+    ],
+    "fixed": [
+      "On Windows, with Only on Wi-Fi or Ethernet on, automatic update downloads start on Wi-Fi or Ethernet instead of waiting forever. If Windows does not report the connection, Planaday asks again after 1 and after 5 minutes.",
+      "Wi-Fi Only sync and Music’s Wi-Fi-only downloads no longer treat an unknown connection as Wi-Fi. Sync Now still syncs.",
+      "A notification shown while a dialog or sheet is open appears inside it, so its Undo and Dismiss work.",
+      "With the on-screen keyboard open, a notification moves clear of the field you are typing in.",
+      "Completing tasks from Today, the period planner, the flow calendar and custom tabs now says what was completed and can be undone; quick completions merge into one notification whose Undo reopens them all.",
+      "Event and chore reminders due at the first minute of a day now come, and event reminders whose lead crosses midnight or a clock change come once, at the right time."
+    ],
+    "knownIssues": [
+      "Help articles for Find a feature arrive with the Help Center in a later update.",
+      "An alarm rings until it is dismissed or snoozed; a configurable maximum ringing time with missed-alarm handling is planned for a later update.",
+      "Owner physical-device testing remains pending after publication."
+    ]
+  },
+  "verification": {
+    "format": 1,
+    "status": "ai-verified",
+    "version": "5.1.12",
+    "sourceCommit": "cdb2cc9bdbd4fa896761624274355856b383be01",
+    "verifiedAt": "2026-12-09T21:29:16Z",
+    "sections": [
+      {
+        "id": "tests",
+        "title": "Automated tests",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Both typechecks passed on the release source cdb2cc9.",
+          "Vitest: 169 test files, 1,812 tests passed, 0 failed, 6 skipped, run as CI runs them: 163 files, then the 6 scale-budget files alone. The skipped tests are the opt-in Windows helper tests, which pass in their own CI job (31 tests).",
+          "Seven new test files with 122 tests: 80 for layout preservation, reconciliation, the layout screens and Windows network detection, and 42 for the corrected interaction audit, notification usability and reminder timing.",
+          "The feature check found 25 features, 31 behavioral contracts, 203 tagged tests and 73 controlled mutants with 0 problems; 73 of 73 mutants were killed, including 6 that put back the 5.1.11 behavior.",
+          "Regression tests for D-A3-002 and D-A4-003 to D-A4-006 fail against the earlier sources and pass on the fixes."
+        ]
+      },
+      {
+        "id": "ci",
+        "title": "Continuous integration",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Native run 48363599135 on cdb2cc9: 10 of 10 jobs passed.",
+          "Jobs: preflight, Linux tests with the feature check and the controlled mutations, Windows tests, Windows helper tests, capability gate, the interaction audit in three shards, and the signed Android and Windows builds.",
+          "The CI of the earlier source 2f4d148 failed one interaction-audit shard because sample reminders came due at 12:00 UTC (D-A4-001). It was not rerun; the owner authorized a narrow correction of the audit on December 9, 2026, and no check, threshold, shard or control was removed.",
+          "The CI of the first source 6889ef5 failed a live Windows connection test on the hosted runner (D-A4-002); the product gap it showed was fixed before release."
+        ]
+      },
+      {
+        "id": "interaction-audit",
+        "title": "Interaction audit",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "26 configurations, 2,658 view runs and 14,810 checks in CI on cdb2cc9, with 0 findings, at a fixed audit time of 14:00 with no sample reminder due during the run.",
+          "The notification stage passed in seven configurations at phone, tablet and desktop widths, including Advanced 1024x768: event, chore and timer notifications came and an alarm rang.",
+          "In each of them three completions merged into one notification in Tasks and in Today, Undo reopened all three, a repeated error showed once, a planted covering notification was detected, and the field being typed in stayed clear.",
+          "Each of 732 workflow runs was followed by a cleanup check: 311 records removed, 12 fixture restorations, nothing remaining; the stage removed its own records in every configuration.",
+          "Before the correction the audit failed at all six tested reminder times; after the correction and the D-A4-006 fix it passed at those times and at 07:00, just before and after midnight and on both daylight-saving changes. The corrected audit run against the earlier app produced 25 findings."
+        ]
+      },
+      {
+        "id": "capabilities",
+        "title": "Capability preservation",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Compared with Verified release 5.1.11: 0 capabilities removed, 9 changed and 70 added, with 0 failures and 0 blockers.",
+          "Cumulatively over 5.1.7 to 5.1.11, 0 capabilities removed. The 5.1.7 to 5.1.11 baselines still regenerate byte for byte from their tags.",
+          "The gate ran the trusted code of Verified release 5.1.11 with its behavioral reduction rules."
+        ]
+      },
+      {
+        "id": "android",
+        "title": "Android 17 packaged acceptance",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "Signed build 5276 installed in place over published 5.1.11 build 5270 on a disposable Android 17 emulator; first install time kept; same permanent certificate.",
+          "A customized 5.1.11 layout with values 5.1.11 cannot read was unchanged after the upgrade and start; the first change wrote format 2 with the migration recorded and every choice and value kept; restoring from Layout history & recovery returned the exact earlier layout, also after a cold start.",
+          "Records, pending changes, attachments, the update database, 5 scheduled alarms, exact-alarm access and all 14 permission grants were identical; the only new data is the device-only layout history row."
+        ]
+      },
+      {
+        "id": "windows",
+        "title": "Windows 11 packaged acceptance",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The 5.1.12 portable upgraded an isolated profile last run by published 5.1.11, rolled back to 5.1.11 and returned: data, sign-in, attachment, music store and update database identical; 5.1.11 read the format 2 layout without rewriting it.",
+          "D-A3-002: a test-trust build of the release source on wired Ethernet, with Only on Wi-Fi or Ethernet on, showed \"Ethernet · not metered · reported by Windows\" and downloaded and verified an update automatically at start-up.",
+          "At the next start it installed that update automatically (\"Verified after restart\"), with identical data.",
+          "Negative control: a 5.1.11 test build on the same connection and channel waited for Wi-Fi for 4 minutes and never downloaded."
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Docker server",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The image sha256:bd8eb01ff0569e7652cc5f6f0e8d5f444935513d08aa9ce11a1e6998ccb5a304 passed 3,512 of 3,512 isolated assertions (3,488 distinct required) across all 43 historical baselines in 8 shards, with rollback to 5.1.11.",
+          "The server database is unchanged."
+        ]
+      },
+      {
+        "id": "upgrade",
+        "title": "Upgrade and data compatibility",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "No database, sync or storage schema change: IndexedDB v30, the update database version 2 and sync protocol 2 are unchanged.",
+          "Stored layouts change to format 2 only at the first layout change; 5.1.5 to 5.1.11 read it."
+        ]
+      },
+      {
+        "id": "performance",
+        "title": "Performance",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Headless Chrome on the development PC, 24 interleaved blocks per layout (40 cold starts per build and layout): no start-up difference from 5.1.7 in any layout, and none from 5.1.11 in Advanced or Computer.",
+          "Phone measured 9.5 ms lower than 5.1.11. That is not claimed as an improvement: in the same run 5.1.11 measured higher than 5.1.7 in Phone, and 5.1.12 did not differ from 5.1.7.",
+          "Shipped JavaScript grew by 101,008 B (1.76 %), the start-up files by 36,816 B (0.94 %). The Find a feature data (51,540 B) loads only when Find a feature first opens, which took 311-319 ms, mostly React's 300 ms delay before revealing lazily loaded content; a search then took 8.4 ms.",
+          "A layout switch and back writes 2 more IndexedDB records in Computer and 3 more in Phone and Advanced: the device-only layout history copy that Layout history & recovery restores from. Start-up, navigation, idle and typing write nothing new.",
+          "DOM nodes rose by 10-15 and event listeners by 4; the heap stayed within 0.3 MB. Every other measure's block values overlapped 5.1.11's. Physical hardware was not measured."
+        ]
+      },
+      {
+        "id": "artifacts",
+        "title": "Release files and identity",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Release v5.1.12-rc.1 from cdb2cc9, verified anonymously against SHA256SUMS.txt, the tag commit and the image digest.",
+          "Android build 5276 is signed with the permanent certificate b380fd46…; the Windows portable and the Docker image come from the same commit.",
+          "No published tag, file or Docker latest was changed."
+        ]
+      },
+      {
+        "id": "physical",
+        "title": "Owner physical-device testing",
+        "level": "physical",
+        "result": "pending",
+        "facts": [
+          "Not done yet. It follows publication on the owner's Android 17 phone and Windows 11 PC.",
+          "The emulator, isolated-profile and test-build results above are not physical-device results."
+        ]
+      }
+    ],
+    "metrics": {
+      "testFiles": 169,
+      "testsPassed": 1812,
+      "testsFailed": 0,
+      "testsSkipped": 6,
+      "ciJobs": 10,
+      "ciJobsPassed": 10,
+      "interactionConfigurations": 26,
+      "interactionViewRuns": 2658,
+      "interactionChecks": 14810,
+      "interactionFindings": 0,
+      "capabilitiesRemoved": 0,
+      "capabilitiesAdded": 70,
+      "capabilitiesChanged": 9,
+      "dockerAssertionsPassed": 3512,
+      "dockerAssertionsTotal": 3512,
+      "dockerBaselines": 43
+    },
+    "runs": {
+      "native": "48363599135",
+      "dockerCandidate": "48363599205",
+      "dockerPublication": "48409135175"
+    }
+  }
+}

@@ -613,7 +613,7 @@
       "version": "5.1.11",
       "digest": "sha256:bd5e8a289f79469a3b9a9dd3d7a744e9346e4d6d5aa4b6748400cad3ead942db",
       "classification": "release",
-      "note": "Prompt 2.4.1A3 release. Initial scheduling weight uses the 5.1.10 baseline measurement.",
+      "note": "Prompt 2.4.1A3 release. Measured 13.99 s in candidate run 48363599205.",
       "setupCodeRequired": true,
       "scenarios": [
         "upgrade",
@@ -622,7 +622,22 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 12.25
+      "measuredSeconds": 13.99
+    },
+    {
+      "version": "5.1.12",
+      "digest": "sha256:bd8eb01ff0569e7652cc5f6f0e8d5f444935513d08aa9ce11a1e6998ccb5a304",
+      "classification": "release",
+      "note": "Prompt 2.4.1A4 release. Initial scheduling weight uses the 5.1.11 baseline measurement.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 13.99
     }
   ],
   "excluded": [

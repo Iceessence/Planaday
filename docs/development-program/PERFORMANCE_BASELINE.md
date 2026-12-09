@@ -1,5 +1,79 @@
 # Performance baseline
 
+## Prompt 2.4.1A4 comparison with 5.1.11 and 5.1.7 (5.1.12)
+
+Measured December 9, 2026, 10:13–10:35 (Phone) and 12:38–13:21 (Advanced and Computer) Pacific, on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.
+
+- **Builds:**
+  - the published 5.1.7 source, built with the same toolchain for the 5.1.10 record;
+  - the 5.1.11 production build used for the 5.1.11 record;
+  - the 5.1.12 production build of the release source `cdb2cc9` (`npm run verify:bundle` passed, 44 chunks).
+- **Data:** the synthetic fixture used since 5.1.8 (16 records).
+- **Tool:** [`scripts/bench-presentation.mjs`](../../scripts/bench-presentation.mjs), 5 cold loads per block. From 5.1.12 it also times the first opening of Find a feature in Layout Explorer and one search in it.
+- **Design:** one run of 24 interleaved blocks per layout, in three rotated orders, so every build takes every position. That gives eight blocks and 40 start-up samples per build and layout. Nothing else ran on the host.
+- **Statistics:** start-up figures pool every cold load, with a two-sided Mann-Whitney test; every other figure is the median of the eight block values per build.
+- **What changed at run time:**
+  - Stored layouts are read through the preserving layout document, and a layout change keeps one copy of the earlier document in the device-only layout history.
+  - Layout Explorer has a Find a feature tab, loaded on first use with the generated feature digest in its own chunk; Settings has Layout history & recovery.
+  - Merged completion notifications with one Undo, reminder timing fixes and notification placement (D-A4-003 to D-A4-006).
+  - The Windows connection query, which runs only in the Windows app and is not part of these browser measurements.
+  - The behavioral contracts, mutation hooks and generated documents remain build-time files; `npm run verify:bundle` finds none of them in the production bundle.
+
+### Start-up against 5.1.11 and 5.1.7
+
+| First usable screen | 5.1.7 | 5.1.11 | 5.1.12 | `p` against 5.1.11 / 5.1.7, pooled | first load of each block dropped |
+| --- | ---: | ---: | ---: | --- | --- |
+| Phone, pooled median (`n = 40`) | 85.8 ms | 92.1 ms | 82.6 ms | 0.023 / 0.64 | 0.0022 / 0.56 |
+| Advanced, pooled median | 95.9 ms | 93.6 ms | 98.8 ms | 0.32 / 0.68 | 0.23 / 0.94 |
+| Computer, pooled median | 105.1 ms | 107.0 ms | 109.3 ms | 0.30 / 0.19 | 0.20 / 0.059 |
+
+- **No start-up difference from 5.1.7 was measured in any layout, and none from 5.1.11 in Advanced or Computer.** A `p` value above 0.05 is not evidence that the builds are equal.
+- **Phone:** 5.1.12 measured 9.5 ms lower than 5.1.11 (`p` 0.023, 0.0022 with the first load dropped). That is not claimed as an improvement. In the same run 5.1.11 measured 6.3 ms higher than 5.1.7 (`p` 0.11 / 0.060), while the 5.1.11 record measured 5.1.11 within 1.2 ms of 5.1.7 in Phone, and 5.1.12 does not differ from 5.1.7. The 5.1.11 Phone blocks were the slow ones in this run.
+- **Computer** starts 4–8 ms later than 5.1.7 (`p` 0.19 pooled, 0.059 with the first load dropped). 5.1.11 showed the same direction in this run (1.9–3.7 ms, `p` 0.65 / 0.41). This is the gap that releases since 5.1.8 have shown against 5.1.7 in one layout or another ([Prompt 2.4.1A3](#start-up-against-5110-519-and-517)).
+- No established budget is exceeded. Offline start-up under 1,000 ms is met; Prompt 06 owns regression budgets.
+
+### Other measures (median of eight block values, 5.1.11 → 5.1.12)
+
+| Measure | Phone | Advanced | Computer |
+| --- | --- | --- | --- |
+| DOMContentLoaded (ms) | 49.9 → 47.0 | 44.1 → 46.1 | 44.8 → 48.5 |
+| Module navigation median (ms) | 12.3 → 11.8 | 17.7 → 17.2 | 19.0 → 18.3 |
+| Typing p95, 50 keystrokes (ms) | 8.1 → 8.0 | 8.1 → 8.1 | 8.0 → 8.0 |
+| Typing p95 at the end of 60,000 characters (ms) | 12.0 → 11.9 | 11.7 → 12.0 | 11.8 → 11.4 |
+| Scrolling frame p95 (ms) | 4.3 → 4.5 | 4.6 → 4.7 | 4.5 → 4.8 |
+| Settings Center open (ms) | 10.8 → 10.4 | 14.9 → 15.5 | 18.4 → 18.5 |
+| Settings search, one query (ms) | 6.6 → 6.8 | 6.6 → 7.3 | 7.3 → 6.2 |
+| Layout Explorer first open (ms) | 14.0 → 16.0 | 19.7 → 18.5 | 19.3 → 20.1 |
+| Find a feature first open / one search (ms, new) | 315.9 / 8.4 | 315.9 / 8.4 | 315.0 / 8.4 |
+| App-wide layout switch forward / back (ms) | 25.7 → 26.2 / 20.8 → 20.8 | 83.0 → 36.4 / 28.1 → 28.6 | 32.2 → 29.1 / 29.2 → 29.1 |
+| Module layout change (ms) | 16.7 → 16.6 | 16.7 → 16.6 | 16.7 → 16.6 |
+| JS heap after navigation (MB) | 13.5 → 13.5 | 14.5 → 14.6 | 15.1 → 15.4 |
+| DOM nodes / event listeners | 1,190 / 362 → 1,205 / 366 | 1,786 / 378 → 1,796 / 382 | 2,024 / 401 → 2,034 / 405 |
+| Idle main-thread task time per 10 s (ms) | 5.3 → 3.8 | 6.4 → 6.4 | 0.5 → 0.5 |
+| IndexedDB writes: start-up / navigation / idle / typing | 1 / 2 / 0 / 0 → same | 1 / 2 / 0 / 0 → same | 1 / 18 / 0 / 0 → same |
+| IndexedDB writes, layout switch and back | 3 → 6 | 3 → 6 | 2 → 4 |
+
+- **IndexedDB writes for a layout switch and back doubled, by design:** each change also writes one copy of the earlier layout to the device-only layout history (the `layout-history` settings row), which Layout history & recovery restores from. Start-up, navigation, idle and typing write nothing new.
+- **Find a feature** takes 311–319 ms to first open in every block and layout, then 8.4 ms per search. The data chunk is 51,540 B over loopback; the steady figure is consistent with React's 300 ms delay before it reveals lazily loaded content (`FALLBACK_THROTTLE_MS` in React 19.3.1), so most of it is that delay. Loading the chunk before the tab is chosen would avoid it; this is listed for the next comparison, not as a defect.
+- **DOM nodes** rose by 10–15 and **listeners** by 4 in every layout; heap stayed within 0.3 MB. They were not attributed element by element.
+- The per-block values overlap for every other measure. **Advanced layout switch forward** takes one of two levels per block (5.1.11 35.3–139.7 ms, 5.1.7 28.2–104.3 ms); every 5.1.12 block measured the lower level (29.2–41.7 ms). That is not claimed as an improvement.
+- **Layout switch back** in Advanced and Computer is about 4 ms above 5.1.7 in 5.1.12 and in 5.1.11 alike (5.1.7 24.7 / 24.9, 5.1.11 28.1 / 29.2, 5.1.12 28.6 / 29.1 ms); 5.1.12 did not change it.
+- **The open observations from earlier records did not recur:** Settings Center open is within 0.7 ms of 5.1.11 in every layout, Computer Chores navigation is 21.9 ms (5.1.11 23.9, 5.1.7 20.5) and Phone Settings search 6.8 ms (5.1.11 6.6, 5.1.7 7.7).
+
+### Bundle (`5.1.11` → `5.1.12`)
+
+- **JavaScript:** all shipped JavaScript grew by 101,008 B (`+1.76 %`, 5,745,391 → 5,846,399 B).
+  - The start-up files account for 36,816 B of it (3,918,890 → 3,955,706 B, `+0.94 %`): the preserving layout document, reconciliation and placement contracts, the Windows connection handling and the notification changes, mostly in the shared studio chunk (+33,129 B) and the app core (+3,100 B).
+  - The rest loads on demand: the feature digest (51,540 B, new) and the Find a feature screen (2,956 B, new) when Find a feature first opens, and the Settings Center (+9,234 B, Layout history & recovery) and Layout Explorer (+818 B) chunks.
+- **CSS:** +222 B (148,535 → 148,757 B).
+- **Since 5.1.7** the start-up files grew by 129,892 B.
+
+### Not measured
+
+- Large-data runs (about 4,687 records), core calculations (`scripts/bench-core.ts`) and the 5.1.8 code paths (`scripts/bench-a1.ts`) were not repeated. The six scale-budget test files (39 tests) passed alone locally and in CI.
+- The Windows connection query was timed in the packaged acceptance only (1.3 s for the PowerShell answer, outside start-up).
+- Physical Android and Windows hardware is pending with the owner's physical-device testing.
+
 ## Prompt 2.4.1A3 comparison with 5.1.10, 5.1.9 and 5.1.7 (5.1.11)
 
 Measured December 8, 2026, 17:10–17:54 Pacific, on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.
