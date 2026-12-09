@@ -52,6 +52,7 @@
 - **Versions.**
   - `5.1.8`–`5.1.11` are occupied. A4 releases **`5.1.12`**. Then `2.4.1A5`–`2.4.1A11` use `5.1.13`–`5.1.19`, `2.4.2`–`2.7.2` use `5.1.20`–`5.1.39`, and `2.8` completes Consolidated Prompt 02 at `5.2.0`.
   - `versioning.completedConsolidatedPrompt` stays `1` until `2.8` releases `5.2.0`.
+  - The private A4 assignment predates owner amendment GOV-2026-12-07, which gave `5.1.9` to maintenance `2.4.1A1-M1`. Its text still names `5.1.11` for A4 and `5.1.10` for A3, and its schedule table is one patch behind for every stage. The reconciled versions above apply. Read its own version references, including its prerequisite and the published release it verifies first, one patch higher: A3 is `5.1.11` and A4 is `5.1.12`.
 - **Start state.**
   - `main` holds the 5.1.11 records: acceptance (`release/acceptance/5.1.11.json`), channel input (`release/channel/inputs/5.1.11.json`), checkpoint (`release/checkpoints/5.1.11.json`) and capability baseline (`release/baselines/manifests/5.1.11.json`).
   - `release/docker-baselines.json` holds 43 historical images, 5.1.11 included.
