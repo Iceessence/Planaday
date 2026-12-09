@@ -63,7 +63,7 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-A2-003 | Automatic installation is skipped when Software Updates opens during start-up | Software Updates (Windows) | All | S3 | Fixed in 5.1.11 |
 | D-A3-001 | The Windows CI job failed a scale budget when other test files loaded the runner | CI test jobs | Not applicable | S4 | Fixed in the 5.1.11 release source |
 | D-A3-002 | Automatic downloads on Windows wait for Wi-Fi when the connection type is unknown | Software Updates (Windows) | All | S3 | Open; assigned to 2.4.1A4 (5.1.12) as A3-FIX-1 |
-| D-A3-003 | A pinned-alarm test compared a "past" snooze with a later clock reading | Tests (alarm pins) | Not applicable | S4 | Fixed in the 5.1.11 records commit (test only) |
+| D-A3-003 | A pinned-alarm test compared a "past" snooze with a later clock reading | Tests (alarm pins) | Not applicable | S4 | Fixed in the 5.1.11 records commit `05c6ab6` (test only); its push CI passed |
 
 ## Entries
 
@@ -792,4 +792,4 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Severity and impact:** S4. A false failure of a required test job; nothing was published from that commit.
 - **Correction:** The 5.1.11 records commit builds the past snooze from the same reading (`now.getTime() - 1`). The
   assertion and its expected value are unchanged. The job was not rerun to get a pass.
-- **Status:** Fixed (test only; no application change).
+- **Status:** Fixed (test only; no application change) in `05c6ab6`. Both push runs of that commit passed, including the Docker test job ([Docker 48241630717](https://github.com/Iceessence/Planaday/actions/runs/48241630717)).
