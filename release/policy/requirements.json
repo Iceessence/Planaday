@@ -1550,15 +1550,16 @@
       "stage": "2.4.1A4",
       "baseline": "Every release with automatic downloads (since Prompt 1.10C): with Only on Wi-Fi or Ethernet on, the default, the Windows app reports no connection type, so an automatic download waits for Wi-Fi indefinitely.",
       "acceptance": "With the default preferences, an automatic download starts on Windows on a working unmetered connection, or the page states a real reason; a regression test covers an unknown connection type; packaged acceptance on an isolated Windows profile.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "desktop/network.cjs",
         "src/core/networkInfo.ts",
         "src/core/softwareUpdatePlatforms.ts",
         "src/core/softwareUpdateManager.ts",
-        "tests/networkDetection241A4.test.ts"
+        "tests/networkDetection241A4.test.ts",
+        "release/acceptance/5.1.12.json"
       ],
-      "notes": "Not part of 5.1.11: found after its candidates were accepted and published. Manual Download Update works, and a verified download then installs automatically at the next start. Assigned to the next release, 2.4.1A4 (5.1.12), unless the owner authorizes an earlier maintenance release. Prompt 2.4.1A4: root cause: Chromium on Windows reports no navigator.connection.type, so the Windows adapter reported unknown and the Wi-Fi-only rule held forever. Windows is now asked through a fixed WinRT query on demand (cached 15 s, fresh at most every 2 s, 5 s timeout, no polling); unknown and unavailable never count as Wi-Fi and hold with the reason; a waiting download decides again on connection changes; sync and Music use the same rule. Controlled mutants network.restore5111.windowsNotAsked and network.restore5111.unknownAsWifi restore 5.1.11 and are caught. Verified status follows packaged Windows acceptance of 5.1.12."
+      "notes": "Not part of 5.1.11: found after its candidates were accepted and published. Manual Download Update works, and a verified download then installs automatically at the next start. Assigned to the next release, 2.4.1A4 (5.1.12), unless the owner authorizes an earlier maintenance release. Prompt 2.4.1A4: root cause: Chromium on Windows reports no navigator.connection.type, so the Windows adapter reported unknown and the Wi-Fi-only rule held forever. Windows is now asked through a fixed WinRT query on demand (cached 15 s, fresh at most every 2 s, a bound of 15 s, asked again after 1 and 5 minutes when Windows does not answer (D-A4-002), no polling); unknown and unavailable never count as Wi-Fi and hold with the reason; a waiting download decides again on connection changes; sync and Music use the same rule. Controlled mutants network.restore5111.windowsNotAsked and network.restore5111.unknownAsWifi restore 5.1.11 and are caught. Verified in 5.1.12: on isolated test-trust builds of the release source over wired Ethernet, Software Updates showed the connection reported by Windows and the update downloaded automatically at start and installed automatically at the next start, while the 5.1.11 test build waited for Wi-Fi (release/acceptance/5.1.12.json)."
     },
     {
       "id": "A4-AUDIT-1",
@@ -1567,7 +1568,7 @@
       "stage": "2.4.1A4",
       "baseline": "Through 5.1.12 candidate 2f4d148: the audit fixture placed sample events at fixed times of day, so their reminders and the 09:00 chore digest came due during runs at 08:15, 09:00, 09:45, 10:30, 11:15 and 12:00 in the pages' time zone and a reminder toast could fail the bottom-obstruction check; the audit kept no record of the notifications it met.",
       "acceptance": "Deterministic audit time; time-sensitive sample records scheduled relative to the audit clock with verified cleanup; a dedicated notification audit in all five presentations at phone, tablet and desktop widths including Advanced 1024x768; genuine application defects fixed rather than excluded; safeguards and documentation; verification at reminder times, 07:00, midnight, the failing 08:15-12:00 UTC times and daylight-saving cases; negative controls showing the old defect, determinism and that real obstructive notifications still fail. No check, threshold, configuration, view, shard, contract, test or baseline weakened.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "scripts/lib/auditSchedule.ts",
         "scripts/lib/notificationProbe.mjs",
@@ -1581,9 +1582,10 @@
         "tests/notificationUsability241A4.test.tsx",
         "tests/eventReminders241A4.test.ts",
         "docs/development-program/INTERACTION_COVERAGE.md",
-        "docs/development-program/DEFECT_INVENTORY.md"
+        "docs/development-program/DEFECT_INVENTORY.md",
+        "release/acceptance/5.1.12.json"
       ],
-      "notes": "Protected paths changed under the owner authorization: scripts/interaction-audit.mjs, scripts/interaction-audit-fixture.ts (fixture), scripts/lib/interactionProbe.mjs (the covering notification is named in the detail; logic unchanged), new scripts/lib/auditSchedule.ts and scripts/lib/notificationProbe.mjs, new tests. The notification stage found and 5.1.12 fixes D-A4-003 (notifications inert over open modal dialogs), D-A4-004 (a notification could cover the focused field with the keyboard open) and D-A4-005 (completion controls that completed silently broke the merged exact Undo); run with its clock at 23:59 it found D-A4-006 (reminders due at the first minute of a day never came; event reminders across midnight, a later day start and clock changes were missed), fixed by finding due reminders by instant. Verified status follows the CI of the release commit with all three audit shards."
+      "notes": "Protected paths changed under the owner authorization: scripts/interaction-audit.mjs, scripts/interaction-audit-fixture.ts (fixture), scripts/lib/interactionProbe.mjs (the covering notification is named in the detail; logic unchanged), new scripts/lib/auditSchedule.ts and scripts/lib/notificationProbe.mjs, new tests. The notification stage found and 5.1.12 fixes D-A4-003 (notifications inert over open modal dialogs), D-A4-004 (a notification could cover the focused field with the keyboard open) and D-A4-005 (completion controls that completed silently broke the merged exact Undo); run with its clock at 23:59 it found D-A4-006 (reminders due at the first minute of a day never came; event reminders across midnight, a later day start and clock changes were missed), fixed by finding due reminders by instant. Verified status follows the CI of the release commit with all three audit shards. Verified in 5.1.12: the CI of the release source passed all three audit shards at the fixed audit time (26 configurations, 2,658 view runs, 14,810 checks, 0 findings) with @notifications in seven configurations; the time matrix and both negative controls are in DEFECT_INVENTORY D-A4-001."
     }
   ]
 }

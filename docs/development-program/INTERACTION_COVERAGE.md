@@ -508,6 +508,13 @@ The stage found four application defects, all fixed in 5.1.12:
 - **Negative controls.** A fixture made the old way with a forged quiet window failed with 13 findings. The pre-fix
   build failed the stage with 25. Each is described in D-A4-001.
 
+**CI gate (release commit `cdb2cc9`, [native run 48363599135](https://github.com/Iceessence/Planaday/actions/runs/48363599135), three shards):** 26 configurations,
+2,658 view runs, 14,810 checks and 0 findings at the fixed audit time of 14:00, with the fixture's quiet window 13:58–17:00.
+Each of 732 workflow runs was followed by a cleanup check; 146 needed one and removed 311 records, with 12 fixture
+restorations and nothing left. `@alarm-ring` passed in all five layouts and `@notifications` in all seven
+configurations, each removing its five records. The local run of the release tree had 14,814 checks; as in earlier
+releases, check counts differ slightly between the Linux runner and the development computer.
+
 ## Not exercised
 
 - Native Android keyboard, IME composition, predictive Back animation, notification permissions and app lifecycle

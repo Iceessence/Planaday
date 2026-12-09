@@ -74,6 +74,15 @@ Measured December 9, 2026, 10:13–10:35 (Phone) and 12:38–13:21 (Advanced and
 - The Windows connection query was timed in the packaged acceptance only (1.3 s for the PowerShell answer, outside start-up).
 - Physical Android and Windows hardware is pending with the owner's physical-device testing.
 
+### Prompt 2.4.1A4 CI timings (`5.1.12`, 43 baselines / 8 shards, `npm run ci:timings`)
+
+- **Native CI run (`48363599135` on `cdb2cc9`):** **625 s wall**, `57 min` runner, `10` jobs, queue at most 2 s.
+  - Jobs: `preflight` 12 s, `capability-gate` 29 s, `windows-helper-tests` 101 s, signed `android-apk` (`5276`) 178 s, `windows-tests` 255 s, `desktop-windows` 355 s, `linux-tests` 368 s, and `interaction-audit` shards 572, 604 and 624 s.
+  - The interaction audit is still the longest path, about 90–115 s longer per shard than in 5.1.11: the notification ledger after every step and the `@notifications` stage in seven configurations (D-A4-001). `linux-tests` is 74 s longer: the suite has 122 more tests (163 s) and kills 73 controlled mutants instead of 43 (191 s).
+  - These are single runs on shared runners. No timeout, budget or check was changed; each audit shard stays far below its 30-minute limit.
+- **Docker candidate push (`48363599205` on `cdb2cc9`):** **332 s wall**, `34 min` runner, `12` jobs, 3,512 of 3,512 assertions across 43 baselines. Receiving and loading the candidate took about 26–43 s per shard, and the shard runs 88–134 s.
+- **Image publication (`48409135175`, reusing the verified candidate):** **78 s wall**, `4 min` runner, first attempt.
+
 ## Prompt 2.4.1A3 comparison with 5.1.10, 5.1.9 and 5.1.7 (5.1.11)
 
 Measured December 8, 2026, 17:10–17:54 Pacific, on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.

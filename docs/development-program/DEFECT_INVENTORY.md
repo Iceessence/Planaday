@@ -62,14 +62,14 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-A2-002 | The push CI of every records commit after a promotion failed its capability gate | Release policy gate (CI) | Not applicable | S4 | Fixed; takes effect when 5.1.10 is the Verified baseline |
 | D-A2-003 | Automatic installation is skipped when Software Updates opens during start-up | Software Updates (Windows) | All | S3 | Fixed in 5.1.11 |
 | D-A3-001 | The Windows CI job failed a scale budget when other test files loaded the runner | CI test jobs | Not applicable | S4 | Fixed in the 5.1.11 release source |
-| D-A3-002 | Automatic downloads on Windows wait for Wi-Fi when the connection type is unknown | Software Updates (Windows) | All | S3 | Fixed in the 5.1.12 source (A3-FIX-1) |
+| D-A3-002 | Automatic downloads on Windows wait for Wi-Fi when the connection type is unknown | Software Updates (Windows) | All | S3 | Fixed in 5.1.12 (A3-FIX-1) |
 | D-A3-003 | A pinned-alarm test compared a "past" snooze with a later clock reading | Tests (alarm pins) | Not applicable | S4 | Fixed in the 5.1.11 records commit `05c6ab6` (test only); its push CI passed |
-| D-A4-001 | The interaction audit's result depended on the time of day: sample reminders came due during the run | Interaction audit (CI gate) | Not applicable | S4 | Fixed in the 5.1.12 source, under the owner's authorization of December 9, 2026 |
-| D-A4-002 | A Windows connection query that did not answer left Wi-Fi-only transfers waiting until the next check | Software Updates, sync and Music (Windows) | All | S3 | Fixed in the 5.1.12 source; never published |
-| D-A4-003 | A notification shown over an open dialog or sheet could not be dismissed or undone | Every modal dialog and sheet | All | S3 | Fixed in the 5.1.12 source |
-| D-A4-004 | With the on-screen keyboard open, a notification could cover the field being typed in | In-page forms | Tablet and desktop widths with an on-screen keyboard | S3 | Fixed in the 5.1.12 source |
-| D-A4-005 | Some completion controls completed silently and broke the merged Undo of the completions around them | Today, Period Planner, Calendar, custom tabs | All | S3 | Fixed in the 5.1.12 source |
-| D-A4-006 | Event and chore reminders due at the first minute of a day never came, and event reminders around midnight and clock changes were missed | Notifications (event, chore and medication reminders) | All | S3 | Fixed in the 5.1.12 source |
+| D-A4-001 | The interaction audit's result depended on the time of day: sample reminders came due during the run | Interaction audit (CI gate) | Not applicable | S4 | Fixed in 5.1.12, under the owner's authorization of December 9, 2026 |
+| D-A4-002 | A Windows connection query that did not answer left Wi-Fi-only transfers waiting until the next check | Software Updates, sync and Music (Windows) | All | S3 | Fixed before the 5.1.12 release; never published |
+| D-A4-003 | A notification shown over an open dialog or sheet could not be dismissed or undone | Every modal dialog and sheet | All | S3 | Fixed in 5.1.12 |
+| D-A4-004 | With the on-screen keyboard open, a notification could cover the field being typed in | In-page forms | Tablet and desktop widths with an on-screen keyboard | S3 | Fixed in 5.1.12 |
+| D-A4-005 | Some completion controls completed silently and broke the merged Undo of the completions around them | Today, Period Planner, Calendar, custom tabs | All | S3 | Fixed in 5.1.12 |
+| D-A4-006 | Event and chore reminders due at the first minute of a day never came, and event reminders around midnight and clock changes were missed | Notifications (event, chore and medication reminders) | All | S3 | Fixed in 5.1.12 |
 
 ## Entries
 
@@ -788,7 +788,7 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   decides again when the connection changes. See D-A4-002 for the follow-up.
 - **Regression tests:** `tests/networkDetection241A4.test.ts`, with controlled mutants that restore 5.1.11 behavior
   (`network.restore5111.windowsNotAsked`, `network.restore5111.unknownAsWifi`).
-- **Status:** Fixed in the 5.1.12 source; packaged acceptance on Windows is recorded in the [phase record](phases/02.md).
+- **Status:** Fixed in 5.1.12 (A3-FIX-1), published December 9, 2026 and AI Verified at sequence 19. Packaged acceptance on isolated Windows test builds, with a 5.1.11 negative control, is in [Prompt 2.4.1A4 verification](TESTING_AND_VERIFICATION.md#prompt-241a4-verification). 5.1.11 itself does not download 5.1.12 automatically while "Only on Wi-Fi or Ethernet" is on.
 
 ### D-A3-003 A pinned-alarm test compared a "past" snooze with a later clock reading
 
@@ -889,7 +889,7 @@ Every entry uses the same fields. Each one reports "None" for security implicati
     configurations, D-A4-004 and D-A4-005).
   - In every configuration of every stage run, a notification placed over the lowest pinned control was reported, and
     one covering the window was reported by name by the end-of-page check.
-- **Status:** Fixed in the 5.1.12 source.
+- **Status:** Fixed in 5.1.12, published December 9, 2026 and AI Verified at sequence 19.
 
 ### D-A4-002 A Windows connection query that did not answer left Wi-Fi-only transfers waiting until the next check
 
@@ -922,7 +922,7 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   - Wi-Fi Only sync with the new answer, and a known answer that starts no timer.
 
   Mutants `network.unansweredNotAskedAgain` and `network.unansweredAskedForever` are killed.
-- **Status:** Fixed in the 5.1.12 source.
+- **Status:** Fixed in 5.1.12, published December 9, 2026 and AI Verified at sequence 19.
 
 ### D-A4-003 A notification shown over an open dialog or sheet could not be dismissed or undone
 
@@ -949,7 +949,7 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   non-modal one is ignored. Against the previous `ToastStack.tsx` the first test fails. The audit's notification stage
   checks that each notification button can be pressed (`notification-control-covered`) over the ringing alarm and the
   editor in all seven configurations.
-- **Status:** Fixed in the 5.1.12 source.
+- **Status:** Fixed in 5.1.12, published December 9, 2026 and AI Verified at sequence 19.
 
 ### D-A4-004 With the on-screen keyboard open, a notification could cover the field being typed in
 
@@ -974,7 +974,7 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 
   The test fails against the previous stack. The audit stage checks the focused field with the keyboard up in every
   notification configuration.
-- **Status:** Fixed in the 5.1.12 source.
+- **Status:** Fixed in 5.1.12, published December 9, 2026 and AI Verified at sequence 19.
 
 ### D-A4-005 Some completion controls completed silently and broke the merged Undo of the completions around them
 
@@ -1010,7 +1010,7 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 
   Against the previous `TodaySpread.tsx` the scan names the three silent Today controls. The audit stage checks
   coalescing and exact batch Undo in all seven configurations.
-- **Status:** Fixed in the 5.1.12 source.
+- **Status:** Fixed in 5.1.12, published December 9, 2026 and AI Verified at sequence 19.
 
 ### D-A4-006 Event and chore reminders due at the first minute of a day never came, and event reminders around midnight and clock changes were missed
 
@@ -1046,4 +1046,4 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   evening before when the event is after midnight; it used to avoid that case.
 - **Not changed here:** Android's scheduled notifications for reminders when the app is in the background are made
   from the same day-by-day lists and were not examined in this assignment. See [known issues](KNOWN_ISSUES.md).
-- **Status:** Fixed in the 5.1.12 source.
+- **Status:** Fixed in 5.1.12, published December 9, 2026 and AI Verified at sequence 19.

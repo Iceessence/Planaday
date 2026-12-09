@@ -1,5 +1,16 @@
 # Database migrations
 
+## Prompt 2.4.1A4 compatibility (5.1.12)
+
+Planaday `5.1.12` makes **no database, storage or sync schema change**. `dayplana-v2` stays at IndexedDB v30, `planaday-software-updates` at version 2, the other device-local databases at their 5.1.11 versions, and the server SQLite schemas and sync protocol `2` are unchanged. The release input records `migration.schemaChanges: false`.
+
+- **Layout format 2 (`src/core/layout/layoutDocument.ts`):** stored device layouts move from format 1 to format 2 at the first layout change, never at start-up. Format 2 adds optional fields (the compatibility level, the migrations applied, a quarantine of values this version cannot read and the new-parts policy) and keeps every field it does not know. 5.1.5 to 5.1.11 read it; a change made in one of them is saved by its own rules, which drop values it cannot read.
+- **Layout history:** a device-only settings row, `layout-history`, written in the same IndexedDB transaction as each layout change (12 copies at most). Earlier versions ignore it, and it is never synchronized.
+- **Update preferences:** the Windows connection is asked for when a decision needs it and kept in memory only; nothing new is stored.
+- **Rollback:** the packaged Windows rollback ran published 5.1.11 on the profile 5.1.12 had upgraded and changed to format 2. 5.1.11 read the layout without rewriting it, its data matched, and the return to 5.1.12 found everything again. Docker rollback to 5.1.11 is a digest change covered by the 43-baseline Docker matrix.
+
+Verified by signed Android 17 (`5.1.11 (5270) → 5.1.12 (5276)`) on a disposable emulator, the Windows 11 portable on an isolated profile created by 5.1.7, and live in-app updates through Software Updates at Verified sequence 19 (a disposable Android 17 emulator and two isolated Windows profiles, one by Update & Restart and one by automatic installation after a manual download). They preserved the storage origins, IndexedDB v30, settings, records, pending changes, a synthetic remembered sign-in, an attachment, a downloaded track, alarms, permissions, the update database and a customized layout with values 5.1.11 cannot read.
+
 ## Prompt 2.4.1A3 compatibility (5.1.11)
 
 Planaday `5.1.11` makes **no database, storage or sync change**. `dayplana-v2` stays at IndexedDB v30, `planaday-software-updates` at version 2 with the same preferences and state format, the other device-local databases at their 5.1.10 versions, and the server SQLite schemas and sync protocol `2` are unchanged. The release input records `migration.schemaChanges: false`.
