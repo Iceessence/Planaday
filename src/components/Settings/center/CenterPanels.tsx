@@ -19,6 +19,7 @@ import { lazyWithPreload } from '../../Common/lazyWithPreload';
 import { MODULE_SETTINGS_PANELS } from './modulePanels';
 import { EmbeddedSettingsView as SettingsView } from './settingsViewLoader';
 import { LayoutProfilesPanel, ModuleCustomizer, ModuleLayoutsPanel, PresentationModesPanel, modeLabel } from './LayoutPanels';
+import { LayoutHistoryPanel } from './LayoutHistoryPanel';
 
 const LayoutExplorer = lazyWithPreload(() => import('./LayoutExplorer'));
 
@@ -252,6 +253,7 @@ export const CenterPanel: React.FC<{ panel: CenterPanelId; target: CenterTarget;
     case 'presentation_modes': return <PresentationModesPanel onNavigate={onNavigate} settingId={target.settingId} />;
     case 'layout_explorer': return <Suspense fallback={<Loading />}><LayoutExplorer initialModule={target.module} onNavigate={onNavigate} /></Suspense>;
     case 'layout_profiles': return <LayoutProfilesPanel />;
+    case 'layout_history': return <LayoutHistoryPanel />;
     case 'module_layouts': return <ModuleLayoutsPanel target={target} onNavigate={onNavigate} />;
     case 'module_settings': return target.module
       ? <ModuleSettingsPage key={target.module} module={target.module} target={target} onNavigate={onNavigate} />

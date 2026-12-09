@@ -14,16 +14,18 @@ import {
   LAYOUT_CATEGORIES, LAYOUT_MODULES, searchLayoutModules, type LayoutCategoryId, type LayoutModuleId,
 } from '../../../core/layout/layoutModules';
 import {
-  exportLayoutProfile, importLayoutProfile, LAYOUT_SOURCE_LABELS, PLACEMENTS, PRESETS, recommendLayouts, SETTINGS_EXPOSURES,
-  type LayoutChangePlan, type LayoutDeviceClass, type ModuleCustomization, type PresetId, type SettingsExposure,
+  LAYOUT_SOURCE_LABELS, NEW_COMPONENT_POLICIES, PLACEMENTS, PRESETS, recommendLayouts, SETTINGS_EXPOSURES,
+  type LayoutChangePlan, type LayoutDeviceClass, type ModuleCustomization, type NewComponentPolicy, type PresetId, type SettingsExposure,
 } from '../../../core/layout/layoutPrefs';
+import { exportLayoutProfileFile, importLayoutProfileFile } from '../../../core/layout/layoutTransfer';
+import { LayoutReadOnlyNotice } from './LayoutHistoryPanel';
 import { useLayout } from '../../../core/layout/useLayout';
 import {
   PRESENTATION_MODES, presentationModeDefinition, presentationPlatform, selectablePresentationModes, shouldRecommendPhoneMode,
   type PresentationModeId,
 } from '../../../core/presentationMode';
 import {
-  elementPlacement, elementsIn, isElementVisible, surfaceForModule, withElementMoved, withElementPlacement, withElementVisibility,
+  elementPlacement, elementsIn, isElementVisible, planNewParts, surfaceForModule, withElementMoved, withElementPlacement, withElementVisibility,
 } from '../../../core/registry/moduleSurfaces';
 import { settingsForModule } from '../../../core/registry/settingsRegistry';
 import {
@@ -104,6 +106,7 @@ export const PresentationModesPanel: React.FC<{ onNavigate: (target: CenterTarge
 
   return (
     <div className="dp-stack" data-testid="presentation-modes-panel">
+      <LayoutReadOnlyNotice />
       <section className="dp-card dp-stack" style={{ padding: 14 }}>
         <h3 style={{ margin: 0 }}>Layout for the whole app on this device</h3>
         <p className="dp-muted" style={{ margin: 0 }}>
@@ -248,8 +251,11 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
   const exposable = settingsForModule(module).filter(setting => setting.localExposure);
   const [confirmReset, setConfirmReset] = useState(false);
   const save = (next: ModuleCustomization) => void layout.saveCustomization(module, mode, next);
+  const policy = layout.newComponentPolicy;
+  // Prompt 2.4.1A4 (Checkpoint O): parts added after this screen was customized, and where the policy put them.
+  const newParts = planNewParts(module, customization, policy).filter(part => part.element.modes.includes(mode));
   const exposure: SettingsExposure = customization.settingsExposure ?? 'shortcut';
-  const placementsInUse = [...new Set(elements.map(element => elementPlacement(element, customization)))];
+  const placementsInUse = [...new Set(elements.map(element => elementPlacement(element, customization, policy)))];
   // Containers need settings to hold; side columns are not part of the Phone layout. A stored choice is always kept.
   const offered = (id: string) => (id === 'hidden' || id === 'shortcut' || exposable.length > 0) && exposureOffered(id, mode);
   // Chosen settings first, in the user's order, then the rest in registry order.
@@ -267,12 +273,37 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
           onChange={preset => save({ ...customization, preset: preset as PresetId })} />
       )}
 
+      {newParts.length > 0 && (
+        <section className="dp-card dp-stack" style={{ padding: 12, gap: 6 }} data-testid="module-new-parts" aria-labelledby={`new-parts-${module}`}>
+          <strong id={`new-parts-${module}`}>New since you customized this screen</strong>
+          <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>An update added these after you customized {LAYOUT_MODULES.find(m => m.id === module)?.label} in {modeLabel(mode)}. Nothing you placed moved; choose what to do with each.</p>
+          {newParts.map(part => (
+            <div key={part.element.id} className="dp-setting-row" data-new-part={part.element.id} data-outcome={part.outcome}>
+              <div className="dp-setting-text">
+                <span className="dp-setting-label">{part.element.label}</span>
+                <span className="dp-setting-description">{part.element.description} {part.note}</span>
+              </div>
+              <div className="dp-setting-field dp-row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                {part.outcome === 'placed' ? (
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => save(withElementVisibility(customization, part.element, false))}>Undo</button>
+                ) : (
+                  <>
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => save(withElementPlacement(withElementVisibility(customization, part.element, true), part.element, part.element.placements[0]))}>Show it in its place</button>
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => save(withElementVisibility(customization, part.element, false))}>{part.visible ? 'Hide it' : 'Keep it hidden'}</button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
       {elements.length > 0 ? (
         <fieldset className="dp-stack" style={{ gap: 6, border: 0, padding: 0, margin: 0 }}>
           <legend className="dp-setting-label">Sections and buttons</legend>
           {elements.map(element => {
-            const visible = isElementVisible(element, customization);
-            const placement = elementPlacement(element, customization);
+            const visible = isElementVisible(element, customization, policy);
+            const placement = elementPlacement(element, customization, policy);
             return (
               <div key={element.id} className="dp-setting-row" data-element-id={element.id}>
                 <div className="dp-setting-text">
@@ -285,15 +316,15 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
                       options={element.placements.map(id => ({ value: id, label: PLACEMENTS.find(p => p.id === id)?.label ?? id }))}
                       onChange={next => save(withElementPlacement(customization, element, next))} />
                   )}
-                  <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" aria-label={`Move ${element.label} earlier`} onClick={() => save(withElementMoved(customization, module, placement, element.id, -1))}><ArrowUp size={14} aria-hidden="true" /></button>
-                  <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" aria-label={`Move ${element.label} later`} onClick={() => save(withElementMoved(customization, module, placement, element.id, 1))}><ArrowDown size={14} aria-hidden="true" /></button>
+                  <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" aria-label={`Move ${element.label} earlier`} onClick={() => save(withElementMoved(customization, module, placement, element.id, -1, policy))}><ArrowUp size={14} aria-hidden="true" /></button>
+                  <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" aria-label={`Move ${element.label} later`} onClick={() => save(withElementMoved(customization, module, placement, element.id, 1, policy))}><ArrowDown size={14} aria-hidden="true" /></button>
                   <ToggleSwitch checked={visible} disabled={element.essential} label={`Show ${element.label}`} hideLabel onChange={on => save(withElementVisibility(customization, element, on))} />
                 </div>
               </div>
             );
           })}
           <p className="dp-muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-            Order now: {placementsInUse.map(placement => `${PLACEMENTS.find(p => p.id === placement)?.label}: ${elementsIn(module, placement, customization).map(e => e.label).join(', ') || '—'}`).join(' · ')}
+            Order now: {placementsInUse.map(placement => `${PLACEMENTS.find(p => p.id === placement)?.label}: ${elementsIn(module, placement, customization, policy).map(e => e.label).join(', ') || '—'}`).join(' · ')}
           </p>
         </fieldset>
       ) : (
@@ -419,6 +450,15 @@ export const ModuleLayoutsPanel: React.FC<{ target: CenterTarget; onNavigate: (t
 
   return (
     <div className="dp-stack" data-testid="module-layouts-panel">
+      <LayoutReadOnlyNotice />
+      <section className="dp-card dp-stack" style={{ padding: 14 }} data-testid="new-component-policy">
+        <SelectInput label="When an update adds a part to a screen you customized" value={layout.newComponentPolicy}
+          options={NEW_COMPONENT_POLICIES.map(policy => ({ value: policy.id, label: policy.label }))}
+          onChange={value => void layout.setNewComponentPolicy(value as NewComponentPolicy)} />
+        <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+          {NEW_COMPONENT_POLICIES.find(policy => policy.id === layout.newComponentPolicy)?.description} Screens you have not customized follow Planaday’s design. A part that is always available, such as a screen’s main button, always shows.
+        </p>
+      </section>
       <section className="dp-card dp-stack" style={{ padding: 14 }}>
         <p className="dp-muted" style={{ margin: 0 }}>
           The app uses <strong>{modeLabel(layout.savedShell.mode)}</strong>. Give any module its own layout, or let it follow the app. Open a module to choose what its screen shows.
@@ -510,7 +550,7 @@ const DEVICE_CLASSES: Array<{ value: LayoutDeviceClass; label: string }> = [
 
 export const LayoutProfilesPanel: React.FC = () => {
   const layout = useLayout();
-  const { pushToast } = useApp();
+  const { pushToast, settings } = useApp();
   const [name, setName] = useState('');
   const [deviceClass, setDeviceClass] = useState<LayoutDeviceClass>('any');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -523,6 +563,7 @@ export const LayoutProfilesPanel: React.FC = () => {
 
   return (
     <div className="dp-stack" data-testid="layout-profiles-panel">
+      <LayoutReadOnlyNotice />
       <section className="dp-card dp-stack" style={{ padding: 14 }}>
         <p className="dp-muted" style={{ margin: 0 }}>
           A layout profile is a named set of layout choices: the app layout, each module’s own layout and each screen’s customization. Profiles are saved on this installation and never change records or settings.
@@ -544,7 +585,7 @@ export const LayoutProfilesPanel: React.FC = () => {
             event.target.value = '';
             if (!file) return;
             void file.text().then(text => {
-              const { profile, warnings } = importLayoutProfile(text, createId('lp'));
+              const { profile, warnings } = importLayoutProfileFile(text, createId('lp'));
               return layout.addImportedProfile(profile).then(() => pushToast(`Imported “${profile.name}”.${warnings.length ? ` ${warnings.join(' ')}` : ''}`));
             }).catch(error => pushToast(error instanceof Error ? error.message : 'That file is not a layout profile.', { tone: 'danger' }));
           }} />
@@ -577,7 +618,8 @@ export const LayoutProfilesPanel: React.FC = () => {
                 <button type="button" className="dp-btn dp-btn-sm" onClick={() => layout.startPreview({ label: profile.name, profileId: profile.id })}><Eye size={14} aria-hidden="true" /> Try</button>
                 <button type="button" className="dp-btn dp-btn-sm" onClick={() => void layout.duplicateProfile(profile.id).then(copy => pushToast(`Created “${copy.name}”.`))}><Copy size={14} aria-hidden="true" /> Duplicate</button>
                 <button type="button" className="dp-btn dp-btn-sm" onClick={() => {
-                  triggerBrowserDownload(JSON.stringify(exportLayoutProfile(profile), null, 2), `planaday-layout-${profile.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`);
+                  const stored = Array.isArray(settings.layoutProfiles) ? (settings.layoutProfiles as unknown[]).find(entry => typeof entry === 'object' && entry !== null && (entry as { id?: unknown }).id === profile.id) : undefined;
+                  triggerBrowserDownload(JSON.stringify(exportLayoutProfileFile(profile, stored), null, 2), `planaday-layout-${profile.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`);
                 }}><Download size={14} aria-hidden="true" /> Export</button>
                 {!profile.builtIn && <>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => setRenaming({ id: profile.id, name: profile.name })}>Rename</button>

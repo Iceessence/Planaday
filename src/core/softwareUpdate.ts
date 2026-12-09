@@ -22,6 +22,7 @@ import {
 } from './updateSecurity';
 import { UPDATE_TRUST, type UpdateTrustConfig } from './updateTrust';
 import { normalizePersonalRecord, sortPersonalRecords, type PersonalVerificationRecord } from './personalVerification';
+import { wifiOnlyHold, type NetworkStatus } from './networkInfo';
 
 export type UpdatePlatform = 'android' | 'windows' | 'web';
 
@@ -184,7 +185,11 @@ export interface InstalledApp {
 
 export interface PlatformEnvironment {
   freeBytes: number | null;
-  network: 'wifi' | 'ethernet' | 'cellular' | 'none' | 'unknown';
+  /** 'other': a known connection that is neither Wi-Fi, Ethernet nor mobile data (for example tethering). Since 5.1.12. */
+  network: 'wifi' | 'ethernet' | 'cellular' | 'other' | 'none' | 'unknown';
+  /** Prompt 2.4.1A4 (D-A3-002): whether the platform reported the type, and why not. Absent from older adapters. */
+  networkStatus?: NetworkStatus;
+  networkReason?: string;
   metered: boolean | null;
   batteryPercent: number | null;
   charging: boolean | null;
@@ -408,7 +413,12 @@ export function automaticDownloadBlocker(prefs: UpdatePreferences, env: Platform
   if (prefs.preferPersonallyVerified) return 'You chose to install updates yourself after your own testing.';
   if (!env) return 'Waiting for device status.';
   if (env.network === 'none') return 'Offline.';
-  if (prefs.wifiOnly && env.network !== 'wifi' && env.network !== 'ethernet') return 'Waiting for Wi-Fi.';
+  if (prefs.wifiOnly) {
+    // Prompt 2.4.1A4 (D-A3-002): an unknown connection is never taken for Wi-Fi; the reason says what the platform
+    // reported and what the person can do now, and the restriction stays on.
+    const hold = wifiOnlyHold({ kind: env.network, status: env.networkStatus ?? (env.network === 'unknown' ? 'unknown' : 'known'), reason: env.networkReason });
+    if (hold) return env.network === 'unknown' ? `${hold} Download it now, or allow automatic downloads on other connections.` : hold;
+  }
   if (!prefs.allowMetered && env.metered === true) return 'Waiting for an unmetered connection.';
   if (env.batteryPercent !== null && env.charging !== true && env.batteryPercent < prefs.minBatteryPercent) {
     return `Waiting for the battery to reach ${prefs.minBatteryPercent}% or for charging.`;

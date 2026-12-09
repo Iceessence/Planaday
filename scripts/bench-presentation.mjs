@@ -7,7 +7,8 @@
 //   where the build has them, Settings search, the Layout Explorer, its comparison and live preview, and switching
 //   the whole app's layout. Also Settings page navigation, typing at the end of a 60,000-character text, IndexedDB and
 //   localStorage write counts per phase, and in 5.1.5 one module's own layout, navigation with three modules on their
-//   own layouts, keyboard panel resizing (Computer) and applying a built-in layout profile. --scale 1 adds about
+//   own layouts, keyboard panel resizing (Computer) and applying a built-in layout profile; in 5.1.12 opening the Layout
+//   Explorer's Find a feature tab (its own chunk) and one search there. --scale 1 adds about
 //   4,700 records spread over four months and a long note.
 // Nothing here talks to a server or touches a real database: the profile is temporary and the data is the
 // application's built-in samples. Output is JSON on stdout (and --out <file>).
@@ -364,7 +365,18 @@ try {
       const framed = await ${waitFor('document.querySelector(\'[data-testid="layout-preview-frame"] iframe\')', 10000)}; if (framed === null) return null;
       const loaded = await ${waitFor('(() => { const f = document.querySelector(\'[data-testid="layout-preview-frame"] iframe\'); return f && f.contentDocument && f.contentDocument.querySelector(".dp-module-stage"); })()', 20000)};
       return loaded === null ? null : performance.now() - start; })()`);
-    result.layoutExplorer = { firstOpenMs: round(firstExplorer), openMs: round(explorerMs), compareMs: round(compareMs), previewMs: round(previewMs) };
+    // Find a feature (5.1.12 and later): the first open loads its own chunk; then one search, typed as a whole word.
+    const findFeature = await cdp.eval(`(async () => { const tab = document.querySelector('#lx-tab-features');
+      if (!tab) return null; const start = performance.now(); tab.click();
+      const shown = await ${waitFor('document.querySelector(\'[data-testid="layout-features"] [data-feature]\')', 8000)}; if (shown === null) return null;
+      await ${twoFrames}; const openMs = performance.now() - start;
+      const input = document.querySelector('[data-testid="layout-features"] input');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      const searchStart = performance.now(); setter.call(input, 'alarm'); input.dispatchEvent(new Event('input', { bubbles: true }));
+      await ${waitFor('document.querySelectorAll(\'[data-testid="layout-features"] [data-feature]\').length < 10 || null')}; await ${twoFrames};
+      return { openMs, searchMs: performance.now() - searchStart, features: document.querySelectorAll('[data-testid="layout-features"] [data-feature]').length }; })()`);
+    result.layoutExplorer = { firstOpenMs: round(firstExplorer), openMs: round(explorerMs), compareMs: round(compareMs), previewMs: round(previewMs),
+      ...(findFeature ? { findFeatureOpenMs: round(findFeature.openMs), findFeatureSearchMs: round(findFeature.searchMs) } : {}) };
 
     // Whole-app layout switch from the presentation modes page and back, keeping module overrides.
     const target = mode === 'computer' ? 'advanced' : 'computer';

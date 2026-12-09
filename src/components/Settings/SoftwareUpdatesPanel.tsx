@@ -15,6 +15,7 @@ import {
   type PreInstallWarning, type UpdateHistoryEntry, type UpdatePhase,
 } from '../../core/softwareUpdate';
 import { getSoftwareUpdateManager } from '../../core/softwareUpdatePlatforms';
+import { describeNetwork } from '../../core/networkInfo';
 import type { SoftwareUpdateManager } from '../../core/softwareUpdateManager';
 import { persistedTimeState } from '../../core/stopwatchService';
 import { ongoingActivities } from '../../core/updateActivities';
@@ -682,6 +683,14 @@ export function SoftwareUpdatesPanel(props: SoftwareUpdatesPanelProps) {
                 <input type="checkbox" disabled={!prefs.automaticDownloads} checked={prefs.wifiOnly} onChange={(e) => void manager.setPreferences({ wifiOnly: e.target.checked })} />
                 Only on Wi-Fi or Ethernet
               </label>
+              {prefs.automaticDownloads && snap.environment && (
+                <p className="dp-muted" data-testid="update-connection" style={{ margin: '0 0 0 28px', fontSize: 13 }}>
+                  Connection now: {describeNetwork({
+                    kind: snap.environment.network, metered: snap.environment.metered, status: snap.environment.networkStatus,
+                    reason: snap.environment.networkReason, source: snap.platform === 'windows' ? 'windows' : undefined,
+                  })}
+                </p>
+              )}
               <label className="dp-row" style={{ gap: 8 }}>
                 <input type="checkbox" disabled={!prefs.automaticDownloads} checked={prefs.allowMetered} onChange={(e) => void manager.setPreferences({ allowMetered: e.target.checked })} />
                 Allow metered connections

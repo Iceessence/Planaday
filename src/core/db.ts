@@ -1092,13 +1092,18 @@ export async function saveDevicePrefs(patch: Partial<Omit<DeviceLocalPrefs, 'id'
  * the app and an Unpin made in an Android notification) cannot overwrite each other. Return the same object to skip
  * the write.
  */
-export async function updateDevicePrefs(change: (current: DeviceLocalPrefs) => DeviceLocalPrefs): Promise<DeviceLocalPrefs> {
+export async function updateDevicePrefs(
+  change: (current: DeviceLocalPrefs) => DeviceLocalPrefs,
+  /** Prompt 2.4.1A4: another write in the same transaction (the layout history snapshot), only when the prefs change. */
+  alongside?: (previous: DeviceLocalPrefs, next: DeviceLocalPrefs) => Promise<void>,
+): Promise<DeviceLocalPrefs> {
   let wrote = false;
   const saved = await db.transaction('rw', db.settings, async () => {
     const existing = await getDevicePrefs();
     const next = change(existing);
     if (next === existing) return existing;
     const stored: DeviceLocalPrefs = { ...next, id: 'device-prefs' };
+    if (alongside) await alongside(existing, stored);
     await db.settings.put(stored as unknown as AppSettings);
     wrote = true;
     return stored;

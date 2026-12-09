@@ -15,6 +15,7 @@ import {
   type StagedUpdate, type UpdateErrorKind, type UpdateNotifier, type UpdatePlatform, type UpdatePlatformAdapter,
 } from './softwareUpdate';
 import { SoftwareUpdateManager, webInstalledApp } from './softwareUpdateManager';
+import { browserNetwork, readNetwork, type NetworkSnapshot } from './networkInfo';
 import { UPDATE_TRUST } from './updateTrust';
 
 export const OPEN_SOFTWARE_UPDATES_EVENT = 'planaday:open-software-updates';
@@ -97,9 +98,9 @@ function toError(error: unknown): never {
   throw new SoftwareUpdateError(code as UpdateErrorKind, typeof shaped?.message === 'string' ? shaped.message : 'The native updater failed.');
 }
 
-async function browserEnvironment(freeBytes: number | null): Promise<PlatformEnvironment> {
+/** Prompt 2.4.1A4 (D-A3-002): the environment with the connection as `network` reports it (Windows asks Windows). */
+async function browserEnvironment(freeBytes: number | null, network: NetworkSnapshot = browserNetwork()): Promise<PlatformEnvironment> {
   const nav = (typeof navigator !== 'undefined' ? navigator : {}) as Navigator & {
-    connection?: { type?: string; saveData?: boolean };
     getBattery?: () => Promise<{ level: number; charging: boolean }>;
   };
   let batteryPercent: number | null = null;
@@ -108,10 +109,10 @@ async function browserEnvironment(freeBytes: number | null): Promise<PlatformEnv
     const battery = await nav.getBattery?.();
     if (battery) { batteryPercent = Math.round(battery.level * 100); charging = battery.charging; }
   } catch { /* unsupported */ }
-  const type = nav.connection?.type;
-  const network: PlatformEnvironment['network'] = nav.onLine === false ? 'none'
-    : type === 'wifi' ? 'wifi' : type === 'ethernet' ? 'ethernet' : type === 'cellular' ? 'cellular' : 'unknown';
-  return { freeBytes, network, metered: nav.connection?.saveData ? true : null, batteryPercent, charging };
+  return {
+    freeBytes, network: network.kind, networkStatus: network.status, ...(network.reason ? { networkReason: network.reason } : {}),
+    metered: network.metered, batteryPercent, charging,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -200,8 +201,8 @@ export function createWindowsUpdateAdapter(bridge: DesktopUpdatesBridge): Update
       };
     },
     async environment() {
-      const { freeBytes } = await bridge.environment();
-      return browserEnvironment(freeBytes);
+      const [{ freeBytes }, network] = await Promise.all([bridge.environment(), readNetwork()]);
+      return browserEnvironment(freeBytes, network);
     },
     async download({ document, channel }, onProgress) {
       const off = bridge.onProgress(onProgress);

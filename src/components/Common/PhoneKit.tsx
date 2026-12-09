@@ -44,15 +44,16 @@ export interface ModuleSurface {
 export function useModuleSurface(module: LayoutModuleId): ModuleSurface {
   const context = useModulePresentationContext();
   const customization = context?.module === module ? context.customization : undefined;
+  const policy = context?.newComponentPolicy ?? 'discover';
   return useMemo(() => {
     const choices = customization ?? {};
     const visible = (id: string) => {
       const element = surfaceElement(id);
-      return element ? isElementVisible(element, choices) : true;
+      return element ? isElementVisible(element, choices, policy) : true;
     };
     const placement = (id: string) => {
       const element = surfaceElement(id);
-      return element ? elementPlacement(element, choices) : undefined;
+      return element ? elementPlacement(element, choices, policy) : undefined;
     };
     return {
       module,
@@ -60,10 +61,10 @@ export function useModuleSurface(module: LayoutModuleId): ModuleSurface {
       visible,
       placement,
       shownIn: (id, where) => visible(id) && placement(id) === where,
-      partsIn: where => elementsIn(module, where, choices),
+      partsIn: where => elementsIn(module, where, choices, policy),
       density: choices.density ?? (effectivePreset(choices) === 'compact' ? 'compact' : 'comfortable'),
     };
-  }, [customization, module]);
+  }, [customization, module, policy]);
 }
 
 /** A registered part placed in the overflow menu, as a menu entry. */

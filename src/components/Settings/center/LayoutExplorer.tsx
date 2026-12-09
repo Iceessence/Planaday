@@ -7,6 +7,9 @@
 //              current layout against another, the default against your customization, or several modules in one
 //              layout, with filters, "Show differences only" and live previews at real device sizes;
 //   Matrix     every module in every layout, from the presentation registry;
+//   Find a feature  (Prompt 2.4.1A4, Checkpoint P) every registered feature in every layout: whether it exists, where,
+//              shown by default, can be switched on or moved, platforms and parts, from the feature registry
+//              (featureAccess.ts; loaded on demand);
 //   Ask        offline search by capability ("Which Music layout has a visible queue?").
 // The descriptions come from the presentation registry (src/core/registry/presentationRegistry.ts), which tests check
 // against the registered actions, widgets and module screens. Live previews run on sample data in a sealed frame
@@ -33,13 +36,17 @@ import { RegistryIcon } from '../../Common/RegistryIcon';
 import { modeLabel, Recommendations } from './LayoutPanels';
 import { LayoutPreviewFrame, PREVIEW_DEVICES, type PreviewDeviceId, type PreviewSpec } from './LayoutPreviewFrame';
 
-type ExplorerTab = 'overview' | 'compare' | 'matrix' | 'ask';
+type ExplorerTab = 'overview' | 'compare' | 'matrix' | 'features' | 'ask';
+
+// Prompt 2.4.1A4 (Checkpoint P): loaded when the tab opens, because it reads the feature registry.
+const LayoutFeatureFinder = React.lazy(() => import('./LayoutFeatureFinder'));
 type CompareKind = 'app' | 'module' | 'current' | 'custom' | 'modules';
 
 const TABS: readonly { id: ExplorerTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'compare', label: 'Compare' },
   { id: 'matrix', label: 'Module matrix' },
+  { id: 'features', label: 'Find a feature' },
   { id: 'ask', label: 'Ask' },
 ];
 
@@ -724,6 +731,11 @@ const LayoutExplorer: React.FC<{ initialModule?: LayoutModuleId; onNavigate: (ta
             onTry={tryLayout} onApply={(mode, target) => setApplying({ mode, module: target })} onNavigate={onNavigate} />
         )}
         {tab === 'matrix' && <Matrix onCompare={(target, mode) => openCompare('module', [layout.resolveSavedModule(target).mode, mode].filter((item, index, list) => list.indexOf(item) === index), target)} />}
+        {tab === 'features' && (
+          <React.Suspense fallback={<p className="dp-muted" role="status">Loading the feature list…</p>}>
+            <LayoutFeatureFinder />
+          </React.Suspense>
+        )}
         {tab === 'ask' && <Ask onCompare={(target, mode) => openCompare('module', [layout.resolveSavedModule(target).mode, mode].filter((item, index, list) => list.indexOf(item) === index), target)} />}
       </div>
     </div>

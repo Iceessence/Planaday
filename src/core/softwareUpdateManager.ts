@@ -19,6 +19,7 @@ import {
 } from './softwareUpdate';
 import { compareReleaseVersions, verifyChannelDocument, type ReleaseManifest } from './updateSecurity';
 import { UPDATE_TRUST, type UpdateTrustConfig } from './updateTrust';
+import { subscribeNetworkChanges } from './networkInfo';
 import { extensionsFromVerifiedDocument, NO_EXTENSIONS, type ManifestExtensions } from './releaseVerification';
 import {
   createPersonalRecord, isTrustedUserAction, revokePersonalRecord,
@@ -152,6 +153,19 @@ export class SoftwareUpdateManager {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private resumeInstallAfterPermission = false;
   private unsubscribeInstall: (() => void) | null = null;
+  private unsubscribeNetwork: (() => void) | null = null;
+  private networkTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * Prompt 2.4.1A4 (D-A3-002): a waiting automatic download decides again when the connection changes (online,
+   * offline or the platform's connection-change event), once things settle. Event-driven; nothing polls.
+   */
+  private readonly onNetworkChange = () => {
+    if (this.networkTimer) clearTimeout(this.networkTimer);
+    this.networkTimer = setTimeout(() => {
+      this.networkTimer = null;
+      if (this.snapshot.decision?.kind === 'available' && !this.snapshot.staged && !this.operation) void this.maybeAutoDownload();
+    }, 1500);
+  };
   private readonly onVisibility = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') void this.onResume();
   };
@@ -281,6 +295,8 @@ export class SoftwareUpdateManager {
     this.restored = true;
     this.decideAutoInstall();
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
+    this.unsubscribeNetwork?.();
+    this.unsubscribeNetwork = subscribeNetworkChanges(this.onNetworkChange);
     if (shouldCheckOnOpen(this.prefs, this.state, this.now())) void this.check({ manual: false });
     else this.schedule();
   }
@@ -292,6 +308,10 @@ export class SoftwareUpdateManager {
     this.clearAutoInstallCountdown(null);
     this.unsubscribeInstall?.();
     this.unsubscribeInstall = null;
+    this.unsubscribeNetwork?.();
+    this.unsubscribeNetwork = null;
+    if (this.networkTimer) clearTimeout(this.networkTimer);
+    this.networkTimer = null;
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibility);
   }
 

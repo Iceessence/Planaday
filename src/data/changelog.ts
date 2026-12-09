@@ -14,6 +14,37 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.12',
+    date: '2026-12-09',
+    title: 'Layouts that survive updates, and Wi-Fi-only downloads that work on Windows',
+    highlights: [
+      'A layout change now saves only what you changed: anything this version cannot read, such as choices made in a newer version, stays exactly as saved, and every change is checked before it is saved.',
+      'Settings → Look, layouts & modules → Layout history & recovery takes you back to the layout from before a recent change (the restore can itself be undone) and shows layout data this version keeps but cannot use.',
+      'Parts added by future updates never rearrange a screen you customized. By default they go into the screen’s menu; you can choose to add them yourself, keep them hidden, or let Planaday place them where there is room.',
+      'Layout Explorer → Find a feature shows, for any feature and layout, whether it is there, where, whether it shows by default, and whether it can be switched on or moved.',
+    ],
+    bugFixes: [
+      'On Windows, with “Only on Wi-Fi or Ethernet” on (the default), automatic update downloads now start on Wi-Fi or Ethernet instead of waiting forever. Planaday asks Windows for the connection only when it needs to; an unknown connection is never taken for Wi-Fi, and Download Update still works on any connection.',
+      'Wi-Fi Only sync and Music’s Wi-Fi-only downloads now use the same rule, so an unknown connection is no longer treated as Wi-Fi. Sync Now still syncs.',
+      'In the Computer layout a module’s widgets panel opens only when the module’s own frame is wide enough.',
+    ],
+    performanceAndSync: [
+      'Software Updates shows the connection now, for example “Ethernet · not metered · reported by Windows”, and “Allow metered connections” follows the cost Windows reports.',
+      'Find a feature loads its data only when you open it.',
+    ],
+    mobileAndUx: [
+      'Layouts saved by a newer version of Planaday are shown read-only, so an older version never damages them. Imported layout profiles are checked, and unsafe parts are removed and listed.',
+    ],
+    storageAndData: [
+      'No database or sync protocol change: IndexedDB dayplana-v2 v30, the SQLite schemas and sync protocol 2 are unchanged. Stored layouts move to layout format 2 at your first layout change; 5.1.5 to 5.1.11 can still read and change them.',
+    ],
+    knownLimitations: [
+      'Help articles for Find a feature arrive with the Help Center in a later update.',
+      'In a web browser that does not report the connection type, Wi-Fi-only Music downloads and Wi-Fi Only sync wait and say why.',
+      'Physical-device testing is pending after publication.',
+    ],
+  },
+  {
     version: '5.1.11',
     date: '2026-12-08',
     title: 'Reliable automatic installation and protected feature behavior',

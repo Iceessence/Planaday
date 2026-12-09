@@ -16,16 +16,26 @@ What each registered feature must keep doing, the tests that show it, and the co
 | `chores.recurrence.calendarArithmetic` | `chores.recurrence.calendarUnits` | behavior, migration, sync, validation | 9 | 64 | 3 | android, windows, web |
 | `chores.snooze.defaultSetting` | `chores.snooze` | behavior, migration, presentation | 3 | 18 | 2 | android, windows, web |
 | `chores.snooze.dueDate` | `chores.snooze` | behavior, persistence, presentation, sync | 6 | 58 | 4 | android, windows, web |
+| `layouts.customReconciliation` | `layouts.newComponentPolicy` | behavior, migration, permission, presentation, recovery, validation | 7 | 52 | 3 | android, windows, web |
+| `layouts.featureAccess` | `layouts.featureFinder` | behavior, validation, workflow | 2 | 17 | 3 | android, windows, web |
+| `layouts.newParts.discovery` | `layouts.newComponentPolicy` | behavior, persistence, presentation, validation, workflow | 8 | 38 | 2 | android, windows, web |
 | `layouts.override.independent` | `layouts.moduleOverride` | behavior, workflow, restart | 5 | 45 | 2 | android, windows, web |
+| `layouts.placement.contracts` | `layouts.responsivePlacement` | behavior, accessibility, presentation, validation | 6 | 17 | 2 | android, windows, web |
+| `layouts.preservation.history` | `layouts.migrationProtection` | behavior, persistence, recovery, workflow | 7 | 28 | 2 | android, windows, web |
+| `layouts.preservation.import` | `layouts.migrationProtection` | behavior, import_export, permission, validation | 3 | 16 | 2 | android, windows, web |
+| `layouts.preservation.stableIds` | `layouts.migrationProtection` | behavior, migration, validation | 4 | 16 | 2 | android, windows, web |
+| `layouts.preservation.write` | `layouts.migrationProtection` | behavior, migration, persistence, recovery, sync, validation | 13 | 71 | 3 | android, windows, web |
 | `layouts.profiles.placements` | `layouts.profiles` | behavior, persistence, restart, import_export, recovery, validation | 7 | 56 | 2 | android, windows, web |
 | `music.offline.plays` | `music.playback.offline` | behavior, native, offline, recovery | 2 | 18 | 1 | android, windows |
 | `music.transport.global` | `music.transport` | behavior | 1 | 5 | 1 | android, windows, web |
+| `network.windowsClassification` | `updates.networkRestriction` | behavior, native, recovery, validation | 11 | 53 | 4 | windows |
 | `settings.placement.ownContainer` | `settings.individualPlacement` | behavior, presentation, persistence | 2 | 10 | 1 | android, windows, web |
 | `sync.outbox.queued` | `sync.outbox` | behavior, offline, sync, recovery | 4 | 23 | 1 | android, windows, web |
 | `tasks.create.persists` | `tasks.create` | behavior, persistence, offline, sync, workflow | 2 | 11 | 2 | android, windows, web |
 | `time.timers.countdown` | `time.timers` | behavior, native | 8 | 19 | 2 | android, windows, web |
 | `updates.autoInstall.lifecycle` | `updates.automaticInstall` | behavior, workflow, restart | 13 | 45 | 3 | windows |
 | `updates.autoInstall.safety` | `updates.automaticInstall` | behavior, validation | 10 | 46 | 3 | windows |
+| `updates.network.wifiOnly` | `updates.networkRestriction` | behavior, native, offline, recovery, sync, validation, workflow | 16 | 73 | 5 | android, windows, web |
 | `updates.report.honest` | `updates.verificationStatus` | behavior, validation, presentation | 3 | 25 | 1 | android, windows, web |
 
 ## `actions.execution.safe` — Every placement runs the same checked action path
@@ -325,6 +335,88 @@ Snooze pushes a chore back without changing how often it repeats.
 | `snooze.duplicated` | duplicate-side-effect | A repeated request snoozes again. | `src/core/choreEngine.ts` |
 | `snooze.ownIntervalIgnored` | remove-branch | The chore’s own snooze interval is ignored (an individual preference removed). | `src/core/recurrence.ts` |
 
+## `layouts.customReconciliation` — Custom layouts survive renames, retirements, new parts and newer files
+
+The shared reconciliation foundation keeps a custom layout usable and unchanged through every registry change.
+
+- **Feature:** `layouts.newComponentPolicy`; verifies `layouts.newComponentPolicy#customFoundation`, `layouts.newComponentPolicy#mandatoryShown`, `layouts.newComponentPolicy#recommendedOnlyPermitted`, `layouts.newComponentPolicy#untrustedCustom`
+- **Preconditions:** Custom layout fixtures with renamed, retired, unknown, unauthorized, mandatory and new components and versioned configuration.
+- **Actions:** Reconcile each fixture, again on the result, and validate untrusted layouts.
+- **Expected:** Renamed components keep their node and place; configuration migrates only when its version rose and the migration succeeds. Retired, unknown and unauthorized components render a fallback that is never saved; configuration that cannot migrate, or from a newer version, is kept unchanged and explained. Mandatory controls are always rendered without changing the saved layout. New components go to discovery; recommended placement happens only when permitted and it fits, with a summary and the layout before it for undo. Reconciling is idempotent; untrusted layouts are validated.
+- **Undo:** The result carries the layout before reconciliation.
+- **Permissions:** A layout cannot grant access to a component.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** CP-O shared reconciliation foundation of Prompt 2.4.1A4; the expected layouts are hand-written fixtures for renamed, retired, new, unauthorized and mandatory components.
+- **Implementation (never mocked by its tests):** `src/core/layout/customLayoutReconciliation.ts`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.customReconciliation] custom layouts survive renames, retirements, new parts and newer files › renames keep the node and its place; configuration migrates only when its version rose [contract:layouts.customReconciliation:migration] | behavior, migration | 4 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.customReconciliation] custom layouts survive renames, retirements, new parts and newer files › retired, unknown and unauthorized parts render a fallback, and the fallback is never saved [contract:layouts.customReconciliation:recovery] | behavior, recovery | 10 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.customReconciliation] custom layouts survive renames, retirements, new parts and newer files › a mandatory control is always rendered, even when a layout hid or lacks it, without changing the saved layout [contract:layouts.customReconciliation:permission] | behavior, permission | 4 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.customReconciliation] custom layouts survive renames, retirements, new parts and newer files › new components follow the policy: discovery by default, recommended placement only when permitted and it fits [contract:layouts.customReconciliation:presentation] | behavior, presentation | 10 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.customReconciliation] custom layouts survive renames, retirements, new parts and newer files › configuration it cannot migrate, or from a newer version, is kept unchanged and explained [contract:layouts.customReconciliation:validation] | behavior, validation | 5 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.customReconciliation] custom layouts survive renames, retirements, new parts and newer files › reconciling is idempotent [contract:layouts.customReconciliation:behavior] | behavior | 2 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.customReconciliation] custom layouts survive renames, retirements, new parts and newer files › validates untrusted custom layouts: structure, IDs, bounds, privilege fields and newer formats [contract:layouts.customReconciliation:validation] | behavior, validation | 17 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `layouts.custom.placesWithoutPermission` | bypass-authorization | New components are placed automatically without the person’s permission. | `src/core/layout/customLayoutReconciliation.ts` |
+| `layouts.custom.mandatoryMissing` | hide-control | A mandatory control a layout hid stays hidden. | `src/core/layout/customLayoutReconciliation.ts` |
+| `layouts.custom.configLost` | skip-persistence | Configuration that cannot be migrated is replaced by defaults. | `src/core/layout/customLayoutReconciliation.ts` |
+
+## `layouts.featureAccess` — The Layout Explorer says how to reach every feature in every layout
+
+A person can find any feature and learn whether, where and how it appears in each layout.
+
+- **Feature:** `layouts.featureFinder`; verifies `layouts.featureFinder#fromRegistries`, `layouts.featureFinder#explainsAbsence`, `layouts.featureFinder#searchAndSwitch`, `layouts.featureFinder#helpPending`
+- **Preconditions:** The feature, screen-part and presentation registries.
+- **Actions:** Ask about every feature in every layout; open Find a feature, search and switch layouts.
+- **Expected:** Where, the kind of placement and the parts come from the registries, through a generated digest that equals what the registry gives. A feature a layout does not have explains why and claims nothing there. Help is pending until the Help Center exists. The tab loads on demand, finds a feature by ID and switches layouts.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** CP-P of Prompt 2.4.1A4 (the Layout Explorer derives its answers from the registries; help links wait for Prompts 2.4.1A9 and 2.4.1A10); the expected values are read from each feature registry entry.
+- **Implementation (never mocked by its tests):** `src/core/layout/featureAccess.ts`, `src/components/Settings/center/LayoutFeatureFinder.tsx`, `scripts/features/feature-digest.ts`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/layoutUi241A4.test.tsx › [contract:layouts.featureAccess] Layout Explorer: find a feature › every answer comes from the registries, for every feature in every layout [contract:layouts.featureAccess:validation] | behavior, validation | 10 |
+| tests/layoutUi241A4.test.tsx › [contract:layouts.featureAccess] Layout Explorer: find a feature › loads on demand, searches, and switches layouts [contract:layouts.featureAccess:workflow] | behavior, workflow | 7 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `layouts.featureAccess.absentShownAsPresent` | placeholder-control | A feature a layout does not have is reported as present. | `src/core/layout/featureAccess.ts` |
+| `layouts.featureAccess.helpClaimed` | placeholder-control | Help is claimed before any article exists. | `src/core/layout/featureAccess.ts` |
+| `layouts.featureAccess.digestLosesWhere` | placeholder-control | The digest the application reads no longer says where a feature is. | `scripts/features/feature-digest.ts` |
+
+## `layouts.newParts.discovery` — Parts an update adds never rearrange a customized screen
+
+New items go to discovery by default; nothing the person placed moves.
+
+- **Feature:** `layouts.newComponentPolicy`; verifies `layouts.newComponentPolicy#uncustomizedFollowsDesign`, `layouts.newComponentPolicy#discoverByDefault`, `layouts.newComponentPolicy#policyChoice`, `layouts.newComponentPolicy#recommendedFits`, `layouts.newComponentPolicy#listedWithOutcome`, `layouts.newComponentPolicy#seenRecorded`, `layouts.newComponentPolicy#frozenBaseline`
+- **Preconditions:** A customized module screen and parts added after it was customized; each policy.
+- **Actions:** Plan the new parts under each policy, show one, save the screen, change the policy.
+- **Expected:** A screen nobody customized follows the design; nothing there is new. Discover puts a new part in the menu or lists it, never in a primary place; manual and hidden show nothing; a decision the person made is never re-planned. Recommended places a part only where the preset shows it and its container has room. Saving records every outcome and the parts seen, so the screen does not change; the policy is saved.
+- **Persisted:** device.layout contexts: newComponentPolicy, customizations.known
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** CP-O and CP-AJ of Prompt 2.4.1A4 (new items go to discovery and never rearrange a layout; recommended placement only where it fits); the frozen 5.1.12 part list is the baseline.
+- **Implementation (never mocked by its tests):** `src/core/registry/moduleSurfaces.ts`, `src/components/Settings/center/LayoutPanels.tsx`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.newParts.discovery] parts added by an update never rearrange a customized screen › the 5.1.12 baseline is frozen: every part without `since` is in it, every later part declares `since` [contract:layouts.newParts.discovery:validation] | behavior, validation | 2 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.newParts.discovery] parts added by an update never rearrange a customized screen › a screen nobody customized follows Planaday's design; nothing is "new" there | behavior | 2 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.newParts.discovery] parts added by an update never rearrange a customized screen › 5.1.11: "discover" puts a new part in the screen's menu or lists it, never in a primary place [contract:layouts.newParts.discovery:presentation] | behavior, presentation | 2 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.newParts.discovery] parts added by an update never rearrange a customized screen › "manual" and "hidden" show nothing; a decision the person made is never re-planned [contract:layouts.newParts.discovery:behavior] | behavior | 5 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.newParts.discovery] parts added by an update never rearrange a customized screen › "recommended" places a part only where the preset shows it and its container has room; otherwise discovery [contract:layouts.newParts.discovery:presentation] | behavior, presentation | 4 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.newParts.discovery] parts added by an update never rearrange a customized screen › saving a customized screen writes every outcome and records the parts as seen, so the screen does not change [contract:layouts.newParts.discovery:persistence] | behavior, persistence | 6 |
+| tests/layoutUi241A4.test.tsx › [contract:layouts.newParts.discovery] Layout settings: parts added after you customized a screen › lists them with where they went, and showing one keeps everything else you chose [contract:layouts.newParts.discovery:workflow] | behavior, workflow | 14 |
+| tests/layoutUi241A4.test.tsx › [contract:layouts.newParts.discovery] Layout settings: parts added after you customized a screen › the policy for new parts is a saved choice [contract:layouts.newParts.discovery:persistence] | behavior, persistence | 3 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `layouts.restore5111.newPartsAppear` | remove-branch | The 5.1.11 behavior: a part added by an update appears in its default place on a customized screen. | `src/core/registry/moduleSurfaces.ts` |
+| `layouts.newParts.noRoomCheck` | boundary | Recommended placement fills a container beyond its room. | `src/core/registry/moduleSurfaces.ts` |
+
 ## `layouts.override.independent` — A module’s own layout is independent of the application layout and of other modules
 
 Module layout overrides remain independent.
@@ -352,6 +444,149 @@ Module layout overrides remain independent.
 | `layouts.globalClearsOverrides` | remove-branch | Changing the application layout silently drops module overrides. | `src/core/layout/layoutPrefs.ts` |
 | `layouts.overrideIgnored` | remove-branch | A device override no longer decides the module’s layout. | `src/core/layout/layoutPrefs.ts` |
 
+## `layouts.placement.contracts` — Each part is placed by the room its own container has
+
+Placement contracts and container-aware rendering keep every part usable at every size and text scale.
+
+- **Feature:** `layouts.responsivePlacement`; verifies `layouts.responsivePlacement#contracts`, `layouts.responsivePlacement#containerWidth`, `layouts.responsivePlacement#textScale`, `layouts.responsivePlacement#editorContainers`
+- **Preconditions:** Every registered action, widget and screen part; the responsive sizes; text at 100%, 150% and 200%.
+- **Actions:** Resolve each part in each placement at each size and text scale; render the Computer frame narrower and wider than its panel needs inside a wide window.
+- **Expected:** Every part has a valid contract. Each part fits or falls back to its menu or secondary page with a reason, never to something generic. The container’s own width decides, not the window’s. Every container kind the custom layout editor needs exists, with capacities.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** CP-AJ of Prompt 2.4.1A4 (placement contracts, container-aware rendering, responsive validation at 150% and 200% text) and the 44 px touch-target guidance; the sizes are the published responsive size list.
+- **Implementation (never mocked by its tests):** `src/core/layout/placementContracts.ts`, `src/components/Common/ModuleFrames.tsx`
+- **History 5.1.12:** The module frame measures itself. Until 5.1.11 the widgets panel followed the window width, so a narrow frame in a wide window squeezed its content.
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.placement.contracts] placement contracts at real container sizes › every registered action, widget and screen part has a valid contract [contract:layouts.placement.contracts:validation] | behavior, validation | 1 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.placement.contracts] placement contracts at real container sizes › judges by the container's own width, not the window's [contract:layouts.placement.contracts:presentation] | behavior, presentation | 5 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.placement.contracts] placement contracts at real container sizes › at every responsive size and text size each part fits or falls back to its menu or page, never to something generic [contract:layouts.placement.contracts:accessibility] | accessibility, behavior | 6 |
+| tests/layoutReconciliation241A4.test.ts › [contract:layouts.placement.contracts] placement contracts at real container sizes › covers every container kind the custom layout editor needs, with capacities for automatic placement | behavior | 3 |
+| tests/layoutUi241A4.test.tsx › [contract:layouts.placement.contracts] the Computer frame measures itself › a narrow frame in a wide window keeps its widgets panel closed [contract:layouts.placement.contracts:presentation] | behavior, presentation | 1 |
+| tests/layoutUi241A4.test.tsx › [contract:layouts.placement.contracts] the Computer frame measures itself › a frame wide enough for content beside the panel opens it [contract:layouts.placement.contracts:presentation] | behavior, presentation | 1 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `layouts.placement.textScaleIgnored` | boundary | Larger text does not widen what a part needs, so it overflows. | `src/core/layout/placementContracts.ts` |
+| `layouts.restore5111.windowWidth` | boundary | The 5.1.11 behavior: the window’s width, not the frame’s, opens the widgets panel. | `src/components/Common/ModuleFrames.tsx` |
+
+## `layouts.preservation.history` — A copy of the layout is kept with every change and can be restored
+
+A person can always go back to the layout from before a change, and an interrupted change leaves nothing half-written.
+
+- **Feature:** `layouts.migrationProtection`; verifies `layouts.migrationProtection#history`, `layouts.migrationProtection#interruptedSafe`, `layouts.migrationProtection#recoveryView`
+- **Preconditions:** Layout changes of every kind (layout, customization, workspace, profiles).
+- **Actions:** Make changes, interrupt one, restore a copy, undo the restore, open the recovery view.
+- **Expected:** Each change stores the copy from before it in the same transaction; an interrupted change writes neither, and a retry succeeds. The history is bounded by count and size, skips duplicates and spaces workspace copies. Restoring asks first, brings back the layout and only profiles that no longer exist, and is itself undoable. The recovery view lists what this version cannot read and the migrations.
+- **Persisted:** settings row layout-history
+- **Undo:** Restoring stores a copy first, so the restore can be restored away.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** Prompt 2.4.1A4 §17.1 (migration history and recovery) and the bounded-snapshot safeguard; the expected copies are the states the test stored before each change.
+- **Implementation (never mocked by its tests):** `src/core/layout/layoutHistory.ts`, `src/components/Settings/center/LayoutHistoryPanel.tsx`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.history] history, restoration and interrupted changes › keeps a bounded history: count, bytes, no duplicates, spaced workspace snapshots [contract:layouts.preservation.history:persistence] | behavior, persistence | 6 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.history] history, restoration and interrupted changes › stores the snapshot in the same transaction as the change [contract:layouts.preservation.history:persistence] | behavior, persistence | 5 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.history] history, restoration and interrupted changes › an interrupted change writes nothing: neither the layout nor the snapshot, and a retry succeeds [contract:layouts.preservation.history:recovery] | behavior, recovery | 4 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.history] history, restoration and interrupted changes › restores a snapshot and re-adds only profiles that no longer exist [contract:layouts.preservation.history:recovery] | behavior, recovery | 5 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.history] history, restoration and interrupted changes › records a profile snapshot on its own | behavior | 1 |
+| tests/layoutUi241A4.test.tsx › [contract:layouts.preservation.history] Layout history & recovery › restores the copy from before a change, after confirmation, and keeps the restore undoable [contract:layouts.preservation.history:workflow] | behavior, workflow | 6 |
+| tests/layoutUi241A4.test.tsx › [contract:layouts.preservation.history] Layout history & recovery › shows what this version cannot read | behavior | 1 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `layouts.history.unbounded` | boundary | The history grows without its count limit. | `src/core/layout/layoutHistory.ts` |
+| `layouts.history.snapshotSkipped` | skip-persistence | A layout change is committed without its copy. | `src/core/layout/layoutHistory.ts` |
+
+## `layouts.preservation.import` — An imported layout profile is untrusted
+
+A layout file cannot grant access, reach other workspaces, run code or exhaust the device, and keeps what this version does not use.
+
+- **Feature:** `layouts.migrationProtection`; verifies `layouts.migrationProtection#untrustedImport`
+- **Preconditions:** Profile files: valid, with unknown fields, hostile (privilege, workspace, prototype and executable fields), oversized, deeply nested, wide, or of a newer incompatible format.
+- **Actions:** Import each file.
+- **Expected:** A valid file becomes a new profile with a new ID and keeps fields this version does not use, with a warning saying so. Privilege, cross-workspace, prototype and executable fields are dropped and listed. Oversized, too deep, too wide and newer incompatible files are refused with a reason; nothing is stored.
+- **Permissions:** A layout never grants a permission.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** CP-N import validation and the untrusted-import safeguard of Prompt 2.4.1A4; the fixtures are hand-written hostile files with known privilege, prototype and executable fields.
+- **Implementation (never mocked by its tests):** `src/core/layout/layoutTransfer.ts`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.import] imported layouts are untrusted › imports a valid profile with a new ID and keeps fields this version does not use [contract:layouts.preservation.import:import_export] | behavior, import_export | 6 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.import] imported layouts are untrusted › drops privilege, cross-workspace and prototype fields and executable text, and says so [contract:layouts.preservation.import:permission] | behavior, permission | 3 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.import] imported layouts are untrusted › refuses oversized, deeply nested, wide or newer incompatible files [contract:layouts.preservation.import:validation] | behavior, validation | 7 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `layouts.import.privilegeKept` | bypass-authorization | An imported file keeps permission and workspace fields. | `src/core/layout/layoutTransfer.ts` |
+| `layouts.import.depthUnbounded` | boundary | A deeply nested file is read without a depth limit. | `src/core/layout/layoutTransfer.ts` |
+
+## `layouts.preservation.stableIds` — Stored layouts follow renamed and retired parts
+
+Renaming or retiring a part never loses a person’s placement of it.
+
+- **Feature:** `layouts.migrationProtection`; verifies `layouts.migrationProtection#stableIds`
+- **Preconditions:** Alias and retirement tables; stored layouts that name a part by an earlier ID.
+- **Actions:** Resolve stored IDs; read a stored layout under a renamed ID; check the shipped tables.
+- **Expected:** Rename chains are followed and stop at cycles; a retired part resolves to its fallback. A stored layout under a renamed ID reads under the new ID, and an entry under the current ID wins over an aliased one. No current ID is shadowed by an alias, and the shipped tables are consistent.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** CP-N stable IDs and aliases (Prompt 2.4.1A4); the expected IDs come from hand-written alias and retirement tables in the test.
+- **Implementation (never mocked by its tests):** `src/core/layout/stableIds.ts`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.stableIds] stable IDs, renames and retirements › no current ID is shadowed and the shipped tables are consistent [contract:layouts.preservation.stableIds:validation] | behavior, validation | 3 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.stableIds] stable IDs, renames and retirements › every ID in every recorded capability baseline is current, or reaches a current ID or a retirement through the tables [contract:layouts.preservation.stableIds:validation] | behavior, validation | 3 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.stableIds] stable IDs, renames and retirements › follows rename chains, stops at cycles, and resolves retirements to their fallback [contract:layouts.preservation.stableIds:migration] | behavior, migration | 6 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.stableIds] stable IDs, renames and retirements › a stored layout under a renamed ID reads under the new ID, and a current entry wins over an aliased one [contract:layouts.preservation.stableIds:migration] | behavior, migration | 4 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `layouts.stableIds.renameUnfollowed` | remove-branch | A renamed part is no longer found under its new ID. | `src/core/layout/stableIds.ts` |
+| `layouts.stableIds.storedRenameLost` | remove-branch | Stored layouts keep the old ID, so the person’s placement of a renamed part is lost. | `src/core/layout/stableIds.ts` |
+
+## `layouts.preservation.write` — A layout change writes only what the person changed, and never loses what this version cannot read
+
+Additions, renames, migrations and newer versions never silently reset or corrupt a person’s layouts.
+
+- **Feature:** `layouts.migrationProtection`; verifies `layouts.migrationProtection#preservingWrites`, `layouts.migrationProtection#verifiedWrites`, `layouts.migrationProtection#migrationAtFirstChange`, `layouts.migrationProtection#quarantine`, `layouts.migrationProtection#newerReadOnly`, `layouts.migrationProtection#profilesKept`
+- **Preconditions:** Stored layouts of format 1 (5.1.5–5.1.11), format 2, a newer format, or malformed; some with fields, modules and entries this version does not know.
+- **Actions:** Change one choice (an override, a customization, a profile), with the stored document in each of those states.
+- **Expected:** Only the changed value differs afterwards; unknown fields, modules and list entries stay as stored, in place. Format 1 becomes format 2 at the first change, recorded, idempotent and without changing any choice; a migration that would change one is refused. A newer format that does not declare this version compatible is never written or downgraded. An unreadable value the change replaces, or a malformed document, is kept in the bounded quarantine; when values cannot be kept in place, the stored context is quarantined whole. Profiles: unreadable entries are kept, only what was deleted is removed, and a profile removed on another device stays removed unless changed here.
+- **Persisted:** device.layout (format 2: compat, migrations, quarantine), settings.layoutProfiles
+- **Integrity:** The chosen state reads back exactly and every other context reads as before, or nothing is written.
+- **Failures:** A refused write says why and changes nothing.
+- **Sync:** Profiles are synced settings: a removal from another device is respected.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** CP-N and the expanded safeguards of Prompt 2.4.1A4 (no lossy normalization, no rewrite at start-up, transaction-like migration, no blind downgrade); the expected documents are the hand-written stored fixtures with only the changed value replaced, compared value by value.
+- **Implementation (never mocked by its tests):** `src/core/layout/layoutDocument.ts`
+- **History 5.1.12:** Preserving, verified writes replace writing the normalized state. Until 5.1.11 every layout change wrote back the normalized copy, dropping what that version could not read.
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › tells legacy, current, newer, absent and malformed documents apart [contract:layouts.preservation.write:migration] | behavior, migration | 8 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › 5.1.11: changing one override keeps unknown fields, unknown modules, unknown entries and other people's layouts [contract:layouts.preservation.write:persistence] | behavior, persistence | 10 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › migrates format 1 to 2 at the first change, records it, and changes no choice [contract:layouts.preservation.write:migration] | behavior, migration | 6 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › migration is idempotent and refuses a step that would change a choice [contract:layouts.preservation.write:migration] | behavior, migration | 4 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › a newer format that is not declared compatible is shown but never written, and never downgraded [contract:layouts.preservation.write:validation] | behavior, validation | 4 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › keeps unknown list entries in place when a known one is added or removed [contract:layouts.preservation.write:persistence] | behavior, persistence | 4 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › keeps a replaced unreadable value in the quarantine, within its bounds [contract:layouts.preservation.write:recovery] | behavior, recovery | 9 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › a malformed stored layout is quarantined at the first change, never silently discarded [contract:layouts.preservation.write:recovery] | behavior, recovery | 3 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › falls back to a strict write, quarantining the stored context, when values it cannot read would change the result [contract:layouts.preservation.write:recovery] | behavior, recovery | 5 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] a layout change keeps everything it did not change › lists what it cannot read for the recovery view | behavior | 5 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] layout profiles keep what this version cannot read › keeps malformed, newer and unknown entries; merges changes; deletes only what the person deleted [contract:layouts.preservation.write:sync] | behavior, sync | 7 |
+| tests/layoutPreservation241A4.test.ts › [contract:layouts.preservation.write] layout profiles keep what this version cannot read › does not bring back a profile another device removed, unless it was changed here [contract:layouts.preservation.write:sync] | behavior, sync | 2 |
+| tests/layoutUi241A4.test.tsx › [contract:layouts.preservation.write] layouts saved by a newer version › are shown read-only, and a change is refused without writing anything [contract:layouts.preservation.write:validation] | behavior, validation | 4 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `layouts.restore5111.lossyWrite` | skip-persistence | The 5.1.11 write: the normalized state replaces the stored context, dropping what this version cannot read. | `src/core/layout/layoutDocument.ts` |
+| `layouts.write.newerDowngraded` | bypass-authorization | A layout saved by a newer version is rewritten by this older one. | `src/core/layout/layoutDocument.ts` |
+| `layouts.write.migrationUnverified` | remove-branch | A format migration that changes a choice is applied anyway. | `src/core/layout/layoutDocument.ts` |
+
 ## `layouts.profiles.placements` — A saved custom layout keeps its placements
 
 A custom layout retains its saved placements across restarts, exports and imports.
@@ -359,12 +594,13 @@ A custom layout retains its saved placements across restarts, exports and import
 - **Feature:** `layouts.profiles`; verifies `layouts.profiles#placementsKept`, `layouts.profiles#saveExportImport`, `layouts.profiles#restorePrevious`, `layouts.profiles#unsafeDropped`, `layouts.profiles#builtIn`
 - **Preconditions:** A module customization with a preset, shown and hidden elements, placements and their order.
 - **Actions:** Save it, read it back after a restart, export and import a profile, apply and restore a profile.
-- **Expected:** Every valid placement, order, shown and hidden element comes back exactly. Unsafe or malformed parts are dropped without failing start-up. Applying a profile can be undone exactly.
+- **Expected:** Every valid placement, order, shown and hidden element comes back exactly. Unsafe or malformed parts are left out of what is shown, without failing start-up. Applying a profile can be undone exactly.
 - **Persisted:** device.layout, settings.layoutProfiles
 - **Restart:** Stored layout state is read through normalizeDeviceLayout at start-up.
 - **Platforms:** android, windows, web; **presentations:** all live presentations
 - **Oracle:** UX-24-K4, UX-24-K6 and UX-24-N1; the expected customization is the one the test saved, compared field by field.
 - **Implementation (never mocked by its tests):** `src/core/layout/layoutPrefs.ts`
+- **History 5.1.12:** Unreadable stored data stays stored; it is left out of what is shown. Prompt 2.4.1A4 (no lossy normalization): layouts.preservation.write keeps it until a change replaces it.
 
 | Tagged test | Categories | Assertions |
 | --- | --- | --- |
@@ -422,6 +658,40 @@ Play and pause from a toolbar or quick action control the player, not just open 
 | Mutant | Kind | Simulates | File |
 | --- | --- | --- | --- |
 | `transport.handlerSwallowed` | swallow-failure | The action reports success without running the player. | `src/core/registry/actionRegistry.ts` |
+
+## `network.windowsClassification` — Windows reports the connection, on demand, and unknown stays unknown
+
+Planaday knows whether a Windows computer is on Wi-Fi, Ethernet or mobile broadband without polling.
+
+- **Feature:** `updates.networkRestriction`; verifies `updates.networkRestriction#windowsAsked`, `updates.networkRestriction#classification`, `updates.networkRestriction#failSafe`
+- **Preconditions:** Windows connection profiles: Wi-Fi, Ethernet, mobile broadband, VPN over each, none, unreadable answers; a slow or failing query.
+- **Actions:** Classify each answer; query repeatedly, fresh after a change, with a slow and a failing PowerShell; query this computer for real.
+- **Expected:** Each answer is classified by interface type and cost; a VPN by the connections under it, mobile data first. One query is shared and kept for 15 seconds; fresh asks again at most every 2 seconds; no timer runs between requests. A query that fails, or takes 5 seconds and is ended, is unavailable with the reason, never a connection type.
+- **Failures:** Unavailable with the reason.
+- **Platforms:** windows; **presentations:** all live presentations
+- **Oracle:** D-A3-002 / A3-FIX-1 (Prompt 2.4.1A4) and the Windows networking documentation (WLAN and WWAN profiles, IANA interface types 6, 71, 243 and 244, NetworkCostType); the live check asks this computer’s Windows.
+- **Implementation (never mocked by its tests):** `desktop/network.cjs`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] Windows reports the connection, and unknown stays unknown › classifies Ethernet, Wi-Fi and mobile broadband from the adapter type and WLAN/WWAN flags [contract:network.windowsClassification:native] | behavior, native | 5 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] Windows reports the connection, and unknown stays unknown › reads the cost Windows reports: unrestricted, fixed or variable, roaming and over the data limit | behavior | 5 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] Windows reports the connection, and unknown stays unknown › judges a VPN by the physical connections under it, conservatively [contract:network.windowsClassification:native] | behavior, native | 4 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] Windows reports the connection, and unknown stays unknown › says "none" without an internet profile, and "unavailable" for an answer it cannot read | behavior | 5 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] Windows reports the connection, and unknown stays unknown › reads only its own marker line from PowerShell output | behavior | 4 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] Windows reports the connection, and unknown stays unknown › runs a fixed script with no input, through the built-in Windows PowerShell 5.1 [contract:network.windowsClassification:validation] | behavior, validation | 3 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › asks once, shares the answer and keeps it for 15 seconds [contract:network.windowsClassification:native] | behavior, native | 13 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › never queries on its own: no timer runs between requests (no polling) [contract:network.windowsClassification:native] | behavior, native | 3 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › gives up after 5 seconds, ends the process and reports "unavailable" with the reason [contract:network.windowsClassification:recovery] | behavior, recovery | 3 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › reports failures as "unavailable", never as a connection type [contract:network.windowsClassification:recovery] | behavior, recovery | 5 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › asks this Windows computer for real and gets a known connection [contract:network.windowsClassification:native] (conditional) | behavior, native | 3 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `network.vpnHidesMobile` | boundary | A VPN over Wi-Fi and mobile broadband counts as Wi-Fi. | `desktop/network.cjs` |
+| `network.everyAnswerAsksAgain` | duplicate-side-effect | Every request starts another PowerShell. | `desktop/network.cjs` |
+| `network.timeoutNeverEnds` | swallow-failure | A hung query is left running. | `desktop/network.cjs` |
+| `network.unreadableAnswerGuessed` | swallow-failure | An answer in an unknown form is classified anyway. | `desktop/network.cjs` |
 
 ## `settings.placement.ownContainer` — A setting placed in its own container stays there and writes the one stored value
 
@@ -593,6 +863,50 @@ Nothing the person is doing is interrupted, and a cancellation or a changed pref
 | `autoInstall.cancelNotFinal` | remove-branch | A cancellation is undone by the next guard registration. | `src/core/softwareUpdateManager.ts` |
 | `autoInstall.noFinalCheck` | bypass-authorization | The final readiness check is skipped when the countdown ends. | `src/core/softwareUpdateManager.ts` |
 | `autoInstall.guardErrorIgnored` | swallow-failure | A failing readiness check counts as ready. | `src/core/softwareUpdateManager.ts` |
+
+## `updates.network.wifiOnly` — Only on Wi-Fi or Ethernet follows the real connection, and unknown is never Wi-Fi
+
+A Windows automatic download no longer waits forever on Ethernet (D-A3-002), and no Wi-Fi-only rule treats an unknown connection as Wi-Fi.
+
+- **Feature:** `updates.networkRestriction`; verifies `updates.networkRestriction#unknownNotWifi`, `updates.networkRestriction#ethernetDownloads`, `updates.networkRestriction#manualFallback`, `updates.networkRestriction#redecides`, `updates.networkRestriction#meteredHonored`, `updates.networkRestriction#androidNative`, `updates.networkRestriction#sharedRule`, `updates.networkRestriction#statusShown`
+- **Preconditions:** Automatic downloads with Only on Wi-Fi or Ethernet; Wi-Fi Only sync; Music Wi-Fi-only downloads; each connection kind, unknown and unavailable.
+- **Actions:** Decide an automatic download, download by hand, change the connection, decide a sync cycle, start a Music download.
+- **Expected:** Wi-Fi and Ethernet satisfy the rule; mobile data, other, offline, unknown and unavailable hold, say why and keep the restriction on. On Windows the desktop app is asked, fresh after a connection change; a waiting download decides again without polling. Download now works on any connection; Allow metered connections follows the reported cost. Sync and Music use the same rule; sync reads the last answer; Sync Now still syncs. On Android the native connectivity service answers when the WebView does not.
+- **Persisted:** update state: the automatic download it starts
+- **Failures:** An older desktop app or a failed query is unavailable with the reason.
+- **Offline:** Offline holds with “Offline.”.
+- **Sync:** Wi-Fi Only sync holds on anything but Wi-Fi or Ethernet; Sync Now still syncs.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** D-A3-002 / A3-FIX-1 (Prompt 2.4.1A4): in 5.1.11 a Windows automatic download with Only on Wi-Fi or Ethernet waited forever on Ethernet; the assignment requires that unknown never counts as Wi-Fi and the restriction is never silently disabled.
+- **Implementation (never mocked by its tests):** `src/core/networkInfo.ts`, `src/core/softwareUpdatePlatforms.ts`, `src/core/softwareUpdateManager.ts`, `src/core/softwareUpdate.ts`, `src/core/sync.ts`, `src/core/offlineMusic.ts`
+- **History 5.1.12:** Windows asks Windows; one rule for updates, sync and Music. D-A3-002: Chromium on Windows reports no connection type, so the download waited forever while Music took unknown for Wi-Fi and sync held only on mobile data.
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] one Wi-Fi-only rule: unknown is never Wi-Fi › D-A3-002: a browser that does not report the type is "unknown", not Wi-Fi [contract:updates.network.wifiOnly:validation] | behavior, validation | 8 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] one Wi-Fi-only rule: unknown is never Wi-Fi › holds for every kind except Wi-Fi and Ethernet, and names the reason | behavior | 5 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] one Wi-Fi-only rule: unknown is never Wi-Fi › on Windows asks the desktop app, passes "fresh" after a connection change, and remembers the answer [contract:updates.network.wifiOnly:native] | behavior, native | 8 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] one Wi-Fi-only rule: unknown is never Wi-Fi › an older desktop app or a failed query is "unavailable" with the reason, never Wi-Fi [contract:updates.network.wifiOnly:recovery] | behavior, recovery | 5 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] one Wi-Fi-only rule: unknown is never Wi-Fi › accepts only the desktop app's shape | behavior | 4 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] one Wi-Fi-only rule: unknown is never Wi-Fi › on Android without a WebView type, asks the native connectivity service | behavior | 4 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] one Wi-Fi-only rule: unknown is never Wi-Fi › describes the connection for Software Updates | behavior | 2 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › D-A3-002: on Ethernet the automatic download starts instead of waiting forever [contract:updates.network.wifiOnly:workflow] | behavior, workflow | 4 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › D-A3-002: on Wi-Fi the automatic download starts [contract:updates.network.wifiOnly:workflow] | behavior, workflow | 1 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › on mobile broadband or when Windows cannot tell, it waits, says why and keeps the restriction on [contract:updates.network.wifiOnly:validation] | behavior, validation | 6 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › a manual download still works on any connection (the safe fallback) [contract:updates.network.wifiOnly:workflow] | behavior, workflow | 2 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › a waiting download decides again when the connection changes, without polling [contract:updates.network.wifiOnly:workflow] | behavior, workflow | 4 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › honors "Allow metered connections" with the cost Windows reports | behavior | 5 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] sync and Music use the same Wi-Fi-only rule › D-A3-002: sync waits on an unknown connection instead of taking it for Wi-Fi; Sync Now still syncs [contract:updates.network.wifiOnly:sync] | behavior, sync | 9 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] sync and Music use the same Wi-Fi-only rule › sync reads the last answer Windows gave, without asking again on each cycle [contract:updates.network.wifiOnly:sync] | behavior, sync | 3 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] sync and Music use the same Wi-Fi-only rule › D-A3-002: Music's Wi-Fi-only downloads hold on an unknown connection and proceed on Windows Ethernet [contract:updates.network.wifiOnly:offline] | behavior, offline | 3 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `network.restore5111.windowsNotAsked` | remove-branch | The 5.1.11 Windows adapter: only the browser is asked, which reports no type (D-A3-002). | `src/core/softwareUpdatePlatforms.ts` |
+| `network.restore5111.unknownAsWifi` | bypass-authorization | The 5.1.11 Music rule: an unknown connection counts as Wi-Fi. | `src/core/networkInfo.ts` |
+| `network.restore5111.syncCellularOnly` | remove-branch | The 5.1.11 sync rule: only mobile data holds Wi-Fi Only sync. | `src/core/sync.ts` |
+| `network.noRedecision` | remove-branch | A waiting download ignores connection changes until the next start. | `src/core/softwareUpdateManager.ts` |
+| `network.meteredIgnored` | boundary | The reported cost is ignored, so a metered connection downloads. | `src/core/softwareUpdatePlatforms.ts` |
 
 ## `updates.report.honest` — A verification report never claims the owner’s own testing
 

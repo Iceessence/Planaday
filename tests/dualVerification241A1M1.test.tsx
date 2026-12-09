@@ -484,10 +484,11 @@ describe('update preferences', () => {
 });
 
 describe('the release history data', () => {
-  // 5.1.10 (Prompt 2.4.1A2) records the promotion of 5.1.9 at sequence 16, and 5.1.11 (Prompt 2.4.1A3) that of 5.1.10
-  // at sequence 17.
-  it('names each Verified channel sequence once, in order, ending with 5.1.10 at 17', () => {
-    expect(VERIFIED_CHANNEL_HISTORY.map((e) => e.sequence)).toEqual(Array.from({ length: 17 }, (_, i) => i + 1));
+  // 5.1.10 (Prompt 2.4.1A2) records the promotion of 5.1.9 at sequence 16, 5.1.11 (Prompt 2.4.1A3) that of 5.1.10
+  // at sequence 17, and 5.1.12 (Prompt 2.4.1A4) that of 5.1.11 at sequence 18.
+  it('names each Verified channel sequence once, in order, ending with 5.1.11 at 18', () => {
+    expect(VERIFIED_CHANNEL_HISTORY.map((e) => e.sequence)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+    expect(verifiedSequenceOf('5.1.11')).toBe(18);
     expect(verifiedSequenceOf('5.1.10')).toBe(17);
     expect(verifiedSequenceOf('5.1.9')).toBe(16);
     expect(verifiedSequenceOf('5.1.8')).toBe(15);
@@ -642,8 +643,9 @@ describe('Settings → Software Updates (2.4.1A1-M1)', () => {
     // the build are unknown to it unless the signed channel names them.
     expect(history().querySelector('[data-version="5.1.9"]')?.textContent).toContain('AI Verified channel, sequence 16');
     expect(history().querySelector('[data-version="5.1.10"]')?.textContent).toContain('AI Verified channel, sequence 17');
-    expect(history().querySelector('[data-version="5.1.11"]')?.textContent).toContain('AI Verified channel status not recorded in this version');
-    expect(history().querySelector('[data-version="5.1.11"]')?.textContent).not.toContain('not on the AI Verified channel');
+    expect(history().querySelector('[data-version="5.1.11"]')?.textContent).toContain('AI Verified channel, sequence 18');
+    expect(history().querySelector('[data-version="5.1.12"]')?.textContent).toContain('AI Verified channel status not recorded in this version');
+    expect(history().querySelector('[data-version="5.1.12"]')?.textContent).not.toContain('not on the AI Verified channel');
     expect(history().textContent).toContain('Going back to an earlier version safely');
   });
 

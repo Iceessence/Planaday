@@ -4,6 +4,31 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.12] — December 9, 2026 — Layouts that survive updates, and Wi-Fi-only downloads that work on Windows (Prompt 2.4.1A4)
+
+Prompt 2.4.1A4 makes sure an update can never silently reset or damage the layouts a person has arranged, and fixes automatic update downloads on Windows, which waited for Wi-Fi forever even on Wi-Fi or Ethernet.
+
+- **Software Updates, sync and Music (Wi-Fi-only rules):**
+  - On Windows, with "Only on Wi-Fi or Ethernet" on (the default), automatic update downloads now start on Wi-Fi or Ethernet instead of waiting indefinitely ([D-A3-002](docs/development-program/DEFECT_INVENTORY.md#d-a3-002-automatic-downloads-on-windows-wait-for-wi-fi-when-the-connection-type-is-unknown)). Planaday asks Windows itself for the connection type and cost, only when a decision needs it; nothing polls.
+  - An unknown connection is never taken for Wi-Fi: the download waits and says why, and Download Update still works on any connection. A waiting download decides again when the connection changes.
+  - Software Updates shows the connection now, for example "Ethernet · not metered · reported by Windows".
+  - "Allow metered connections" now follows the cost Windows reports; a metered Windows connection waits unless it is allowed.
+  - Wi-Fi Only sync and Music's Wi-Fi-only downloads use the same rule. In a web browser that does not report the connection type they now wait and say why instead of proceeding; Sync Now still syncs. Android is unchanged.
+- **Layouts that survive updates:**
+  - A layout change now saves only what you changed. Anything this version cannot read (choices made in a newer version, modules it does not have) stays exactly as saved, and every change is checked before it is saved.
+  - Settings → Look, layouts & modules → **Layout history & recovery**: go back to the layout from before any recent change (the restore can itself be undone), see layout data this version keeps but cannot use, and download it.
+  - Layouts saved by a newer version of Planaday are shown read-only, so an older version never damages them.
+  - Imported layout profiles are checked: permission, workspace and script fields are removed and listed, and oversized or incompatible files are refused with a reason.
+  - Parts added by future updates never rearrange a screen you customized. By default they go into the screen's menu; Settings → Look, layouts & modules → Module layouts & customization lets you choose to add them yourself, keep them hidden, or place them where Planaday recommends when there is room.
+  - Layout Explorer → **Find a feature**: for any feature and layout, see whether it is there, where, whether it shows by default, whether it can be switched on or moved, and on which platforms.
+  - In the Computer layout a module's widgets panel opens only when the module's own frame is wide enough, not just the window.
+- **Platform notes & limits:**
+  - No database or sync protocol change: IndexedDB `dayplana-v2` v30, the SQLite schemas and sync protocol 2 are unchanged. Stored layouts move to layout format 2 at the first layout change (not at start-up); 5.1.5–5.1.11 can still read and change them.
+  - Help articles for Find a feature arrive with the Help Center (Prompts 2.4.1A9 and 2.4.1A10). The Custom Layout Editor that will use the new reconciliation arrives with Prompt 2.6.
+  - Physical-device testing remains pending.
+
+---
+
 ## [5.1.11] — December 8, 2026 — Reliable automatic installation and protected feature behavior (Prompt 2.4.1A3)
 
 Prompt 2.4.1A3 fixes automatic installation when Software Updates is opened early, and protects what features actually do, not just their names, so a later release cannot quietly lose a behavior, a safeguard or the tests that prove it.

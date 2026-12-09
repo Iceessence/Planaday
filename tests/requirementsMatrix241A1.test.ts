@@ -29,14 +29,17 @@ describe('requirements matrix', () => {
     const own = matrix.requirements.filter((r: { id: string; stage: string }) => r.id.startsWith('CP-') && r.stage === '2.4.1A1').map((r: { id: string }) => r.id);
     expect(own.sort()).toEqual(['CP-A', 'CP-G']);
     // Prompt 2.4.1A2 completed its own checkpoints; every checkpoint of a later stage stays deferred.
-    // Prompt 2.4.1A3 completed Checkpoints H to K.
-    const completedStages = ['2.4.1A1', '2.4.1A2', '2.4.1A3'];
+    // Prompt 2.4.1A3 completed Checkpoints H to K; Prompt 2.4.1A4 completed N, O, P and AJ.
+    const completedStages = ['2.4.1A1', '2.4.1A2', '2.4.1A3', '2.4.1A4'];
     const a2 = matrix.requirements.filter((r: { id: string; stage: string }) => r.id.startsWith('CP-') && r.stage === '2.4.1A2');
     expect(a2.map((r: { id: string }) => r.id).sort()).toEqual(['CP-B', 'CP-C', 'CP-D', 'CP-E', 'CP-F', 'CP-M']);
     for (const r of a2) expect(r.status).toBe('verified');
     const a3 = matrix.requirements.filter((r: { id: string; stage: string }) => r.id.startsWith('CP-') && r.stage === '2.4.1A3');
     expect(a3.map((r: { id: string }) => r.id).sort()).toEqual(['CP-H', 'CP-I', 'CP-J', 'CP-K']);
     for (const r of a3) expect(r.status).toBe('verified');
+    const a4 = matrix.requirements.filter((r: { id: string; stage: string }) => r.id.startsWith('CP-') && r.stage === '2.4.1A4');
+    expect(a4.map((r: { id: string }) => r.id).sort()).toEqual(['CP-AJ', 'CP-N', 'CP-O', 'CP-P']);
+    for (const r of a4) expect(r.status).toBe('verified');
     const later = matrix.requirements.filter((x: { id: string; stage: string }) => x.id.startsWith('CP-') && !completedStages.includes(x.stage));
     expect(later.length).toBeGreaterThan(0);
     for (const r of later) expect(r.status).toBe('deferred-to-authorized-stage');

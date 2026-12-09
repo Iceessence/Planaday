@@ -14,6 +14,7 @@ import { isSettingsContainer, SETTINGS_CONTAINERS, type SettingsContainer } from
 import {
   isLayoutModuleId, LAYOUT_MODULES, layoutModulesInCategory, type LayoutCategoryId, type LayoutModuleId,
 } from './layoutModules';
+import { canonicalId, type StableIdKind } from './stableIds';
 
 export const LAYOUT_STATE_VERSION = 1 as const;
 export const LAYOUT_PROFILE_FORMAT = 'planaday-layout-profile' as const;
@@ -80,7 +81,33 @@ export interface ModuleCustomization {
   /** UX-24-J6: a Layout entry in this module's menu that opens its layouts in the Layout Explorer. Off by default. */
   layoutShortcut?: boolean;
   density?: 'comfortable' | 'compact';
+  /**
+   * Prompt 2.4.1A4 (Checkpoint O): the screen parts this customization has seen, recorded when it is saved. A part
+   * added to the module later is new to it, and the context's new-component policy decides where it appears, so an
+   * update never rearranges a screen someone customized. Absent in customizations saved before 5.1.12: they have seen
+   * every part up to the 5.1.12 baseline (moduleSurfaces.ts).
+   */
+  known?: string[];
 }
+
+/**
+ * Prompt 2.4.1A4 (Checkpoint O, 18.1): where a part added by an update goes on a screen someone customized.
+ * - discover: in the screen's menu and in Layout settings, never in a primary position (the default);
+ * - manual: hidden until the person shows it; listed in Layout settings as new;
+ * - hidden: hidden until the person shows it, without a notice;
+ * - recommended: in the place Planaday designed for it, only when it fits beside what the person placed; otherwise as
+ *   in discover. Layout settings say what was added and offer to undo it.
+ */
+export type NewComponentPolicy = 'discover' | 'manual' | 'hidden' | 'recommended';
+
+export const NEW_COMPONENT_POLICIES: readonly { id: NewComponentPolicy; label: string; description: string }[] = [
+  { id: 'discover', label: 'Put new parts in the menu', description: 'A new part goes into the screen’s menu and is listed in Layout settings; nothing on the screen moves.' },
+  { id: 'manual', label: 'Let me add new parts myself', description: 'A new part stays hidden and is listed as new in Layout settings, where you can show it.' },
+  { id: 'hidden', label: 'Keep new parts hidden', description: 'A new part stays hidden until you show it in Layout settings.' },
+  { id: 'recommended', label: 'Place new parts where Planaday recommends', description: 'A new part goes where it was designed to go, only if it fits beside what you placed; otherwise into the menu. You can undo each one.' },
+] as const;
+
+export const DEFAULT_NEW_COMPONENT_POLICY: NewComponentPolicy = 'discover';
 
 export interface ComputerWorkspaceState {
   sidebarSide: 'left' | 'right';
@@ -131,6 +158,8 @@ export interface LayoutContextState {
   computer: ComputerWorkspaceState;
   gameMenu: GameMenuState;
   restorePoint?: LayoutRestorePoint;
+  /** Prompt 2.4.1A4: where parts added by an update go on customized screens (absent: discover). */
+  newComponentPolicy?: NewComponentPolicy;
 }
 
 export interface DeviceLayoutPrefs {
@@ -207,6 +236,24 @@ function idList(value: unknown, max = MAX_LIST): string[] {
   return out;
 }
 
+/** Prompt 2.4.1A4: stored IDs are read as their current IDs (stableIds.ts); the stored values stay as written. */
+function canonList<T extends string>(kind: StableIdKind, list: readonly T[]): T[] {
+  return [...new Set(list.map(id => canonicalId(kind, id) as T))];
+}
+
+/** Entries under their current keys; an entry stored under the current key wins over one under an old key. */
+function canonKeys<V>(kind: StableIdKind, entries: Array<[string, V]>): Array<[string, V]> {
+  const direct = new Map<string, V>();
+  const aliased = new Map<string, V>();
+  for (const [key, value] of entries) {
+    const id = canonicalId(kind, key);
+    if (id === key) direct.set(id, value);
+    else if (!aliased.has(id)) aliased.set(id, value);
+  }
+  for (const [id, value] of aliased) if (!direct.has(id)) direct.set(id, value);
+  return [...direct];
+}
+
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
 }
@@ -223,7 +270,7 @@ export function normalizeModeId(value: unknown): string | undefined {
 function normalizeOverrides(value: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!isRecord(value)) return out;
-  for (const [key, mode] of Object.entries(value)) {
+  for (const [key, mode] of canonKeys('module', Object.entries(value))) {
     const normalized = normalizeModeId(mode);
     if (ID_PATTERN.test(key) && normalized && Object.keys(out).length < MAX_LIST) out[key] = normalized;
   }
@@ -234,11 +281,11 @@ export function normalizeCustomization(value: unknown): ModuleCustomization | nu
   if (!isRecord(value)) return null;
   const out: ModuleCustomization = {};
   if (typeof value.preset === 'string' && PRESET_IDS.has(value.preset)) out.preset = value.preset as PresetId;
-  const show = idList(value.show); if (show.length) out.show = show;
-  const hide = idList(value.hide).filter(id => !show.includes(id)); if (hide.length) out.hide = hide;
+  const show = canonList('surface', idList(value.show)); if (show.length) out.show = show;
+  const hide = canonList('surface', idList(value.hide)).filter(id => !show.includes(id)); if (hide.length) out.hide = hide;
   if (isRecord(value.placement)) {
     const placement: Record<string, PlacementId> = {};
-    for (const [id, where] of Object.entries(value.placement)) {
+    for (const [id, where] of canonKeys('surface', Object.entries(value.placement))) {
       if (ID_PATTERN.test(id) && typeof where === 'string' && PLACEMENT_IDS.has(where)) placement[id] = where as PlacementId;
     }
     if (Object.keys(placement).length) out.placement = placement;
@@ -246,30 +293,38 @@ export function normalizeCustomization(value: unknown): ModuleCustomization | nu
   if (isRecord(value.order)) {
     const order: Partial<Record<PlacementId, string[]>> = {};
     for (const [where, ids] of Object.entries(value.order)) {
-      if (PLACEMENT_IDS.has(where)) { const list = idList(ids); if (list.length) order[where as PlacementId] = list; }
+      if (PLACEMENT_IDS.has(where)) { const list = canonList('surface', idList(ids)); if (list.length) order[where as PlacementId] = list; }
     }
     if (Object.keys(order).length) out.order = order;
   }
   if (typeof value.settingsExposure === 'string' && EXPOSURE_IDS.has(value.settingsExposure)) {
     out.settingsExposure = value.settingsExposure as SettingsExposure;
   }
-  const exposed = idList(value.exposedSettings, 40); if (exposed.length) out.exposedSettings = exposed;
+  const exposed = canonList('setting', idList(value.exposedSettings, 40)); if (exposed.length) out.exposedSettings = exposed;
   if (isRecord(value.settingPlacement)) {
     const own: Record<string, SettingsContainer> = {};
-    for (const [id, where] of Object.entries(value.settingPlacement)) {
+    for (const [id, where] of canonKeys('setting', Object.entries(value.settingPlacement))) {
       if (ID_PATTERN.test(id) && isSettingsContainer(where) && Object.keys(own).length < 40) own[id] = where;
     }
     if (Object.keys(own).length) out.settingPlacement = own;
   }
   if (value.layoutShortcut === true) out.layoutShortcut = true;
   if (value.density === 'comfortable' || value.density === 'compact') out.density = value.density;
+  if (Array.isArray(value.known)) out.known = canonList('surface', idList(value.known, 400));
   return out;
 }
 
 function normalizeCustomizations(value: unknown): Record<string, ModuleCustomization> {
   const out: Record<string, ModuleCustomization> = {};
   if (!isRecord(value)) return out;
-  for (const [key, item] of Object.entries(value)) {
+  const entries = Object.entries(value).map(([key, item]): [string, unknown, boolean] => {
+    const [module, ...rest] = key.split('::');
+    const current = [module ? canonicalId('module', module) : module, ...rest].join('::');
+    return [current, item, current !== key];
+  });
+  // An entry stored under the current module ID wins over one stored under an old ID (the sort is stable).
+  for (const [key, item] of entries.sort(([, , a], [, , b]) => Number(a) - Number(b))) {
+    if (key in out) continue;
     const [module, mode, extra] = key.split('::');
     if (extra !== undefined || !module || !ID_PATTERN.test(module) || !normalizeModeId(mode)) continue;
     const normalized = normalizeCustomization(item);
@@ -296,16 +351,17 @@ export function normalizeComputerState(value: unknown): ComputerWorkspaceState {
     sidebarSide: pick(raw.sidebarSide, ['left', 'right'] as const, DEFAULT_COMPUTER_STATE.sidebarSide),
     sidebarWidth: clamp(raw.sidebarWidth, 200, 420, DEFAULT_COMPUTER_STATE.sidebarWidth),
     sidebarCollapsed: raw.sidebarCollapsed === true,
-    pinned: Array.isArray(raw.pinned) ? idList(raw.pinned, 24).filter(isLayoutModuleId) : [...DEFAULT_COMPUTER_STATE.pinned],
-    openTabs: viewList(raw.openTabs, 12),
+    // Prompt 2.4.1A4: modules this version does not have are skipped before the limit, so they never hide known ones.
+    pinned: Array.isArray(raw.pinned) ? canonList('module', idList(raw.pinned)).filter(isLayoutModuleId).slice(0, 24) : [...DEFAULT_COMPUTER_STATE.pinned],
+    openTabs: canonList('view', viewList(raw.openTabs, 12)),
     inspectorOpen: raw.inspectorOpen === true,
     inspectorWidth: clamp(raw.inspectorWidth, 260, 640, DEFAULT_COMPUTER_STATE.inspectorWidth),
-    inspectorWidget: typeof raw.inspectorWidget === 'string' && ID_PATTERN.test(raw.inspectorWidget) ? raw.inspectorWidget : DEFAULT_COMPUTER_STATE.inspectorWidget,
+    inspectorWidget: typeof raw.inspectorWidget === 'string' && ID_PATTERN.test(raw.inspectorWidget) ? canonicalId('widget', raw.inspectorWidget) : DEFAULT_COMPUTER_STATE.inspectorWidget,
     panelSizes: sizes,
     density: pick(raw.density, ['comfortable', 'compact'] as const, DEFAULT_COMPUTER_STATE.density),
     showStatusBar: raw.showStatusBar !== false,
     showToolbar: raw.showToolbar !== false,
-    ...(typeof raw.landingView === 'string' && /^[a-z_]+$/.test(raw.landingView) ? { landingView: raw.landingView as NavView } : {}),
+    ...(typeof raw.landingView === 'string' && /^[a-z_]+$/.test(raw.landingView) ? { landingView: canonicalId('view', raw.landingView) as NavView } : {}),
   };
 }
 
@@ -317,8 +373,8 @@ export function normalizeGameMenuState(value: unknown): GameMenuState {
     labels: pick(raw.labels, ['icon-text', 'text', 'icon'] as const, DEFAULT_GAME_MENU_STATE.labels),
     tileSize: pick(raw.tileSize, ['small', 'medium', 'large'] as const, DEFAULT_GAME_MENU_STATE.tileSize),
     accent: pick(raw.accent, ['theme', 'blue', 'green', 'amber', 'rose', 'violet'] as const, DEFAULT_GAME_MENU_STATE.accent),
-    favorites: Array.isArray(raw.favorites) ? idList(raw.favorites, 24).filter(isLayoutModuleId) : [...DEFAULT_GAME_MENU_STATE.favorites],
-    quickActions: Array.isArray(raw.quickActions) ? idList(raw.quickActions, 12) : [...DEFAULT_GAME_MENU_STATE.quickActions],
+    favorites: Array.isArray(raw.favorites) ? canonList('module', idList(raw.favorites)).filter(isLayoutModuleId).slice(0, 24) : [...DEFAULT_GAME_MENU_STATE.favorites],
+    quickActions: Array.isArray(raw.quickActions) ? canonList('action', idList(raw.quickActions, 12)) : [...DEFAULT_GAME_MENU_STATE.quickActions],
     transitions: raw.transitions !== false,
     showDescriptions: raw.showDescriptions !== false,
     showSummaries: raw.showSummaries !== false,
@@ -349,7 +405,12 @@ export function normalizeLayoutContext(value: unknown): LayoutContextState {
     computer: normalizeComputerState(raw.computer),
     gameMenu: normalizeGameMenuState(raw.gameMenu),
     ...(restorePoint ? { restorePoint } : {}),
+    ...(isNewComponentPolicy(raw.newComponentPolicy) ? { newComponentPolicy: raw.newComponentPolicy } : {}),
   };
+}
+
+export function isNewComponentPolicy(value: unknown): value is NewComponentPolicy {
+  return typeof value === 'string' && NEW_COMPONENT_POLICIES.some(policy => policy.id === value);
 }
 
 /** Reads stored device layout state. Anything unreadable becomes an empty, valid state; startup never fails on it. */

@@ -11,7 +11,8 @@
 
 import type { LayoutModuleId } from '../layout/layoutModules';
 import type { PresentationModeId } from '../presentationMode';
-import type { ModuleCustomization, PlacementId, PresetId } from '../layout/layoutPrefs';
+import type { ModuleCustomization, NewComponentPolicy, PlacementId, PresetId } from '../layout/layoutPrefs';
+import { PLACEMENT_CONTAINERS } from '../layout/placementContracts';
 
 export type SurfaceElementKind = 'section' | 'panel' | 'filter' | 'stat' | 'action';
 
@@ -32,6 +33,8 @@ export interface SurfaceElement {
   action?: string;
   /** The presentations whose screens render it. */
   modes: readonly PresentationModeId[];
+  /** Prompt 2.4.1A4: the release that added it. Required for every part not in SURFACE_BASELINE. */
+  since?: string;
 }
 
 const PRESET_TIERS: Record<PresetId, ReadonlySet<SurfaceTier>> = {
@@ -115,6 +118,139 @@ export const MODULE_SURFACES: readonly SurfaceElement[] = [
 
 const BY_ID = new Map(MODULE_SURFACES.map(element => [element.id, element]));
 
+// ---------------------------------------------------------------------------------------------------------------
+// Prompt 2.4.1A4 (Checkpoint O, Checkpoint AJ 39.3): parts added after someone customized a screen.
+
+/** The release whose parts every customization saved before it is treated as having seen. */
+export const SURFACE_BASELINE_RELEASE = '5.1.12';
+
+/**
+ * Every part as of 5.1.12, frozen: never add to it. A part added later carries `since` and is new to every
+ * customization that has not recorded it in `known` (tests/layoutReconciliation241A4.test.ts checks both).
+ */
+export const SURFACE_BASELINE: ReadonlySet<string> = new Set([
+  'tasks.action.create', 'tasks.action.search', 'tasks.section.summary', 'tasks.section.quickAdd',
+  'tasks.section.filters', 'tasks.action.board', 'tasks.action.taskCalendar', 'tasks.action.carryForward',
+  'today.action.create', 'today.action.pickDate', 'today.section.summary', 'today.section.priorities',
+  'today.section.freeTime', 'today.section.chores', 'today.section.notes', 'today.section.glance',
+  'today.action.calendar', 'today.action.plannedActual', 'goals.action.create', 'goals.action.search',
+  'goals.section.summary', 'goals.section.nextMilestone', 'goals.section.reached', 'habits.action.create',
+  'habits.action.search', 'habits.section.summary', 'habits.section.streaks', 'habits.section.week',
+  'habits.section.routines', 'habits.action.excuse', 'shopping.action.create', 'shopping.action.search',
+  'shopping.section.summary', 'shopping.section.stores', 'shopping.section.quickAdd', 'shopping.action.scan',
+  'shopping.action.parDrops', 'chores.action.create', 'chores.action.search', 'chores.section.roomHealth',
+  'chores.section.filters', 'chores.section.analytics', 'chores.action.replayDate', 'chores.action.export',
+]);
+
+/** Whether a person customized this screen (anything beyond the record of the parts it has seen). */
+export function isCustomized(customization: ModuleCustomization): boolean {
+  return Object.entries(customization).some(([key, value]) => key !== 'known' && value !== undefined);
+}
+
+function knownParts(customization: ModuleCustomization): ReadonlySet<string> {
+  return customization.known ? new Set(customization.known) : SURFACE_BASELINE;
+}
+
+/** A part this customized screen has not seen and the person has not decided about. */
+export function isNewToCustomization(element: SurfaceElement, customization: ModuleCustomization): boolean {
+  if (element.essential || !isCustomized(customization)) return false;
+  if (customization.show?.includes(element.id) || customization.hide?.includes(element.id) || customization.placement?.[element.id]) return false;
+  return !knownParts(customization).has(element.id);
+}
+
+export type NewPartOutcome = 'menu' | 'listed' | 'hidden' | 'placed';
+
+export interface NewPart {
+  element: SurfaceElement;
+  visible: boolean;
+  placement: PlacementId;
+  outcome: NewPartOutcome;
+  /** What happened, for Layout settings. */
+  note: string;
+}
+
+const NEW_PART_PLANS = new WeakMap<ModuleCustomization, Map<string, Map<string, NewPart>>>();
+
+/**
+ * Where each part new to this customization goes under a policy. Parts the person already placed keep their places;
+ * a new part never takes a primary position (header, toolbar, floating button) unless the policy is 'recommended', it
+ * is designed to show at this preset and its container still has room; otherwise it goes to discovery.
+ */
+export function planNewParts(module: LayoutModuleId, customization: ModuleCustomization, policy: NewComponentPolicy = 'discover', elements: readonly SurfaceElement[] = MODULE_SURFACES): NewPart[] {
+  const own = elements.filter(element => element.module === module);
+  const fresh = own.filter(element => isNewToCustomization(element, customization));
+  if (!fresh.length) return [];
+  const tiers = PRESET_TIERS[effectivePreset(customization)];
+  const settled = own.filter(element => !fresh.includes(element));
+  const occupied = (placement: PlacementId) => settled.filter(element => settledVisible(element, customization) && settledPlacement(element, customization) === placement).length;
+  const added = new Map<PlacementId, number>();
+  return fresh.map(element => {
+    const inMenu = element.placements.includes('overflowMenu');
+    const discover = (prefix: string): NewPart => inMenu
+      ? { element, visible: true, placement: 'overflowMenu', outcome: 'menu', note: `${prefix}It is in the screen’s menu; nothing on the screen moved.` }
+      : { element, visible: false, placement: element.placements[0], outcome: 'listed', note: `${prefix}It has no place in the menu, so it is listed here until you show it.` };
+    if (policy === 'hidden') return { element, visible: false, placement: element.placements[0], outcome: 'hidden', note: 'Hidden until you show it.' };
+    if (policy === 'manual') return { element, visible: false, placement: element.placements[0], outcome: 'listed', note: 'New: hidden until you show it.' };
+    if (policy === 'recommended') {
+      if (!tiers.has(element.tier)) return { element, visible: false, placement: element.placements[0], outcome: 'listed', note: 'The preset you use does not show it; it is listed here until you show it.' };
+      const target = element.placements[0];
+      const container = PLACEMENT_CONTAINERS[target];
+      const used = occupied(target) + (added.get(target) ?? 0);
+      if (used < container.capacity) {
+        added.set(target, (added.get(target) ?? 0) + 1);
+        return { element, visible: true, placement: target, outcome: 'placed', note: 'Placed where Planaday recommends, beside what you placed. You can undo it.' };
+      }
+      return discover('There was no room where Planaday recommends it. ');
+    }
+    return discover('');
+  });
+}
+
+function newPartFor(element: SurfaceElement, customization: ModuleCustomization, policy: NewComponentPolicy): NewPart | undefined {
+  let byPolicy = NEW_PART_PLANS.get(customization);
+  if (!byPolicy) { byPolicy = new Map(); NEW_PART_PLANS.set(customization, byPolicy); }
+  const key = `${element.module}|${policy}`;
+  let plan = byPolicy.get(key);
+  if (!plan) {
+    plan = new Map(planNewParts(element.module, customization, policy).map(part => [part.element.id, part]));
+    byPolicy.set(key, plan);
+  }
+  return plan.get(element.id);
+}
+
+/**
+ * The customization to save with every part's current state written out, so saving never changes what the screen
+ * shows: parts new to it keep where the policy put them, as explicit choices, and every part is then recorded as known.
+ */
+export function settleNewParts(module: LayoutModuleId, customization: ModuleCustomization, policy: NewComponentPolicy, previous: ModuleCustomization = customization): ModuleCustomization {
+  if (!isCustomized(customization)) return customization;
+  let next: ModuleCustomization = { ...customization };
+  for (const part of planNewParts(module, previous, policy)) {
+    if (!isNewToCustomization(part.element, next)) continue;
+    const show = (next.show ?? []).filter(id => id !== part.element.id);
+    const hide = (next.hide ?? []).filter(id => id !== part.element.id);
+    if (part.visible) show.push(part.element.id); else hide.push(part.element.id);
+    next = { ...next, show, hide };
+    if (!show.length) delete next.show;
+    if (!hide.length) delete next.hide;
+    if (part.visible && part.placement !== part.element.placements[0]) next = { ...next, placement: { ...next.placement, [part.element.id]: part.placement } };
+  }
+  const known = [...new Set([...(customization.known ?? [...SURFACE_BASELINE].filter(id => surfaceElement(id)?.module === module)), ...surfaceForModule(module).map(element => element.id)])];
+  return { ...next, known };
+}
+
+function settledVisible(element: SurfaceElement, customization: ModuleCustomization): boolean {
+  if (element.essential) return true;
+  if (customization.hide?.includes(element.id)) return false;
+  if (customization.show?.includes(element.id)) return true;
+  return PRESET_TIERS[effectivePreset(customization)].has(element.tier);
+}
+
+function settledPlacement(element: SurfaceElement, customization: ModuleCustomization): PlacementId {
+  const chosen = customization.placement?.[element.id];
+  return chosen && element.placements.includes(chosen) ? chosen : element.placements[0];
+}
+
 export function surfaceElement(id: string): SurfaceElement | undefined {
   return BY_ID.get(id);
 }
@@ -128,22 +264,23 @@ export function effectivePreset(customization: ModuleCustomization): PresetId {
   return customization.preset ?? 'recommended';
 }
 
-/** Whether the element shows, after the preset and the user's own choices. Essential elements always show. */
-export function isElementVisible(element: SurfaceElement, customization: ModuleCustomization): boolean {
-  if (element.essential) return true;
-  if (customization.hide?.includes(element.id)) return false;
-  if (customization.show?.includes(element.id)) return true;
-  return PRESET_TIERS[effectivePreset(customization)].has(element.tier);
+/**
+ * Whether the element shows, after the preset and the user's own choices. Essential elements always show. A part new
+ * to a customized screen shows as the new-component policy decides (Prompt 2.4.1A4).
+ */
+export function isElementVisible(element: SurfaceElement, customization: ModuleCustomization, policy: NewComponentPolicy = 'discover'): boolean {
+  if (isNewToCustomization(element, customization)) return newPartFor(element, customization, policy)?.visible ?? false;
+  return settledVisible(element, customization);
 }
 
-export function elementPlacement(element: SurfaceElement, customization: ModuleCustomization): PlacementId {
-  const chosen = customization.placement?.[element.id];
-  return chosen && element.placements.includes(chosen) ? chosen : element.placements[0];
+export function elementPlacement(element: SurfaceElement, customization: ModuleCustomization, policy: NewComponentPolicy = 'discover'): PlacementId {
+  if (isNewToCustomization(element, customization)) return newPartFor(element, customization, policy)?.placement ?? element.placements[0];
+  return settledPlacement(element, customization);
 }
 
 /** The visible elements in one placement, in the user's order, then registry order. */
-export function elementsIn(module: LayoutModuleId, placement: PlacementId, customization: ModuleCustomization): SurfaceElement[] {
-  const elements = surfaceForModule(module).filter(element => isElementVisible(element, customization) && elementPlacement(element, customization) === placement);
+export function elementsIn(module: LayoutModuleId, placement: PlacementId, customization: ModuleCustomization, policy: NewComponentPolicy = 'discover'): SurfaceElement[] {
+  const elements = surfaceForModule(module).filter(element => isElementVisible(element, customization, policy) && elementPlacement(element, customization, policy) === placement);
   const order = customization.order?.[placement] ?? [];
   return elements.sort((x, y) => {
     const ix = order.indexOf(x.id);
@@ -155,11 +292,13 @@ export function elementsIn(module: LayoutModuleId, placement: PlacementId, custo
 /** A change to one element's visibility, kept minimal: no entry when it matches the preset. */
 export function withElementVisibility(customization: ModuleCustomization, element: SurfaceElement, visible: boolean): ModuleCustomization {
   if (element.essential && !visible) return customization;
+  // A part new to the screen gets an explicit choice either way, so the policy no longer decides it.
+  const fresh = isNewToCustomization(element, customization);
   const show = (customization.show ?? []).filter(id => id !== element.id);
   const hide = (customization.hide ?? []).filter(id => id !== element.id);
   const byPreset = PRESET_TIERS[effectivePreset(customization)].has(element.tier);
-  if (visible && !byPreset) show.push(element.id);
-  if (!visible && byPreset) hide.push(element.id);
+  if (visible && (!byPreset || fresh)) show.push(element.id);
+  if (!visible && (byPreset || fresh)) hide.push(element.id);
   const next: ModuleCustomization = { ...customization };
   if (show.length) next.show = show; else delete next.show;
   if (hide.length) next.hide = hide; else delete next.hide;
@@ -169,14 +308,14 @@ export function withElementVisibility(customization: ModuleCustomization, elemen
 export function withElementPlacement(customization: ModuleCustomization, element: SurfaceElement, placement: PlacementId): ModuleCustomization {
   if (!element.placements.includes(placement)) return customization;
   const map = { ...customization.placement };
-  if (placement === element.placements[0]) delete map[element.id]; else map[element.id] = placement;
+  if (placement === element.placements[0] && !isNewToCustomization(element, customization)) delete map[element.id]; else map[element.id] = placement;
   const next: ModuleCustomization = { ...customization };
   if (Object.keys(map).length) next.placement = map; else delete next.placement;
   return next;
 }
 
-export function withElementMoved(customization: ModuleCustomization, module: LayoutModuleId, placement: PlacementId, id: string, delta: -1 | 1): ModuleCustomization {
-  const ids = elementsIn(module, placement, customization).map(element => element.id);
+export function withElementMoved(customization: ModuleCustomization, module: LayoutModuleId, placement: PlacementId, id: string, delta: -1 | 1, policy: NewComponentPolicy = 'discover'): ModuleCustomization {
+  const ids = elementsIn(module, placement, customization, policy).map(element => element.id);
   const index = ids.indexOf(id);
   const target = index + delta;
   if (index < 0 || target < 0 || target >= ids.length) return customization;

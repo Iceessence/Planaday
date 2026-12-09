@@ -20,6 +20,7 @@ import { ShellWidget } from '../Shell/ShellWidgets';
 import { ARROW_DIRECTIONS, moveFocus, ownsArrowKeys } from '../Shell/spatialFocus';
 import { useModuleSummaries } from '../Shell/useShellModules';
 import { RegistryIcon } from './RegistryIcon';
+import { useAreaWidth } from './useAreaWidth';
 
 /** The frame a module draws for its own layout, or none when the app-wide shell already provides it. */
 export function moduleFrameFor(mode: PresentationModeId, shellMode: PresentationModeId): 'game_menu' | 'computer' | null {
@@ -79,18 +80,12 @@ export const ModuleMenuBand: React.FC<{ module: LayoutModuleId }> = ({ module })
   );
 };
 
-function useWide(query = '(min-width: 1100px)'): boolean {
-  const get = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
-  const [wide, setWide] = useState(get);
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const list = window.matchMedia(query);
-    const update = () => setWide(list.matches);
-    list.addEventListener?.('change', update);
-    return () => list.removeEventListener?.('change', update);
-  }, [query]);
-  return wide;
-}
+/**
+ * Prompt 2.4.1A4 (Checkpoint AJ 39.2): the widgets panel opens by default only when the frame itself can hold readable
+ * content (560 px) beside it (up to 280 px). Until 5.1.11 this read the window (1100 px), so a module in a narrow pane
+ * of a wide window opened a panel that squeezed its content. A person's own Show or Hide is kept either way.
+ */
+export const MODULE_PANEL_MIN_FRAME_WIDTH = 840;
 
 /** Widgets the module's panel shows: its own inspector widgets, otherwise today's agenda. */
 export function moduleFrameWidgets(module: LayoutModuleId): string[] {
@@ -102,7 +97,8 @@ export const ModuleWorkspaceFrame: React.FC<{ module: LayoutModuleId; children: 
   const { setActiveView } = useApp();
   const { run, availability } = useRunAction();
   const definition = layoutModule(module);
-  const wide = useWide();
+  const frame = useRef<HTMLDivElement>(null);
+  const wide = useAreaWidth(frame) >= MODULE_PANEL_MIN_FRAME_WIDTH;
   const [panel, setPanel] = useState<boolean | null>(null);
   const showPanel = panel ?? wide;
   const actions = actionsForModule(module).filter(action => action.handled).slice(0, 8);
@@ -121,7 +117,7 @@ export const ModuleWorkspaceFrame: React.FC<{ module: LayoutModuleId; children: 
   };
 
   return (
-    <div className="dp-module-workspace" data-testid="module-workspace" data-panel={showPanel ? 'open' : 'closed'}>
+    <div ref={frame} className="dp-module-workspace" data-testid="module-workspace" data-panel={showPanel ? 'open' : 'closed'}>
       <div className="dp-mws-toolbar" role="toolbar" aria-label={`${definition.label} tools`} ref={toolbar} onKeyDown={onToolbarKey}>
         <span className="dp-mws-title"><RegistryIcon name={definition.icon} size={16} /> {definition.label}</span>
         {actions.map(action => {

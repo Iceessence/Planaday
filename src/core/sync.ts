@@ -33,6 +33,7 @@ import { replayApprovedAlarms } from './alarmRecovery';
 import { notifyRevokedRecords, purgeRevokedDraftsFromDb } from './draftKeys';
 import { pendingOperationIssue, preservedJson, recordRenderIssue, validRecordId } from './recordValidation';
 import { isLayoutPreview } from './layout/previewSandbox';
+import { lastNetwork, readNetwork, wifiOnlyHold, type NetworkKind } from './networkInfo';
 import type {
   AppSettings,
   ChoreCompletionEntry,
@@ -169,12 +170,18 @@ export function setSyncEnvironmentOverrides(
   envOverride = overrides;
 }
 
+/**
+ * The connection type for the Wi-Fi Only rule, or null when it is not known. Prompt 2.4.1A4 (D-A3-002): the browser's
+ * report when it has one, otherwise the platform's last answer (Windows asks Windows), read on connection changes and
+ * at start-up rather than on every cycle.
+ */
 export function getEffectiveConnectionType(): string | null {
   if (envOverride && envOverride.connectionType !== undefined) return envOverride.connectionType;
-  if (typeof navigator === 'undefined') return null;
-  const conn = (navigator as unknown as { connection?: { type?: string; effectiveType?: string } }).connection;
-  return conn?.type ?? null;
+  const network = lastNetwork();
+  return network?.status === 'known' ? network.kind : null;
 }
+
+const WIFI_ONLY_KINDS: readonly string[] = ['wifi', 'ethernet', 'cellular', 'other', 'none'];
 
 export function getEffectiveChargingState(): boolean | null {
   if (envOverride && envOverride.charging !== undefined) return envOverride.charging;
@@ -259,10 +266,14 @@ export function evaluateSyncPolicy(
     };
   }
 
-  if (policy.wifiOnly && connType === 'cellular') {
+  // Prompt 2.4.1A4 (D-A3-002): only Wi-Fi or Ethernet satisfies Wi-Fi Only; an unknown connection is not taken for
+  // Wi-Fi (until 5.1.11 only mobile data was held, so Windows, which never reported a type, always synced).
+  if (policy.wifiOnly && connType !== 'wifi' && connType !== 'ethernet') {
+    const kind = (connType && WIFI_ONLY_KINDS.includes(connType) ? connType : 'unknown') as NetworkKind;
+    const hold = wifiOnlyHold({ kind, status: kind === 'unknown' ? 'unknown' : 'known' }) ?? 'Waiting for Wi-Fi.';
     return {
       allowed: false,
-      reason: 'Deferred — waiting for Wi-Fi connection (Wi-Fi Only sync policy).',
+      reason: `Deferred — ${hold.replace(/.$/, '')} (Wi-Fi Only sync policy). Sync Now still syncs.`,
       deferMs: 30_000,
     };
   }
@@ -2511,6 +2522,9 @@ export async function startSyncDaemon(): Promise<void> {
   // Initial startup sync respects manual/offline policies
   daemonRunning = true;
   connectionManager.installNetworkListeners();
+  // Prompt 2.4.1A4: Wi-Fi Only needs to know the connection before the first automatic sync (one query, no polling).
+  if (policy.wifiOnly && policy.mode !== 'manual') await readNetwork().catch(() => null);
+  if (generation !== daemonGeneration) return;
   const result = await runSyncCycle(fetch, { manual: false });
   if (generation !== daemonGeneration) return;
 
@@ -2531,7 +2545,9 @@ export async function startSyncDaemon(): Promise<void> {
     networkChangeHandler = () => {
       connectionManager.markNetworkChanged(navigator.onLine === false ? 'offline' : 'network_change');
       stopSseStream();
-      void runSyncCycle(fetch, { manual: false }).catch(() => undefined);
+      // Prompt 2.4.1A4: with Wi-Fi Only on, ask the platform again first (event-driven, never on the timer below).
+      const refreshed = policy.wifiOnly ? readNetwork({ fresh: true }).catch(() => null) : Promise.resolve(null);
+      void refreshed.then(() => runSyncCycle(fetch, { manual: false })).catch(() => undefined);
     };
     window.addEventListener('online', networkChangeHandler);
     window.addEventListener('offline', networkChangeHandler);

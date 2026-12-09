@@ -134,8 +134,10 @@ describe('Prompt 2.4 registries', () => {
 });
 
 describe('Prompt 2.4 Settings Center', () => {
-  it('has the 23 categories, each with content', () => {
-    expect(CENTER_CATEGORIES).toHaveLength(23);
+  // Prompt 2.4.1A4 added Layout history & recovery.
+  it('has the 24 categories, each with content', () => {
+    expect(CENTER_CATEGORIES).toHaveLength(24);
+    expect(CENTER_CATEGORIES.map(category => category.id)).toContain('layout_history');
     for (const category of CENTER_CATEGORIES) expect(category.sources.length, category.id).toBeGreaterThan(0);
   });
 

@@ -182,6 +182,11 @@ export default defineConfig({
           if (norm.includes('/src/core/registry/presentationRegistry.ts')) {
             return 'presentationRegistry';
           }
+          // Prompt 2.4.1A4: the feature registry digest (about 62 KB) is read only by the Layout Explorer's Find a feature
+          // tab; keep it, and the code that reads it, out of the eager startup studioShared chunk.
+          if (norm.includes('/src/core/layout/featureDigest.generated.ts') || norm.includes('/src/core/layout/featureAccess.ts')) {
+            return 'featureDigest';
+          }
           // Non-boot shared helpers & catalogs live in a single lazy studioShared chunk (zero circularity!)
           if (
             norm.includes('/src/core/') ||

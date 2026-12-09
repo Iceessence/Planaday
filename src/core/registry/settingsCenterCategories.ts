@@ -14,14 +14,14 @@ import { resolveSettingsCategory, type SettingsTabId } from '../settingsCategori
 import { isLayoutModuleId, type LayoutModuleId } from '../layout/layoutModules';
 
 export type CenterCategoryId =
-  | 'general' | 'appearance' | 'presentation_modes' | 'layout_explorer' | 'layout_profiles' | 'navigation'
+  | 'general' | 'appearance' | 'presentation_modes' | 'layout_explorer' | 'layout_profiles' | 'layout_history' | 'navigation'
   | 'module_customization' | 'module_settings' | 'notifications' | 'accounts' | 'workspaces' | 'connections'
   | 'offline' | 'data_storage' | 'security' | 'accessibility' | 'performance' | 'backups' | 'import_export'
   | 'updates' | 'diagnostics' | 'advanced' | 'about';
 
 /** New Settings Center panels (the rest of the content is existing SettingsView tabs). */
 export type CenterPanelId =
-  | 'general' | 'presentation_modes' | 'layout_explorer' | 'layout_profiles' | 'module_layouts' | 'module_settings'
+  | 'general' | 'presentation_modes' | 'layout_explorer' | 'layout_profiles' | 'layout_history' | 'module_layouts' | 'module_settings'
   | 'data_storage' | 'accessibility' | 'performance' | 'import_export' | 'about';
 
 export type CenterSource =
@@ -81,6 +81,13 @@ export const CENTER_CATEGORIES: readonly CenterCategory[] = [
     description: 'Save, switch, rename, duplicate, import and export named sets of layout choices.',
     sources: [panel('layout_profiles')],
     keywords: ['layout profile', 'profiles', 'save layout', 'everyday phone', 'desktop productivity', 'import layout', 'export layout'],
+  },
+  {
+    // Prompt 2.4.1A4 (Checkpoint N 17.1): previous layout revisions, restoring them, and what a newer version saved.
+    id: 'layout_history', group: 'layout', title: 'Layout history & recovery', icon: 'archive',
+    description: 'Go back to the layout from before a change, and see the layout data this version keeps but cannot use.',
+    sources: [panel('layout_history')],
+    keywords: ['layout history', 'restore layout', 'undo layout', 'previous layout', 'recover layout', 'layout backup', 'layout data', 'newer version'],
   },
   {
     id: 'navigation', group: 'layout', title: 'Navigation', icon: 'navigation',

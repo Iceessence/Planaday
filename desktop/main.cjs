@@ -7,6 +7,7 @@ const zlib = require('node:zlib');
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog, safeStorage, session, shell } = require('electron');
 const { createDesktopVault } = require('./secureVault.cjs');
 const { createDesktopUpdater } = require('./updater.cjs');
+const { createNetworkInfo } = require('./network.cjs');
 const {
   LOCAL_HOST,
   LOCAL_PORT,
@@ -657,6 +658,9 @@ if (!gotSingleInstanceLock) {
     };
     updateHandler('planaday:update-info', () => desktopUpdater.info());
     updateHandler('planaday:update-environment', () => desktopUpdater.environment());
+    // Prompt 2.4.1A4 (D-A3-002): the connection type, cost and connectivity from Windows, on request only.
+    const networkInfo = createNetworkInfo();
+    updateHandler('planaday:network-info', (_event, input) => networkInfo.query({ fresh: Boolean(input && input.fresh === true) }));
     updateHandler('planaday:update-download', (event, input) => desktopUpdater.download(input, (progress) => {
       if (!event.sender.isDestroyed()) event.sender.send('planaday:update-progress', progress);
     }));

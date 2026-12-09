@@ -23,6 +23,10 @@ contextBridge.exposeInMainWorld('dayplanaDesktop', {
     ipcRenderer.on('planaday:open-file', listener);
     return () => ipcRenderer.removeListener('planaday:open-file', listener);
   },
+  // Prompt 2.4.1A4 (D-A3-002): how Windows reports the connection (Wi-Fi, Ethernet, mobile broadband, cost).
+  network: {
+    info: (input) => ipcRenderer.invoke('planaday:network-info', { fresh: Boolean(input && input.fresh === true) }),
+  },
   updates: {
     info: () => ipcRenderer.invoke('planaday:update-info'),
     environment: () => ipcRenderer.invoke('planaday:update-environment'),

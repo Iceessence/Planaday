@@ -9,6 +9,7 @@ import Dexie, { type Table } from 'dexie';
 import { getStreamQualityParams, resolveNavidromeMediaUrl, type NavidromeTrack } from './navidrome';
 import type { ArtistCreditSource } from './musicArtistCredits';
 import type { AppSettings, MusicShuffleMode, MusicStreamQuality, NavidromeServerConfig } from './types';
+import { readNetwork, wifiOnlyHold } from './networkInfo';
 
 export type OfflineArtworkStatus =
   | 'saved'
@@ -762,13 +763,13 @@ export function makeOfflineKey(profileScope: string, serverId: string, trackId: 
   return `${profileScope}:${serverId}:${trackId}`;
 }
 
-export function isWifiConnectionAvailable(): boolean {
-  if (typeof navigator === 'undefined') return true;
-  if (navigator.onLine === false) return false;
-  const conn = (navigator as unknown as { connection?: { type?: string; saveData?: boolean } }).connection;
-  if (!conn) return true;
-  if (conn.type === 'cellular') return false;
-  return true;
+/**
+ * Why Music's "Wi-Fi only" choice holds a download now, or null on Wi-Fi or Ethernet. Prompt 2.4.1A4 (D-A3-002): until
+ * 5.1.11 a connection that did not report its type (every Windows desktop) counted as Wi-Fi; now Windows is asked and
+ * an unknown connection holds the download with the reason. Android's native downloader keeps its own check.
+ */
+export async function musicWifiOnlyHold(): Promise<string | null> {
+  return wifiOnlyHold(await readNetwork());
 }
 
 class OfflineMusicManager {
@@ -933,8 +934,9 @@ class OfflineMusicManager {
       return { ok: true, alreadyDownloaded: true, record: current };
     }
 
-    if (opts.wifiOnly && !getNativeOfflinePlugin() && !isWifiConnectionAvailable()) {
-      return { ok: false, error: 'Wi-Fi-only downloads enabled: connect to Wi-Fi or disable the restriction.' };
+    if (opts.wifiOnly && !getNativeOfflinePlugin()) {
+      const hold = await musicWifiOnlyHold();
+      if (hold) return { ok: false, error: `Wi-Fi-only downloads enabled: ${hold.replace(/.$/, '')}. Connect to Wi-Fi or Ethernet, or turn off Wi-Fi-only downloads in Music settings.` };
     }
 
     const usage = await this.getProfileStorageUsageBytes(profileScope);

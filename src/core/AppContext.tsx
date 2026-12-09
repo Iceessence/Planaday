@@ -116,6 +116,8 @@ import { partitionRenderableRecords } from './recordValidation';
 import { installBackNavigation, setBackHistory } from './backNavigation';
 import { capabilityForPresentation, presentationModeChoice, presentationModeDefinition, type PresentationModeId } from './presentationMode';
 import { buildLayoutInput, resolveShellLayout, type LayoutResolutionInput, type DeviceLayoutPrefs, type LayoutProfile } from './layout/layoutPrefs';
+import { LayoutDocumentError, planLayoutWrite } from './layout/layoutDocument';
+import { commitLayoutChange } from './layout/layoutHistory';
 import { useLayoutPreview } from './layout/layoutPreview';
 import type {
   AppSettings,
@@ -2362,11 +2364,24 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     if (key === 'default') await patchDevicePrefs(choice.device);
     else {
       // Prompt 2.4 (UX-24-D5): with several family profiles, each keeps its own application-wide default.
-      const context = { ...layoutAssembly.saved.context, defaultMode: mode };
-      await patchDevicePrefs({ layout: { ...layoutAssembly.device, contexts: { ...layoutAssembly.device.contexts, [key]: context } } });
+      // Prompt 2.4.1A4: written as a change onto the stored layout, verified and snapshotted (layoutDocument.ts).
+      const base = layoutAssembly.saved.context;
+      const context = { ...base, defaultMode: mode };
+      try {
+        await commitLayoutChange({
+          kind: 'layout', summary: `Layout for this person set to ${mode}`,
+          plan: current => {
+            const write = planLayoutWrite(current.layout, key, base, context);
+            return write.changed ? { patch: { layout: write.document as unknown as DeviceLocalPrefs['layout'] }, migrations: write.migrations } : null;
+          },
+        });
+      } catch (error) {
+        if (error instanceof LayoutDocumentError) { pushToast(error.message, { tone: 'danger' }); return; }
+        throw error;
+      }
     }
     await patchSettings(choice.settings);
-  }, [patchDevicePrefs, patchSettings, layoutAssembly]);
+  }, [patchDevicePrefs, patchSettings, layoutAssembly, pushToast]);
 
   const openEventInCalendar = useCallback((eventId: string, dateIso?: string) => {
     if (dateIso) setActiveDate(dateIso);

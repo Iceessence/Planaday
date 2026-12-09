@@ -15,8 +15,12 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 | `backup.restore` | app | Implemented | baseline | 5.1.9 (r3) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `chores.recurrence.calendarUnits` | chores | Implemented and verified | 5.1.6 | 5.1.6 (r1) | record control | record control | record control | record control | record control | future dependency | future dependency |
 | `chores.snooze` | chores | Implemented | 5.1.6 | 5.1.6 (r1) | contextual action | contextual action | contextual action | contextual action | contextual action | future dependency | future dependency |
+| `layouts.featureFinder` | settings | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
+| `layouts.migrationProtection` | app | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `layouts.moduleOverride` | app | Implemented | 5.1.5 | 5.1.7 (r2) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
-| `layouts.profiles` | app | Implemented | 5.1.5 | 5.1.6 (r2) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
+| `layouts.newComponentPolicy` | app | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
+| `layouts.profiles` | app | Implemented | 5.1.5 | 5.1.12 (r3) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
+| `layouts.responsivePlacement` | app | Implemented | 5.1.12 | 5.1.12 (r1) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
 | `music.playback.offline` | music | Platform-specific | baseline | 5.1.2 (r3) | unavailable | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `music.transport` | music | Implemented | 5.1.5 | 5.1.5 (r1) | unavailable | user configurable | user configurable | primary action | secondary action | future dependency | future dependency |
 | `presentations.minimalist` | app | Planned | 5.1.5 | 5.1.5 (r1) | unavailable | unavailable | unavailable | unavailable | unavailable | future dependency | future dependency |
@@ -25,6 +29,7 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 | `tasks.create` | tasks | Implemented and verified | baseline | 5.1.5 (r2) | primary action | primary action | primary action | primary action | primary action | future dependency | future dependency |
 | `time.timers` | time_suite | Implemented | baseline | 5.1.10 (r3) | primary action | primary action | primary action | primary action | primary action | future dependency | future dependency |
 | `updates.automaticInstall` | settings | Platform-specific | 5.1.9 | 5.1.11 (r2) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
+| `updates.networkRestriction` | settings | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `updates.verificationStatus` | settings | Implemented | 5.1.9 | 5.1.9 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 
 ## Features
@@ -292,6 +297,58 @@ Push a due chore back by the global default or by the chore’s own snooze inter
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
+### `layouts.featureFinder` — Find a feature in the Layout Explorer
+
+Search every registered feature and see, for each layout, whether it is there, where, whether it shows by default, whether it can be switched on or moved, and on which platforms.
+
+- **Owner:** settings
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser full
+- **Navigation:** `settings`
+- **Offline:** full; **sync:** not stored; **visibility:** advanced
+- **Capabilities:** `fromRegistries` Every answer comes from the feature, screen-part and presentation registries, for every feature in every layout, reserved ones included; the application reads a digest generated from the feature registry, which stays build-time only. `explainsAbsence` A feature a layout does not have says why, and claims no default visibility, switching on, moving or secondary workflow there. `searchAndSwitch` The tab loads on demand, searches by name, summary or ID, and switches between layouts. `helpPending` Help articles are marked pending until the Help Center arrives with Prompts 2.4.1A9 and 2.4.1A10.
+- **Accessibility:** `statusCount` The number of matching features is announced as a status, and every fact on a card is text.
+- **Behavioral contracts:** `layouts.featureAccess` ([details](BEHAVIOR_CONTRACTS.md))
+- **Documentation:** `docs/development-program/LAYOUT_MIGRATION_PROTECTION.md`, `docs/development-program/FEATURE_ARCHITECTURE.md`
+- **Verification:** `tests/layoutUi241A4.test.tsx`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | central setting | Settings → Look, layouts & modules → Layout Explorer → Find a feature. | `tests/layoutUi241A4.test.tsx` |
+| advanced | central setting | Settings → Look, layouts & modules → Layout Explorer → Find a feature. | `tests/layoutUi241A4.test.tsx` |
+| phone | central setting | Settings → Look, layouts & modules → Layout Explorer → Find a feature. | — |
+| game_menu | central setting | Settings → Look, layouts & modules → Layout Explorer → Find a feature. | — |
+| computer | central setting | Settings → Look, layouts & modules → Layout Explorer → Find a feature. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `layouts.migrationProtection` — Layout changes keep what this version cannot read
+
+A layout change writes only what the person changed and is checked before it is saved; a copy of the layout is kept before every change, and imported layouts are treated as untrusted.
+
+- **Owner:** app; affects settings
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser full
+- **Depends on:** `layouts.profiles` (data: Protects the saved profiles and module customizations.)
+- **Navigation:** `settings`
+- **Offline:** full; **sync:** device only; **visibility:** default
+- **Capabilities:** `preservingWrites` A layout change writes only what the person changed; fields, placements, modules and list entries this version cannot read stay exactly as stored, in place. `verifiedWrites` Each write is checked before it is saved: the chosen layout reads back exactly and no other layout changes; when that cannot be done, nothing is written. `migrationAtFirstChange` Stored layouts move to the 5.1.12 format at the first layout change, never at start-up; the migration is recorded, idempotent, and refused when it would change a choice. `quarantine` A value this version could not read that a change replaces is kept, within bounds, for recovery; a malformed stored layout is kept rather than discarded. `newerReadOnly` Layouts saved by a newer version that does not declare this one compatible are shown read-only, never written and never downgraded. `profilesKept` Saved profiles this version cannot read are kept; only what the person deleted is removed, and a profile removed on another device stays removed unless it was changed here. `history` A bounded copy of the layout is stored with every change, in the same transaction; Layout history & recovery restores one after confirmation, and the restore can itself be undone. `interruptedSafe` An interrupted change writes neither the layout nor its copy, and a retry succeeds. `recoveryView` Layout history & recovery lists what this version cannot read, what was kept aside and the format migrations, and downloads the layout data. `untrustedImport` An imported layout profile gets a new ID, keeps fields this version does not use, drops privilege, cross-workspace, prototype and executable fields and says so, and is refused when it is too large, too deep or of an incompatible newer format. `stableIds` Stored layouts follow renamed parts through aliases (no current ID can be shadowed, chains stop at cycles), and a retired part resolves to its stated fallback.
+- **Accessibility:** `textHistory` Copies are an ordered list, newest first, each with its time and the change it preceded as text; Restore names the change and asks for confirmation.
+- **Behavioral contracts:** `layouts.preservation.write`, `layouts.preservation.history`, `layouts.preservation.import`, `layouts.preservation.stableIds` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Layout format 1 (5.1.5–5.1.11) becomes format 2 at the first layout change; format 2 adds optional metadata only and declares format 1 compatible, so 5.1.5–5.1.11 can still read and change it. The copy kept before each change is a settings row (layout-history) with its own format number; profiles stay in the synced settings and in backups.
+- **Documentation:** `docs/development-program/LAYOUT_MIGRATION_PROTECTION.md`, `docs/development-program/PRESENTATION_ARCHITECTURE.md`
+- **Verification:** `tests/layoutPreservation241A4.test.ts`, `tests/layoutUi241A4.test.tsx`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | central setting | Every layout change; Settings → Look, layouts & modules → Layout history & recovery. | `tests/layoutUi241A4.test.tsx`, `tests/layoutPreservation241A4.test.ts` |
+| advanced | central setting | Every layout change; Settings → Look, layouts & modules → Layout history & recovery. | `tests/layoutUi241A4.test.tsx`, `tests/layoutPreservation241A4.test.ts` |
+| phone | central setting | Every layout change; Settings → Look, layouts & modules → Layout history & recovery. | — |
+| game_menu | central setting | Every layout change; Settings → Look, layouts & modules → Layout history & recovery. | — |
+| computer | central setting | Every layout change; Settings → Look, layouts & modules → Layout history & recovery. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
 ### `layouts.moduleOverride` — A module in its own layout
 
 Show one module in another presentation than the rest of the app (for example Tasks in Computer while the app uses Phone).
@@ -319,6 +376,33 @@ Show one module in another presentation than the rest of the app (for example Ta
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
+### `layouts.newComponentPolicy` — New parts never rearrange a customized screen
+
+A part an update adds goes where the person’s policy says, by default into the screen’s menu, and never moves what they placed.
+
+- **Owner:** app; affects settings
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser full
+- **Depends on:** `layouts.profiles` (data: Module customizations record the parts they have seen.)
+- **Navigation:** `settings`
+- **Offline:** full; **sync:** device only; **visibility:** advanced
+- **Capabilities:** `uncustomizedFollowsDesign` A screen nobody customized follows Planaday’s design; nothing there counts as new. `discoverByDefault` On a customized screen a new part goes into the screen’s menu, or is listed in Layout settings when it has no place there; it never takes a primary place. `policyChoice` The person chooses the policy for new parts (menu, add them myself, hidden, or where Planaday recommends); the choice is saved. `recommendedFits` Where Planaday recommends places a new part only where the preset shows it and its container still has room; otherwise it goes to the menu. `listedWithOutcome` Layout settings list the parts added after a screen was customized and where each went; showing one keeps every other choice. `seenRecorded` Saving a customized screen records every outcome and the parts it has seen, so the screen does not change afterwards. `frozenBaseline` Every part of 5.1.12 is in the frozen baseline, and every later part declares the release that added it. `customFoundation` The reconciliation for custom layouts keeps a renamed part in its place, renders retired, unknown and unauthorized parts as fallbacks without saving them, migrates configuration only when its version rose, keeps newer configuration unchanged, and is idempotent. `mandatoryShown` A mandatory control is always rendered, even when a custom layout hid or lacks it, without changing the saved layout. `recommendedOnlyPermitted` In a custom layout a new component is placed automatically only when the person permitted it and it fits; the result says what was added and keeps the layout before it for undo. `untrustedCustom` An untrusted custom layout is validated for structure, IDs, bounds, privilege fields and newer formats before it is used.
+- **Accessibility:** `textOutcome` Each new part is listed by name with where it went in words, and the policy is a labelled choice with its description.
+- **Behavioral contracts:** `layouts.newParts.discovery`, `layouts.customReconciliation` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** A customization saved before 5.1.12 has no record of the parts it has seen; the frozen 5.1.12 baseline stands in for it, so no existing part counts as new.
+- **Documentation:** `docs/development-program/LAYOUT_MIGRATION_PROTECTION.md`
+- **Verification:** `tests/layoutReconciliation241A4.test.ts`, `tests/layoutUi241A4.test.tsx`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | central setting | Settings → Look, layouts & modules → Module layouts & customization: the policy for new parts, and each screen’s new parts. | `tests/layoutUi241A4.test.tsx` |
+| advanced | central setting | Settings → Look, layouts & modules → Module layouts & customization: the policy for new parts, and each screen’s new parts. | `tests/layoutUi241A4.test.tsx` |
+| phone | central setting | Settings → Look, layouts & modules → Module layouts & customization; new parts appear in the screen’s overflow menu. | `tests/layoutReconciliation241A4.test.ts` |
+| game_menu | central setting | Settings → Look, layouts & modules → Module layouts & customization; new parts appear in the screen’s menu. | — |
+| computer | central setting | Settings → Look, layouts & modules → Module layouts & customization; new parts appear in the screen’s menu. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
 ### `layouts.profiles` — Layout profiles and saved customizations
 
 Save, apply, export and import layout profiles, and keep each module’s saved customization exactly as the person left it.
@@ -331,10 +415,10 @@ Save, apply, export and import layout profiles, and keep each module’s saved c
 - **Navigation:** `settings`
 - **Context:** preferences stay on this device
 - **Offline:** full; **sync:** device only; **visibility:** advanced
-- **Capabilities:** `builtIn` Seven read-only example profiles; duplicate one to change it. `saveExportImport` Create, export and import profiles that hold presentation preferences only. `placementsKept` A saved module customization (preset, shown and hidden elements, placements and their order) is kept exactly across restarts, exports and imports. `restorePrevious` Applying a profile can be undone by restoring the previous layout, which can itself be undone. `unsafeDropped` Malformed or unsafe stored layout data is dropped without failing start-up.
+- **Capabilities:** `builtIn` Seven read-only example profiles; duplicate one to change it. `saveExportImport` Create, export and import profiles that hold presentation preferences only. `placementsKept` A saved module customization (preset, shown and hidden elements, placements and their order) is kept exactly across restarts, exports and imports. `restorePrevious` Applying a profile can be undone by restoring the previous layout, which can itself be undone. `unsafeDropped` Malformed or unsafe stored layout data is left out of what is shown, without failing start-up; since 5.1.12 it stays stored until a change replaces it, and is then kept for recovery (layouts.migrationProtection).
 - **Accessibility:** `namedProfiles` Each profile is listed with its name and description as text.
 - **Behavioral contracts:** `layouts.profiles.placements` ([details](BEHAVIOR_CONTRACTS.md))
-- **Migration:** Layout state carries LAYOUT_STATE_VERSION 1; anything unreadable becomes an empty, valid state (normalizeDeviceLayout), and profiles are kept in settings and in backups.
+- **Migration:** Layout state carries LAYOUT_STATE_VERSION 1; anything unreadable is read as an empty, valid state (normalizeDeviceLayout), and profiles are kept in settings and in backups. From 5.1.12 the stored document is never replaced by what was read: changes are merged into it (layouts.migrationProtection), and format 2 is written at the first change.
 - **Documentation:** `docs/development-program/PRESENTATION_ARCHITECTURE.md`
 - **Verification:** `tests/layoutPreferences24.test.ts`, `tests/layoutExplorer24.test.ts`, `tests/behaviorPreservation241A3.test.ts`; physical-device acceptance pending
 
@@ -345,6 +429,31 @@ Save, apply, export and import layout profiles, and keep each module’s saved c
 | phone | central setting | Settings → Layouts → Profiles. | — |
 | game_menu | central setting | Settings → Layouts → Profiles. | — |
 | computer | central setting | Settings → Layouts → Profiles. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `layouts.responsivePlacement` — Parts are placed by the room their container has
+
+Every action, widget and screen part states where it can go and how much room it needs, and moves to its menu or page while its container is too small.
+
+- **Owner:** app
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser full
+- **Navigation:** `settings`
+- **Offline:** full; **sync:** not stored; **visibility:** default
+- **Capabilities:** `contracts` Every registered action, widget and screen part has a placement contract: the containers it fits, its orientation, minimum size and fallback. `containerWidth` Placement is judged by the container’s measured width, not the window’s; the Computer frame opens its widgets panel only when the frame itself is wide enough. `textScale` At every responsive size and at 150% and 200% text each part fits or falls back to its menu or secondary page with a reason, never to a generic substitute. `editorContainers` Every container kind the custom layout editor needs is defined, with capacities for automatic placement.
+- **Accessibility:** `textScaling` Text at 150% and 200% widens what a part needs, so it moves to its menu or page instead of overflowing; touch targets are at least 44 px.
+- **Behavioral contracts:** `layouts.placement.contracts` ([details](BEHAVIOR_CONTRACTS.md))
+- **Documentation:** `docs/development-program/LAYOUT_MIGRATION_PROTECTION.md`
+- **Verification:** `tests/layoutReconciliation241A4.test.ts`, `tests/layoutUi241A4.test.tsx`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | user configurable | Wherever the person places a part; it moves to its menu or page while its container is too small. | `tests/layoutReconciliation241A4.test.ts` |
+| advanced | user configurable | Wherever the person places a part; it moves to its menu or page while its container is too small. | `tests/layoutReconciliation241A4.test.ts` |
+| phone | user configurable | Wherever the person places a part; it moves to its menu or page while its container is too small. | `tests/layoutReconciliation241A4.test.ts` |
+| game_menu | user configurable | Wherever the person places a part; it moves to its menu or page while its container is too small. | `tests/layoutReconciliation241A4.test.ts` |
+| computer | user configurable | The module frame and its widgets panel, which opens only when the frame is wide enough. | `tests/layoutUi241A4.test.tsx` |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
@@ -564,6 +673,32 @@ When the person chooses it, Planaday installs a verified, downloaded update at s
 | phone | central setting | Settings → Software Updates → Install automatically on Windows. | `audit:@settings-page:updates` |
 | game_menu | central setting | Settings → Software Updates → Install automatically on Windows. | `audit:@settings-page:updates` |
 | computer | central setting | Settings → Software Updates → Install automatically on Windows. | `audit:@settings-page:updates` |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `updates.networkRestriction` — Wi-Fi-only rules know the real connection
+
+“Only on Wi-Fi or Ethernet” for automatic update downloads, Wi-Fi Only sync and Music’s Wi-Fi-only downloads follow the connection the device reports; on Windows, Windows itself is asked.
+
+- **Owner:** settings; affects music
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser partial. A web browser that does not report the connection type holds Wi-Fi-only downloads and sync and says why.
+- **Depends on:** `updates.automaticInstall` (enhances: Automatic installation installs what the automatic download fetched.)
+- **Navigation:** `settings`
+- **Offline:** full; **sync:** device only; **visibility:** default
+- **Capabilities:** `windowsAsked` On Windows the connection type and cost come from Windows itself, on demand: an answer is kept for 15 seconds, asked again after a connection change at most every 2 seconds, and nothing polls. `classification` Wi-Fi, Ethernet, mobile broadband, other connections, offline, unknown and unavailable are told apart; a VPN is judged by the connections under it, mobile data first. `unknownNotWifi` An unknown or unavailable connection never counts as Wi-Fi; the hold says why and the restriction stays on. `ethernetDownloads` With “Only on Wi-Fi or Ethernet” on, a Windows automatic download starts on Wi-Fi or Ethernet instead of waiting forever (D-A3-002). `manualFallback` Downloading an update by hand still works on any connection. `redecides` A waiting automatic download decides again when the connection changes. `meteredHonored` “Allow metered connections” follows the cost Windows reports. `androidNative` On Android the WebView’s report is used, or Android’s connectivity service when the WebView has none. `sharedRule` Wi-Fi Only sync and Music’s Wi-Fi-only downloads use the same rule; sync reads the last answer rather than asking on every cycle, and Sync Now still syncs. `statusShown` Software Updates shows the connection now, for example “Ethernet · not metered · reported by Windows”. `failSafe` A Windows query that fails, or takes longer than 5 seconds and is ended, reports “unavailable” with the reason.
+- **Accessibility:** `textReason` The connection and every hold are stated in words (“Waiting for Wi-Fi: …”), never by an icon alone.
+- **Behavioral contracts:** `network.windowsClassification`, `updates.network.wifiOnly` ([details](BEHAVIOR_CONTRACTS.md))
+- **Documentation:** `docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md`, `docs/development-program/DEFECT_INVENTORY.md`
+- **Verification:** `tests/networkDetection241A4.test.ts`; audit audit:@settings-page:updates; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | central setting | Settings → Software Updates → Only on Wi-Fi or Ethernet; Settings → Sync & offline; Music settings. | `tests/networkDetection241A4.test.ts`, `audit:@settings-page:updates` |
+| advanced | central setting | Settings → Software Updates → Only on Wi-Fi or Ethernet; Settings → Sync & offline; Music settings. | `tests/networkDetection241A4.test.ts`, `audit:@settings-page:updates` |
+| phone | central setting | Settings → Software Updates → Only on Wi-Fi or Ethernet; Settings → Sync & offline; Music settings. | `audit:@settings-page:updates` |
+| game_menu | central setting | Settings → Software Updates → Only on Wi-Fi or Ethernet; Settings → Sync & offline; Music settings. | `audit:@settings-page:updates` |
+| computer | central setting | Settings → Software Updates → Only on Wi-Fi or Ethernet; Settings → Sync & offline; Music settings. | `audit:@settings-page:updates` |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 

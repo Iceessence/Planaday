@@ -240,33 +240,58 @@
       "title": "Checkpoint N — Layout migration and stable identities",
       "source": "Original 2.4.1A, checkpoint N",
       "stage": "2.4.1A4",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.11: layout state carries version 1; every layout change writes back the normalized copy, so fields, placements, modules and entries that version cannot read are dropped; imports are size-checked only; no history.",
+      "acceptance": "As assigned in Prompt 2.4.1A4 (stable IDs and aliases, versioned layouts, additive migrations, unknown-field preservation, import validation, malformed recovery, migration history and recovery, and the expanded safeguards).",
+      "status": "verified",
+      "evidence": [
+        "src/core/layout/layoutDocument.ts",
+        "src/core/layout/layoutHistory.ts",
+        "src/core/layout/layoutTransfer.ts",
+        "src/core/layout/stableIds.ts",
+        "src/core/layout/stableIdRegistry.ts",
+        "src/components/Settings/center/LayoutHistoryPanel.tsx",
+        "tests/layoutPreservation241A4.test.ts",
+        "tests/layoutUi241A4.test.tsx",
+        "docs/development-program/LAYOUT_MIGRATION_PROTECTION.md"
+      ],
+      "notes": "Preserving, verified writes (three-way merge onto the stored document), format 2 written at the first change with compat 1, bounded quarantine, read-only newer formats, profile preservation, a history copy in the same transaction as each change, Layout history & recovery, untrusted imports and stable ID tables. Contracts layouts.preservation.write, .history, .import and .stableIds; controlled mutant layouts.restore5111.lossyWrite restores the 5.1.11 write and is caught. Packaged Android and Windows acceptance of 5.1.12 is recorded with the release."
     },
     {
       "id": "CP-O",
       "title": "Checkpoint O — Future Custom layout reconciliation",
       "source": "Original 2.4.1A, checkpoint O",
       "stage": "2.4.1A4",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.11: a part added by an update appears in its default place on a customized screen; there is no custom layout reconciliation.",
+      "acceptance": "As assigned in Prompt 2.4.1A4 (shared reconciliation foundation with fixtures, new-feature policies, never rearrange, mandatory controls, no permission grants).",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/moduleSurfaces.ts",
+        "src/core/layout/customLayoutReconciliation.ts",
+        "src/components/Settings/center/LayoutPanels.tsx",
+        "tests/layoutReconciliation241A4.test.ts",
+        "tests/layoutUi241A4.test.tsx",
+        "docs/development-program/LAYOUT_MIGRATION_PROTECTION.md"
+      ],
+      "notes": "New parts follow a saved policy (menu by default, add myself, hidden, recommended where it fits) against a frozen 5.1.12 baseline; the reconciliation foundation for the Custom Layout Editor (Prompt 2.6) is verified by fixtures. Contracts layouts.newParts.discovery and layouts.customReconciliation; controlled mutant layouts.restore5111.newPartsAppear restores 5.1.11 and is caught. Packaged Android and Windows acceptance of 5.1.12 is recorded with the release."
     },
     {
       "id": "CP-P",
       "title": "Checkpoint P — Layout Explorer synchronization",
       "source": "Original 2.4.1A, checkpoint P",
       "stage": "2.4.1A4",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.11: the Layout Explorer compares modules and modes; it cannot say how to reach a given feature in a layout.",
+      "acceptance": "As assigned in Prompt 2.4.1A4 (Layout Explorer derived from the registries; help links pending until Prompts 2.4.1A9 and 2.4.1A10).",
+      "status": "verified",
+      "evidence": [
+        "src/core/layout/featureAccess.ts",
+        "src/components/Settings/center/LayoutFeatureFinder.tsx",
+        "src/components/Settings/center/LayoutExplorer.tsx",
+        "tests/layoutUi241A4.test.tsx",
+        "docs/development-program/LAYOUT_MIGRATION_PROTECTION.md",
+        "src/core/layout/featureDigest.generated.ts",
+        "scripts/features/feature-digest.ts"
+      ],
+      "notes": "Layout Explorer → Find a feature answers for every registered feature in every layout from the registries alone, through a digest generated from the feature registry at build time (the application never imports the registry; the features check refuses a stale digest); help links are pending until the Help Center. Contract layouts.featureAccess. Packaged Android and Windows acceptance of 5.1.12 is recorded with the release."
     },
     {
       "id": "CP-Q",
@@ -482,11 +507,17 @@
       "title": "Checkpoint AJ — Customization-safe UI integration and responsive placement",
       "source": "Original 2.4.1A, checkpoint AJ",
       "stage": "2.4.1A4",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.11: placements are lists of allowed places; the Computer module frame opens its widgets panel by the window width.",
+      "acceptance": "As assigned in Prompt 2.4.1A4 (placement contracts, container-aware rendering, new items to discovery, recommended placement only with permission, a summary and undo, responsive validation at 150% and 200% text, no generic substitution).",
+      "status": "verified",
+      "evidence": [
+        "src/core/layout/placementContracts.ts",
+        "src/components/Common/ModuleFrames.tsx",
+        "tests/layoutReconciliation241A4.test.ts",
+        "tests/layoutUi241A4.test.tsx",
+        "docs/development-program/LAYOUT_MIGRATION_PROTECTION.md"
+      ],
+      "notes": "Every action, widget and screen part has a placement contract; placement follows the measured container, text scaling widens what a part needs, and a part that does not fit falls back to its menu or page with a reason. Contract layouts.placement.contracts; controlled mutant layouts.restore5111.windowWidth restores 5.1.11 and is caught. Packaged Android and Windows acceptance of 5.1.12 is recorded with the release."
     },
     {
       "id": "CP-AK",
@@ -1519,9 +1550,15 @@
       "stage": "2.4.1A4",
       "baseline": "Every release with automatic downloads (since Prompt 1.10C): with Only on Wi-Fi or Ethernet on, the default, the Windows app reports no connection type, so an automatic download waits for Wi-Fi indefinitely.",
       "acceptance": "With the default preferences, an automatic download starts on Windows on a working unmetered connection, or the page states a real reason; a regression test covers an unknown connection type; packaged acceptance on an isolated Windows profile.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": "Not part of 5.1.11: found after its candidates were accepted and published. Manual Download Update works, and a verified download then installs automatically at the next start. Assigned to the next release, 2.4.1A4 (5.1.12), unless the owner authorizes an earlier maintenance release."
+      "status": "implemented",
+      "evidence": [
+        "desktop/network.cjs",
+        "src/core/networkInfo.ts",
+        "src/core/softwareUpdatePlatforms.ts",
+        "src/core/softwareUpdateManager.ts",
+        "tests/networkDetection241A4.test.ts"
+      ],
+      "notes": "Not part of 5.1.11: found after its candidates were accepted and published. Manual Download Update works, and a verified download then installs automatically at the next start. Assigned to the next release, 2.4.1A4 (5.1.12), unless the owner authorizes an earlier maintenance release. Prompt 2.4.1A4: root cause: Chromium on Windows reports no navigator.connection.type, so the Windows adapter reported unknown and the Wi-Fi-only rule held forever. Windows is now asked through a fixed WinRT query on demand (cached 15 s, fresh at most every 2 s, 5 s timeout, no polling); unknown and unavailable never count as Wi-Fi and hold with the reason; a waiting download decides again on connection changes; sync and Music use the same rule. Controlled mutants network.restore5111.windowsNotAsked and network.restore5111.unknownAsWifi restore 5.1.11 and are caught. Verified status follows packaged Windows acceptance of 5.1.12."
     }
   ]
 }

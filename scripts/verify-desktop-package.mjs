@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const REQUIRED = ['main.cjs', 'preload.cjs', 'storageIdentity.cjs', 'secureVault.cjs', 'updater.cjs', 'updateVerifier.cjs', 'web/index.html'];
+const REQUIRED = ['main.cjs', 'preload.cjs', 'storageIdentity.cjs', 'secureVault.cjs', 'updater.cjs', 'network.cjs', 'updateVerifier.cjs', 'web/index.html'];
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'desktop');
 const releaseDir = path.resolve(process.argv[2] || path.join(desktopDir, 'release'));
 const requireFromDesktop = createRequire(path.join(desktopDir, 'package.json'));

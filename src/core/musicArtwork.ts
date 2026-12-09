@@ -42,8 +42,8 @@ import {
 import {
   getDesktopOfflineBridge,
   getNativeOfflinePlugin,
-  isWifiConnectionAvailable,
   makeOfflineKey,
+  musicWifiOnlyHold,
   offlineMusicDb,
   offlineMusicManager,
   registerOfflineArtworkHooks,
@@ -1729,7 +1729,7 @@ class MusicArtworkManager {
     const wifiBlocked =
       Boolean(opts.respectWifiPreference) &&
       Boolean(opts.settings?.musicConfig?.wifiOnlyDownloads) &&
-      !isWifiConnectionAvailable();
+      (await musicWifiOnlyHold()) !== null;
     const allowNetwork = isOnline && !wifiBlocked;
 
     let completedGroups = 0;

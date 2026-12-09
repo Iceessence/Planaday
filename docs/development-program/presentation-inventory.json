@@ -9,7 +9,7 @@
   "sheet": 57,
   "confirm": 7,
   "menu": 5,
-  "dialog": 44
+  "dialog": 45
  },
  "entries": [
   {
@@ -2660,6 +2660,7 @@
     "src/components/Settings/SoftwareUpdatesPanel.tsx",
     "src/components/Settings/StorageDiagnosticsPanel.tsx",
     "src/components/Settings/center/CenterPanels.tsx",
+    "src/components/Settings/center/LayoutHistoryPanel.tsx",
     "src/components/Settings/center/LayoutPanels.tsx",
     "src/components/Settings/center/SettingControl.tsx",
     "src/components/Settings/center/SettingsCenter.tsx",
@@ -2806,6 +2807,13 @@
      "component": "state",
      "label": "updates",
      "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/dialog:restore-this-layout",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Restore this layout?",
+     "file": "src/components/Settings/center/LayoutHistoryPanel.tsx"
     },
     {
      "id": "settings/dialog:LayoutPanels-dialog-1",

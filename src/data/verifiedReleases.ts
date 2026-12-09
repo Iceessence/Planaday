@@ -28,6 +28,7 @@ export const VERIFIED_CHANNEL_HISTORY: readonly VerifiedChannelEntry[] = Object.
   { sequence: 15, version: '5.1.8', issued: '2026-12-08T01:26:50Z' },
   { sequence: 16, version: '5.1.9', issued: '2026-12-08T06:38:25Z' },
   { sequence: 17, version: '5.1.10', issued: '2026-12-08T20:04:39Z' },
+  { sequence: 18, version: '5.1.11', issued: '2026-12-09T05:50:40Z' },
 ]);
 
 /** The first sequence that named each version. */

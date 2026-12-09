@@ -38,6 +38,7 @@ import { boundPaths, NON_SETTING_FIELDS } from '../../src/core/registry/settings
 import { createDefaultSettings, type DeviceLocalPrefs } from '../../src/core/db';
 import { adoptionPlan, classifyChanges, contractProblems, integrityProblems, renderAdoptionPlanDoc, renderContractsDoc, scanTests, statementProblems, taggedTests } from './behavior-tools';
 import { BEHAVIOR_CONTRACTS } from '../../src/core/registry/behaviorContracts';
+import { FEATURE_DIGEST_FILE, renderFeatureDigest } from './feature-digest';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const SCAFFOLD = 'SCAFFOLD';
@@ -604,6 +605,8 @@ export const GENERATED_DOCS = {
   // Prompt 2.4.1A3
   'docs/development-program/BEHAVIOR_CONTRACTS.md': () => renderContractsDoc(ROOT),
   'docs/development-program/FEATURE_ADOPTION_PLAN.md': () => renderAdoptionPlanDoc(readAdoption() ?? { actions: [], settings: [], widgets: [] }),
+  // Prompt 2.4.1A4: the registry digest the Layout Explorer reads (the application never imports the registry).
+  [FEATURE_DIGEST_FILE]: () => renderFeatureDigest(),
 } as const;
 
 /** Generated documents whose committed copy differs from what the registries produce now. */

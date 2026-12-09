@@ -9,7 +9,7 @@ import { useApp } from '../AppContext';
 import { capabilityForPresentation, type PresentationModeId } from '../presentationMode';
 import type { AppSettings, NavView } from '../types';
 import { layoutModuleForView, type LayoutModuleId } from './layoutModules';
-import { resolveCustomization, resolveModuleLayout, type LayoutSource, type ModuleCustomization, type ResolvedLayout } from './layoutPrefs';
+import { DEFAULT_NEW_COMPONENT_POLICY, resolveCustomization, resolveModuleLayout, type LayoutSource, type ModuleCustomization, type NewComponentPolicy, type ResolvedLayout } from './layoutPrefs';
 
 export interface ModulePresentation {
   view: NavView;
@@ -22,6 +22,8 @@ export interface ModulePresentation {
   /** The application shell's presentation. */
   shellMode: PresentationModeId;
   customization: ModuleCustomization;
+  /** Prompt 2.4.1A4: where parts added by an update go when this screen is customized. */
+  newComponentPolicy: NewComponentPolicy;
 }
 
 const ModulePresentationContext = createContext<ModulePresentation | null>(null);
@@ -35,11 +37,12 @@ export function useResolvedModulePresentation(view: NavView): ModulePresentation
       ? resolveModuleLayout(layoutInput, module)
       : { mode: presentationMode ?? 'advanced', source: 'device-default', skipped: [] };
     if (!layoutInput) {
-      return { view, module, mode: resolved.mode, source: resolved.source, skipped: [], shellMode: resolved.mode, customization: {} };
+      return { view, module, mode: resolved.mode, source: resolved.source, skipped: [], shellMode: resolved.mode, customization: {}, newComponentPolicy: DEFAULT_NEW_COMPONENT_POLICY };
     }
     return {
       view, module, mode: resolved.mode, source: resolved.source, skipped: resolved.skipped, shellMode: presentationMode,
       customization: resolveCustomization(layoutInput, module, resolved.mode),
+      newComponentPolicy: layoutInput.context.newComponentPolicy ?? DEFAULT_NEW_COMPONENT_POLICY,
     };
   }, [layoutInput, module, presentationMode, view]);
 }
