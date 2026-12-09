@@ -2,6 +2,29 @@
 
 ## Active handoff
 
+**Prompt 2.4.1A3 (behavioral feature preservation and automatic installation reliability) is published as [5.1.11](https://github.com/Iceessence/Planaday/releases/tag/v5.1.11-rc.1) and is AI Verified on the Verified channel at sequence 18.**
+
+- **Builds.** All three come from `aa61b6a` (`aa61b6a079643611ff0dd63885e849c731589a04`):
+  - signed Android **`5270`** (certificate `b380fd46…`, `minSdk 23`, `compileSdk 37`, `targetSdk 37`, SHA-256 `19ef9392…`, `6,331,921` B);
+  - the Windows x64 portable (SHA-256 `ff103b9f…`, `113,081,649` B);
+  - Docker `sha256:bd5e8a28…`.
+- **Delivered.**
+  - A2-FIX-1 ([D-A2-003](DEFECT_INVENTORY.md#d-a2-003-automatic-installation-is-skipped-when-software-updates-opens-during-start-up)): automatic installation is decided once per start when both the stored update state and the readiness check are ready, in either order, with no added delay. Every earlier protection still applies, and Cancel stays final for that start.
+  - Checkpoints H–K ([behavior preservation](BEHAVIOR_PRESERVATION.md), ADR-030): 21 behavioral contracts covering all 20 registered features, with independent oracles, 124 tagged tests and 43 controlled mutants that CI must kill ([contracts](BEHAVIOR_CONTRACTS.md)). The capability manifest and the trusted gate now cover feature detail, contracts, test protection and safeguards, and fail a reduction unless an approved retirement names it. These rules judge 5.1.12 and later.
+  - Six more features registered. Every remaining action, setting and widget has a stage in the [feature adoption plan](FEATURE_ADOPTION_PLAN.md).
+  - CI runs the suite in two parts, the six scale budgets alone after the rest ([D-A3-001](DEFECT_INVENTORY.md#d-a3-001-the-windows-ci-job-failed-a-scale-budget-when-other-test-files-loaded-the-runner)).
+- **Verified.**
+  - Vitest: 162 files, 1,690 tests. Of the 21 A2-FIX-1 regression tests, 11 fail on the 5.1.10 sources.
+  - Native CI: 10/10 jobs; interaction audit 26 configurations, 2,625 view runs, 12,438 checks, 0 findings.
+  - Docker: 3,434/3,434 across 42 baselines.
+  - Packaged upgrades from published 5.1.10 on two Android 17 emulators and an isolated Windows profile kept all data, alarms, permissions, a remembered sign-in, a downloaded track and an attachment. The packaged Windows rollback to 5.1.10 and back kept everything, so `schemaChanges` stays `false`.
+  - The corrected early-opening order on isolated test-trust Windows builds of the candidate, with the 5.1.10 test build as the negative control.
+  - AI Verified promotion at sequence 18 without approval, the signed manifest checked with the production verifier, and live in-app updates from published 5.1.10 on a disposable emulator and isolated Windows profiles, including automatic installation after a manual download. That check found [D-A3-002](DEFECT_INVENTORY.md#d-a3-002-automatic-downloads-on-windows-wait-for-wi-fi-when-the-connection-type-is-unknown).
+  - Performance: no start-up difference from 5.1.10, 5.1.9 or 5.1.7 and no improvement claimed ([performance baseline](PERFORMANCE_BASELINE.md#prompt-241a3-comparison-with-5110-519-and-517-5111)).
+- **Not done.** D-A3-002 (assigned to `2.4.1A4`), A2-SUP-5 (`2.4.1A8`), adoption of 45 actions, 103 settings and 15 widgets (`2.4.2`–`2.4.8`), owner physical-device testing, and the owner's own Personally Verified records (an AI developer never creates one).
+
+[Phase record](phases/02.md#prompt-241a3--5111-release) · [Verification](TESTING_AND_VERIFICATION.md#prompt-241a3-verification) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a3--5111) · [Known issues](KNOWN_ISSUES.md)
+
 **Prompt 2.4.1A2 (universal feature architecture and interaction audit reliability) is published as [5.1.10](https://github.com/Iceessence/Planaday/releases/tag/v5.1.10-rc.1) and is AI Verified on the Verified channel at sequence 17.**
 
 - **Builds.** All three come from `dddaec9` (`dddaec9110c4e26378bea726230f30753d9d5caf`):
@@ -24,36 +47,36 @@
 
 [Phase record](phases/02.md#prompt-241a2--5110-release) · [Verification](TESTING_AND_VERIFICATION.md#prompt-241a2-verification) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a2--5110) · [Known issues](KNOWN_ISSUES.md)
 
-**Prompt 2.4.1A3 handoff.** Not started. It needs separate owner authorization. Target **`5.1.11`**: the permanent feature preservation engine, Checkpoints H–K in the [requirements matrix](REQUIREMENTS_MATRIX.md), and the correction of D-A2-003 (A2-FIX-1). The full text is in the private assignment.
+**Prompt 2.4.1A4 handoff.** Not started. It needs separate owner authorization. Target **`5.1.12`**: layout migration and customization protection, as the private assignment describes. It also carries A3-FIX-1, the correction of D-A3-002, unless the owner authorizes an earlier maintenance release.
 
 - **Versions.**
-  - `5.1.8`, `5.1.9` and `5.1.10` are occupied; A3 releases **`5.1.11`**, and later assignments follow the reconciled schedule (`2.4.1A4`–`2.4.1A11` at `5.1.12`–`5.1.19`, `2.4.2`–`2.7.2` at `5.1.20`–`5.1.39`).
+  - `5.1.8`–`5.1.11` are occupied. A4 releases **`5.1.12`**. Then `2.4.1A5`–`2.4.1A11` use `5.1.13`–`5.1.19`, `2.4.2`–`2.7.2` use `5.1.20`–`5.1.39`, and `2.8` completes Consolidated Prompt 02 at `5.2.0`.
   - `versioning.completedConsolidatedPrompt` stays `1` until `2.8` releases `5.2.0`.
 - **Start state.**
-  - `main` holds the 5.1.10 records: acceptance (`release/acceptance/5.1.10.json`), channel input (`release/channel/inputs/5.1.10.json`), checkpoint (`release/checkpoints/5.1.10.json`) and capability baseline (`release/baselines/manifests/5.1.10.json`).
-  - `release/docker-baselines.json` holds 42 historical images, 5.1.10 included.
-  - The Verified channel names 5.1.10 at sequence 17.
-  - The push CI of the 5.1.10 records commit `6b1ae23` ([native 48155099448](https://github.com/Iceessence/Planaday/actions/runs/48155099448), [Docker 48155099582](https://github.com/Iceessence/Planaday/actions/runs/48155099582)) passed, including the `capability-gate` job: the first proof of the corrected gate (D-A2-002, [verification](TESTING_AND_VERIFICATION.md#prompt-241a2-verification)).
+  - `main` holds the 5.1.11 records: acceptance (`release/acceptance/5.1.11.json`), channel input (`release/channel/inputs/5.1.11.json`), checkpoint (`release/checkpoints/5.1.11.json`) and capability baseline (`release/baselines/manifests/5.1.11.json`).
+  - `release/docker-baselines.json` holds 43 historical images, 5.1.11 included.
+  - The Verified channel names 5.1.11 at sequence 18.
+  - The push CI of the 5.1.11 records commit is the first run of the trusted 5.1.11 gate code with the behavioral rules; its result is in the [verification record](TESTING_AND_VERIFICATION.md#prompt-241a3-verification).
   - Start with `npm run release:status`.
+- **The behavioral gate now judges every candidate.** A 5.1.12 candidate is compared with the 5.1.11 baseline: removing a feature, capability, contract, tagged test, mutant or safeguard, or weakening a status, fails unless an approved retirement names it ([behavior preservation §3–§4](BEHAVIOR_PRESERVATION.md#3-reduction-rules)). A new feature needs a contract with tagged tests and a mutant (`npm run features -- check` and `-- mutate`).
 - **Promotion.** Automatic once AI Verified: `npm run release:promote -- --tag <tag>`, no owner approval (GOV-2026-12-07). The channel input must carry the verification report (`verification`, 11 sections, physical-device testing `pending`) and grouped notes (`releaseNotes`). After promotion, record the capability baseline ([capability baselines §6](CAPABILITY_BASELINES.md#6-recording-the-next-baseline)) and verify the live in-app update.
 - **Personally Verified.** Never create, imply or fabricate one: in packaged apps run only the negative control (a scripted click must be refused). Cross-device sync of these records is a future requirement ([future dependencies](FUTURE_DEPENDENCIES.md)).
 - **Requirements.**
-  - 39 requirements are deferred to their authorized stages; A3 owns Checkpoints H, I, J and K and A2-FIX-1.
-  - A new feature, action, setting or widget needs a feature in the registry (`npm run features -- check`); the adoption baseline may only shrink.
-  - Each stage updates `release/policy/requirements.json` and regenerates the matrix (`node scripts/policy/requirements-report.mjs`).
+  - A4 owns its private checkpoints and A3-FIX-1. Each stage updates `release/policy/requirements.json` and regenerates the matrix (`node scripts/policy/requirements-report.mjs`).
+  - The adoption baseline may only shrink (`npm run features -- adoption --write`).
 - **Carried work.** Tracked in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md):
-  - D-A2-003, automatic installation skipped when Software Updates opens during start-up (A2-FIX-1, `2.4.1A3`);
+  - D-A3-002, automatic downloads on Windows wait for Wi-Fi when the connection type is unknown (A3-FIX-1, `2.4.1A4`);
   - the maximum alarm ringing duration and missed-alarm handling (A2-SUP-5, `2.4.1A8` at `5.1.16`, with owner decisions listed in [future dependencies](FUTURE_DEPENDENCIES.md));
   - the injectable clock requirements VC-1–VC-6 ([future dependencies](FUTURE_DEPENDENCIES.md));
-  - adoption of 46 actions, 105 settings and 17 widgets into features;
+  - adoption of 45 actions, 103 settings and 15 widgets into features ([adoption plan](FEATURE_ADOPTION_PLAN.md));
   - the open performance observations (Chores navigation, Phone settings search);
-  - physical-device testing of 5.1.7, 5.1.8, 5.1.9 and 5.1.10;
+  - physical-device testing of 5.1.7–5.1.11;
   - the owner's visual review of the design system (`REDESIGN_ACCEPTANCE.md` §9);
   - the interaction audit limits;
   - the `0/310` five-mode redesign gate (`2.4.2`–`2.4.9`);
   - the open settings fields;
   - the deferred items of earlier prompts.
-- **Test environment.** On Android 17 AOSP software-GPU emulators, `system_server`'s `TaskSnapshotPersister`, `DisplayRotation` (`user_rotation 1`), and `/system/bin/screencap` abort on `hasReadColorBufferDma`; use `adb shell wm size 2400x1080` → `wm size reset` for landscape checks, allow `service check package`/`activity`/`notification` to settle after installs or `am force-stop`, use `dumpsys notification --noredact` for native notification inspection, and use WebView DevTools `Page.captureScreenshot` for UI captures. Always distinguish `DeadSystemException` caused by the emulator `system_server` abort from actual Planaday application crashes (per crash block). For a download from a loopback fixture server on the emulator, use `adb reverse tcp:<port> tcp:<port>` and `http://127.0.0.1:<port>`; `10.0.2.2` timed out. Packaged Windows checks run the portable with `--user-data-dir` on an isolated profile, never `%APPDATA%\planaday-desktop`. Only one Planaday Windows instance runs at a time (the fixed storage origin port), closing its window hides it to the tray, and the update helper restarts it without `--remote-debugging-port`: stop that instance's own process, then relaunch with the port. For packaged automatic-installation checks, stay off Software Updates for the first 15 seconds after start (D-A2-003) and use an isolated copy of both the program and the profile, because a successful installation replaces the program.
+- **Test environment.** On Android 17 AOSP software-GPU emulators, `system_server`'s `TaskSnapshotPersister`, `DisplayRotation` (`user_rotation 1`), and `/system/bin/screencap` abort on `hasReadColorBufferDma`; use `adb shell wm size 2400x1080` → `wm size reset` for landscape checks, allow `service check package`/`activity`/`notification` to settle after installs or `am force-stop`, use `dumpsys notification --noredact` for native notification inspection, and use WebView DevTools `Page.captureScreenshot` for UI captures. Always distinguish `DeadSystemException` caused by the emulator `system_server` abort from actual Planaday application crashes (per crash block). For a download from a loopback fixture server on the emulator, use `adb reverse tcp:<port> tcp:<port>` and `http://127.0.0.1:<port>`; `10.0.2.2` timed out. Packaged Windows checks run the portable with `--user-data-dir` on an isolated profile, never `%APPDATA%\planaday-desktop`. Only one Planaday Windows instance runs at a time (the fixed storage origin port), closing its window hides it to the tray, and the update helper restarts it without `--remote-debugging-port`: stop that instance's own process, then relaunch with the port. For packaged automatic-installation checks use an isolated copy of both the program and the profile, because a successful installation replaces the program. Until D-A3-002 is fixed, start the download by hand on Windows. A release older than 5.1.11 still needs Software Updates left closed for the first 15 seconds (D-A2-003). To test update behavior before publication, build a test-trust portable (`VITE_PLANADAY_UPDATE_TEST_TRUST`) and serve a disposable signed test channel on loopback; such a build labels itself as a test build and the package verifier refuses it.
 
 **Maintenance assignment 2.4.1A1-M1 (owner policy amendment GOV-2026-12-07: AI Verified and Personally Verified) is published as [5.1.9](https://github.com/Iceessence/Planaday/releases/tag/v5.1.9-rc.1) and is AI Verified on the Verified channel at sequence 16.**
 

@@ -1,5 +1,15 @@
 # Database migrations
 
+## Prompt 2.4.1A3 compatibility (5.1.11)
+
+Planaday `5.1.11` makes **no database, storage or sync change**. `dayplana-v2` stays at IndexedDB v30, `planaday-software-updates` at version 2 with the same preferences and state format, the other device-local databases at their 5.1.10 versions, and the server SQLite schemas and sync protocol `2` are unchanged. The release input records `migration.schemaChanges: false`.
+
+- **Automatic installation (`src/core/softwareUpdateManager.ts`):** the corrected decision order reads and writes the same stored update state as 5.1.10; it adds no field.
+- **Behavioral contracts, oracles and mutation tools:** build-time and test-only files. The app does not import them and stores nothing from them.
+- **Rollback:** the packaged Windows rollback ran published 5.1.10 on the profile 5.1.11 had upgraded. It read data identical to 5.1.11's except the application version, and the return to 5.1.11 found everything again. Docker rollback to 5.1.10 is a digest change covered by the 42-baseline Docker matrix.
+
+Verified by signed Android 17 (`5.1.10 (5265) → 5.1.11 (5270)`) on two disposable emulators, the Windows 11 portable on an isolated profile created by 5.1.7, and live in-app updates through Software Updates at Verified sequence 18 on both platforms (a disposable Android 17 emulator and two isolated Windows profiles, one by Update & Restart and one by automatic installation after a manual download), preserving the storage origins, IndexedDB v30, settings, records, pending changes, a synthetic remembered sign-in, an attachment, a downloaded track, alarms, permissions and the update database. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a3-verification)
+
 ## Prompt 2.4.1A2 compatibility (5.1.10)
 
 Planaday `5.1.10` makes **no database, storage or sync change**. `dayplana-v2` stays at IndexedDB v30, `planaday-software-updates` at version 2, the other device-local databases at their 5.1.9 versions, and the server SQLite schemas and sync protocol `2` are unchanged. The release input records `migration.schemaChanges: false`.

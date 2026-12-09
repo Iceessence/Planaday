@@ -342,6 +342,14 @@ presentation comes from the registries and is not discovered by the audit ([beha
 anything, a failed `@cleanup` and a failed `@alarm-ring` are findings, so none occurred. This run wrote no detailed
 report, so the per-workflow cleanup counts are in the CI report of the release commit, recorded in the
 [phase record](phases/02.md).
+
+**CI gate (release commit `aa61b6a`, [native run 48215843068](https://github.com/Iceessence/Planaday/actions/runs/48215843068), three shards):** 26 configurations,
+2,625 view runs, 12,438 checks and 0 findings. Each of 732 workflow runs was followed by a cleanup check; 146 needed one
+and removed 311 records of 23 types, with 12 fixture restorations and nothing left. `@cleanup` was empty in all 12
+workflow configurations, and `@alarm-ring` rang a planted alarm in all five layouts 252–589 ms after its minute. The
+view runs and findings match the local run. The check total is 44 lower: as in earlier releases, check counts differ
+slightly between the Linux runner and the development computer. Per-configuration counts were not compared.
+
 ## Not exercised
 
 - Native Android keyboard, IME composition, predictive Back animation, notification permissions and app lifecycle

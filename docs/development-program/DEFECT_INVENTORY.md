@@ -1,6 +1,6 @@
 # Defect inventory
 
-This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08, OWNER-FIX-09, maintenance 2.4.1A1-M1 and Prompt 2.4.1A2) and of
+This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08, OWNER-FIX-09, maintenance 2.4.1A1-M1, Prompt 2.4.1A2 and Prompt 2.4.1A3) and of
 how each one was corrected. Add new audit findings here with the next free identifier. Never reuse or renumber an
 identifier.
 
@@ -62,6 +62,8 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-A2-002 | The push CI of every records commit after a promotion failed its capability gate | Release policy gate (CI) | Not applicable | S4 | Fixed; takes effect when 5.1.10 is the Verified baseline |
 | D-A2-003 | Automatic installation is skipped when Software Updates opens during start-up | Software Updates (Windows) | All | S3 | Fixed in 5.1.11 |
 | D-A3-001 | The Windows CI job failed a scale budget when other test files loaded the runner | CI test jobs | Not applicable | S4 | Fixed in the 5.1.11 release source |
+| D-A3-002 | Automatic downloads on Windows wait for Wi-Fi when the connection type is unknown | Software Updates (Windows) | All | S3 | Open; assigned to 2.4.1A4 (5.1.12) as A3-FIX-1 |
+| D-A3-003 | A pinned-alarm test compared a "past" snooze with a later clock reading | Tests (alarm pins) | Not applicable | S4 | Fixed in the 5.1.11 records commit (test only) |
 
 ## Entries
 
@@ -747,3 +749,47 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   Together they are exactly the suite of `npm test`. No budget, assertion, timeout or Vitest setting changed. The job was not rerun to get a pass.
 - **Regression test:** `tests/ciSuiteSplit241A3.test.ts` checks that both CI test jobs use the runner. It also checks that part 1 excludes exactly the listed files, part 2 runs exactly them, and each file measures a wall-clock budget. The release preflight refuses a test job that no longer runs the complete suite, with a negative control in `tests/releaseEngineering110g.test.ts`.
 - **Status:** Fixed in the 5.1.11 release source.
+
+### D-A3-002 Automatic downloads on Windows wait for Wi-Fi when the connection type is unknown
+
+- **Where:** Settings → Software Updates on Windows, with "Download new versions automatically" on and "Only on Wi-Fi
+  or Ethernet" on, its default. Present in every release with automatic downloads (since Prompt 1.10C); 5.1.11 is
+  unchanged.
+- **Found:** Prompt 2.4.1A3 live update acceptance, on an isolated profile running published 5.1.10 with automatic
+  download and automatic installation on. The app found AI Verified 5.1.11 at sequence 18 at start-up and then showed
+  "Automatic download waiting: Waiting for Wi-Fi." on a working connection.
+- **Reproduction:** On Windows, turn on automatic downloads and leave "Only on Wi-Fi or Ethernet" on. Start Planaday
+  while a newer verified release is available.
+- **Actual:** No automatic download. The page says it is waiting for Wi-Fi, whatever the connection.
+- **Expected:** An automatic download on a working, unmetered connection, or a waiting reason that is true.
+- **Root cause:** The Windows app takes the connection type from the browser's `navigator.connection.type`
+  (`browserEnvironment()` in `src/core/softwareUpdatePlatforms.ts`). Desktop Chromium does not report it, so the type
+  is `unknown`. `automaticDownloadBlocker()` in `src/core/softwareUpdate.ts` accepts only `wifi` or `ethernet`
+  while the preference is on.
+- **Severity and impact:** S3. With the default preferences, a Windows app never downloads an update by itself, so
+  automatic installation happens only after a manual Download Update. Manual download, Update & Restart, automatic
+  installation of a verified download and every other platform are not affected. Earlier packaged checks of automatic
+  installation (A2-SUP-6 and this assignment) started from a manual download, which is why they did not show it.
+- **Data loss:** None.
+- **Workaround:** Press Download Update in Software Updates. Planaday then installs the verified download automatically
+  at the next start. Turning off "Only on Wi-Fi or Ethernet" also lets the automatic download run.
+- **Correction:** Not in 5.1.11, whose candidates were accepted and published before it was found. Requirement
+  A3-FIX-1, assigned to the next release, Prompt 2.4.1A4 (5.1.12), unless the owner authorizes an earlier maintenance
+  release. A correction needs the connection type from a source that knows it, or a documented rule for an unknown
+  type, plus a regression test and packaged acceptance.
+- **Status:** Open.
+
+### D-A3-003 A pinned-alarm test compared a "past" snooze with a later clock reading
+
+- **Where:** `tests/alarmPins241A1.test.tsx`, "a snooze that rings first is what the pin shows". The application is not
+  affected.
+- **Found:** Push CI of the channel-input commit `17bb243`: the test job of the Docker workflow
+  ([run 48238714061](https://github.com/Iceessence/Planaday/actions/runs/48238714061)) failed this one test (1 of
+  1,696). The native run of the same commit passed it, and the commit changed only two JSON records.
+- **Root cause:** The test reads `now` once, then builds the snooze that should already be past from a second reading,
+  `Date.now() - 1`. When 2 ms or more pass between the two readings on a loaded runner, that snooze lies after `now`,
+  and `describePinnedAlarms()` correctly treats it as pending.
+- **Severity and impact:** S4. A false failure of a required test job; nothing was published from that commit.
+- **Correction:** The 5.1.11 records commit builds the past snooze from the same reading (`now.getTime() - 1`). The
+  assertion and its expected value are unchanged. The job was not rerun to get a pass.
+- **Status:** Fixed (test only; no application change).

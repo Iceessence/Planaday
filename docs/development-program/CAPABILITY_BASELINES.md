@@ -118,6 +118,21 @@ The CI job `capability-gate` runs `verify` on every push.
 | Regeneration | Reproduced byte for byte from the tag (`baseline.mjs verify --regenerate`, together with 5.1.7, 5.1.8 and 5.1.9) |
 | Records commit | The first one the corrected rule judges ([D-A2-002](DEFECT_INVENTORY.md#d-a2-002-the-push-ci-of-every-records-commit-after-a-promotion-failed-its-capability-gate)); see the exception in section 3 |
 
+### The 5.1.11 baseline (recorded 2026-12-08, after AI Verified promotion)
+
+| Field | Value |
+| --- | --- |
+| Tag | `v5.1.11-rc.1` (Prompt 2.4.1A3) |
+| Source commit | `aa61b6a079643611ff0dd63885e849c731589a04` |
+| Manifest SHA-256 | `4c8672c359a1ba879269e2891d001be2e194e87cfbf5221a73d66190c7f40081`, equal to the release's `capability-manifest.json` |
+| Published `SHA256SUMS.txt` SHA-256 | `cd1582ed2e6dbfae15719c8341b4318a5615dd291f42aaaa8d81c0c28296217d` |
+| Android APK (version code 5270) | `19ef939203c8058f1a66f45e122cb963211b09e1d0a94240aded4d1f8ab765c2` |
+| Windows portable | `ff103b9f89c69998855477327f3a9ab8aa1c873e36f10a842c102dd138027692` |
+| Verified channel | 5.1.11, sequence 18 (AI Verified, GOV-2026-12-07) |
+| Counts | 7 presentations, 59 modules, 62 views, 56 actions, 125 settings, 19 widgets, 44 surfaces, **20 features** with 69 keyed sub-capabilities, 20 accessibility statements and 20 detail entries, **21 contracts**, test protection and 5 safeguard groups (the first baseline with behavioral categories), 23 Settings Center categories, 10 containers, 445 nested pieces, 100 record types, 3 database versions, 12 critical workflows, 162 test files, 4 workflows, 155 documents. Against 5.1.10 the capability gate reported 0 removed, 31 changed and 12 added. |
+| Regeneration | Reproduced byte for byte from the tag (`baseline.mjs verify --regenerate`, together with 5.1.7, 5.1.8, 5.1.9 and 5.1.10) |
+| Records commit | The first one judged by the trusted 5.1.11 code, which has the behavioral reduction rules ([behavior preservation](BEHAVIOR_PRESERVATION.md#3-reduction-rules)) |
+
 ## 3. Integrity: a candidate cannot redefine its own baseline
 
 - **Append-only, judged by the trusted copy.** The policy gate reads `index.json` from the last Verified release's tag and from the candidate. Every trusted entry must be present and byte-identical in the candidate. A candidate may add entries only for versions before its own, so a release never records its own baseline. **One exception (from 5.1.10, D-A2-002):** the records commit of the Verified release may add that release's own entry, and only when the candidate keeps that version and the entry names its tag, its source commit and the SHA-256 of the manifest the gate regenerates from the Verified tag itself. Anything else is refused as before; there is no records-only path that skips a check. Every manifest must match its hash and name its own release.
@@ -129,7 +144,7 @@ The CI job `capability-gate` runs `verify` on every push.
 
 The gate compares every candidate with:
 
-1. **The Verified release's baseline.** The release the signed channel names; 5.1.10 today.
+1. **The Verified release's baseline.** The release the signed channel names; 5.1.11 today.
 2. **The cumulative inventory.** The union of every recorded baseline, so a capability lost in any earlier release still fails.
 3. **The original requirements.** These are the [requirements matrix](REQUIREMENTS_MATRIX.md), checked by `tests/requirementsMatrix241A1.test.ts`.
 

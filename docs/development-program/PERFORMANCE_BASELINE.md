@@ -68,6 +68,15 @@ Measured December 8, 2026, 17:10–17:54 Pacific, on Windows 11 x64. These are h
 - Large-data runs (about 4,687 records), core calculations (`scripts/bench-core.ts`) and the 5.1.8 code paths (`scripts/bench-a1.ts`) were not repeated, because no code they exercise changed.
 - Physical Android and Windows hardware is pending with the owner's physical-device testing.
 
+### Prompt 2.4.1A3 CI timings (`5.1.11`, 42 baselines / 8 shards, `npm run ci:timings`)
+
+- **Native CI run (`48215843068` on `aa61b6a`):** **511 s wall**, `48 min` runner, `10` jobs, queue at most 3 s.
+  - Jobs: `preflight` 8 s, `capability-gate` 35 s, `windows-helper-tests` 105 s, signed `android-apk` (`5270`) 146 s, `windows-tests` 267 s, `desktop-windows` 276 s, `linux-tests` 294 s, and `interaction-audit` shards 482, 506 and 510 s.
+  - `linux-tests` now runs the complete suite in two parts (132 s) and then kills all 43 controlled mutants (134 s), so it is 137 s longer than in 5.1.10. `windows-tests` runs the suite in two parts (238 s), 89 s longer, because the six scale budgets now run alone after the rest (D-A3-001). Neither job is on the longest path; the interaction audit still is, and the wall time is 20 s shorter than 5.1.10's.
+  - These are single runs on shared runners. No timeout, budget or check was changed.
+- **Docker candidate push (`48215843061` on `aa61b6a`):** **281 s wall**, `31 min` runner, `12` jobs, 3,434 of 3,434 assertions across 42 baselines. Receiving and loading the candidate took about 24–51 s per shard (97–203 s for four shards in 5.1.10), and the shard runs 91–105 s.
+- **Image publication (`48238150043`, reusing the verified candidate):** **67 s wall**, `4 min` runner, first attempt.
+
 ## Prompt 2.4.1A2 comparison with 5.1.9 and 5.1.7 (5.1.10)
 
 Measured December 8, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.

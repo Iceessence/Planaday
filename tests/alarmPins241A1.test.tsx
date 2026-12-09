@@ -196,8 +196,9 @@ describe('what a pinned alarm shows (OWNER-FIX-04)', () => {
     const snoozeAt = Date.now() + 9 * 60_000;
     const [item] = describePinnedAlarms([alarmRecord('rep', 'Repeating', daily())], { rep: both.rep }, now, new Map([['rep', snoozeAt]]));
     expect(item).toMatchObject({ state: 'active', snoozed: true, nextFireMs: snoozeAt, dateIso: null });
-    // A snooze already past is ignored.
-    const [later] = describePinnedAlarms([alarmRecord('rep', 'Repeating', daily())], { rep: both.rep }, now, new Map([['rep', Date.now() - 1]]));
+    // A snooze already past is ignored. "Past" is relative to the `now` given to the function, not to a later clock
+    // reading, which on a loaded runner can be more than 1 ms after it (D-A3-003).
+    const [later] = describePinnedAlarms([alarmRecord('rep', 'Repeating', daily())], { rep: both.rep }, now, new Map([['rep', now.getTime() - 1]]));
     expect(later.snoozed).toBe(false);
   });
 

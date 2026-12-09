@@ -1423,13 +1423,14 @@
       "stage": "2.4.1A3",
       "baseline": "5.1.9 and 5.1.10: opening Software Updates within about 8 seconds of start starts the update manager before the automatic-installation guard is registered, so that start skips automatic installation without a notice.",
       "acceptance": "Automatic installation is scheduled, or its waiting reason shown, however soon Software Updates opens; a regression test covers the order; packaged acceptance on isolated Windows profiles.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "src/core/softwareUpdateManager.ts",
         "src/components/Settings/SoftwareUpdateBootstrap.tsx",
-        "tests/autoInstallLifecycle241A3.test.tsx"
+        "tests/autoInstallLifecycle241A3.test.tsx",
+        "release/acceptance/5.1.11.json"
       ],
-      "notes": "Fixed in 5.1.11: registering the readiness guard re-evaluates automatic installation, and the decision is idempotent, so the order of start-up and page opening no longer matters. The regression test fails on the 5.1.10 code (controlled mutant autoInstall.guardNotReevaluated restores it). Packaged Windows acceptance follows with the signed candidate."
+      "notes": "Fixed in 5.1.11: registering the readiness guard re-evaluates automatic installation, and the decision is idempotent, so the order of start-up and page opening no longer matters. The regression test fails on the 5.1.10 code (controlled mutant autoInstall.guardNotReevaluated restores it). Packaged acceptance on isolated Windows profiles with test-trust builds of the candidate source and a disposable test channel: opened 0.1 to 0.2 s after the page loaded, the countdown appeared, Cancel stayed final for that start, and a second start installed and verified the test update with identical data; the 5.1.10 test build showed no countdown. Published 5.1.10 then installed AI Verified 5.1.11 automatically on an isolated profile."
     },
     {
       "id": "A3-S1",
@@ -1510,6 +1511,17 @@
         "docs/development-program/FEATURE_ADOPTION_PLAN.md"
       ],
       "notes": "Every module is assigned to one stage from 2.4.2 to 2.4.8 with completion criteria; an unassigned module fails the check. The ratchet now stands at 45 actions, 103 settings and 15 widgets and can only shrink."
+    },
+    {
+      "id": "A3-FIX-1",
+      "title": "Correct D-A3-002: automatic downloads on Windows wait for Wi-Fi when the connection type is unknown",
+      "source": "Found in Prompt 2.4.1A3 live update acceptance, December 8, 2026",
+      "stage": "2.4.1A4",
+      "baseline": "Every release with automatic downloads (since Prompt 1.10C): with Only on Wi-Fi or Ethernet on, the default, the Windows app reports no connection type, so an automatic download waits for Wi-Fi indefinitely.",
+      "acceptance": "With the default preferences, an automatic download starts on Windows on a working unmetered connection, or the page states a real reason; a regression test covers an unknown connection type; packaged acceptance on an isolated Windows profile.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": "Not part of 5.1.11: found after its candidates were accepted and published. Manual Download Update works, and a verified download then installs automatically at the next start. Assigned to the next release, 2.4.1A4 (5.1.12), unless the owner authorizes an earlier maintenance release."
     }
   ]
 }
