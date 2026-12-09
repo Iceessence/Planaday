@@ -28,14 +28,14 @@ What each registered feature must keep doing, the tests that show it, and the co
 | `layouts.profiles.placements` | `layouts.profiles` | behavior, persistence, restart, import_export, recovery, validation | 7 | 56 | 2 | android, windows, web |
 | `music.offline.plays` | `music.playback.offline` | behavior, native, offline, recovery | 2 | 18 | 1 | android, windows |
 | `music.transport.global` | `music.transport` | behavior | 1 | 5 | 1 | android, windows, web |
-| `network.windowsClassification` | `updates.networkRestriction` | behavior, native, recovery, validation | 11 | 53 | 4 | windows |
+| `network.windowsClassification` | `updates.networkRestriction` | behavior, native, recovery, validation | 10 | 52 | 4 | windows |
 | `settings.placement.ownContainer` | `settings.individualPlacement` | behavior, presentation, persistence | 2 | 10 | 1 | android, windows, web |
 | `sync.outbox.queued` | `sync.outbox` | behavior, offline, sync, recovery | 4 | 23 | 1 | android, windows, web |
 | `tasks.create.persists` | `tasks.create` | behavior, persistence, offline, sync, workflow | 2 | 11 | 2 | android, windows, web |
 | `time.timers.countdown` | `time.timers` | behavior, native | 8 | 19 | 2 | android, windows, web |
 | `updates.autoInstall.lifecycle` | `updates.automaticInstall` | behavior, workflow, restart | 13 | 45 | 3 | windows |
 | `updates.autoInstall.safety` | `updates.automaticInstall` | behavior, validation | 10 | 46 | 3 | windows |
-| `updates.network.wifiOnly` | `updates.networkRestriction` | behavior, native, offline, recovery, sync, validation, workflow | 16 | 73 | 5 | android, windows, web |
+| `updates.network.wifiOnly` | `updates.networkRestriction` | behavior, native, offline, recovery, sync, validation, workflow | 19 | 93 | 7 | android, windows, web |
 | `updates.report.honest` | `updates.verificationStatus` | behavior, validation, presentation | 3 | 25 | 1 | android, windows, web |
 
 ## `actions.execution.safe` — Every placement runs the same checked action path
@@ -665,11 +665,11 @@ Planaday knows whether a Windows computer is on Wi-Fi, Ethernet or mobile broadb
 
 - **Feature:** `updates.networkRestriction`; verifies `updates.networkRestriction#windowsAsked`, `updates.networkRestriction#classification`, `updates.networkRestriction#failSafe`
 - **Preconditions:** Windows connection profiles: Wi-Fi, Ethernet, mobile broadband, VPN over each, none, unreadable answers; a slow or failing query.
-- **Actions:** Classify each answer; query repeatedly, fresh after a change, with a slow and a failing PowerShell; query this computer for real.
-- **Expected:** Each answer is classified by interface type and cost; a VPN by the connections under it, mobile data first. One query is shared and kept for 15 seconds; fresh asks again at most every 2 seconds; no timer runs between requests. A query that fails, or takes 5 seconds and is ended, is unavailable with the reason, never a connection type.
+- **Actions:** Classify each answer; query repeatedly, fresh after a change, with a slow and a failing PowerShell.
+- **Expected:** Each answer is classified by interface type and cost; a VPN by the connections under it, mobile data first. One query is shared and kept for 15 seconds; fresh asks again at most every 2 seconds; no timer runs between requests. A query that fails, or takes 15 seconds and is ended, is unavailable with the reason, never a connection type.
 - **Failures:** Unavailable with the reason.
 - **Platforms:** windows; **presentations:** all live presentations
-- **Oracle:** D-A3-002 / A3-FIX-1 (Prompt 2.4.1A4) and the Windows networking documentation (WLAN and WWAN profiles, IANA interface types 6, 71, 243 and 244, NetworkCostType); the live check asks this computer’s Windows.
+- **Oracle:** D-A3-002 / A3-FIX-1 (Prompt 2.4.1A4) and the Windows networking documentation (WLAN and WWAN profiles, IANA interface types 6, 71, 243 and 244, NetworkCostType). A Windows-only integration test also asks the real Windows of the computer it runs on; it runs in the Windows test job, outside the mutation run, which runs on Linux.
 - **Implementation (never mocked by its tests):** `desktop/network.cjs`
 
 | Tagged test | Categories | Assertions |
@@ -682,9 +682,8 @@ Planaday knows whether a Windows computer is on Wi-Fi, Ethernet or mobile broadb
 | tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] Windows reports the connection, and unknown stays unknown › runs a fixed script with no input, through the built-in Windows PowerShell 5.1 [contract:network.windowsClassification:validation] | behavior, validation | 3 |
 | tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › asks once, shares the answer and keeps it for 15 seconds [contract:network.windowsClassification:native] | behavior, native | 13 |
 | tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › never queries on its own: no timer runs between requests (no polling) [contract:network.windowsClassification:native] | behavior, native | 3 |
-| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › gives up after 5 seconds, ends the process and reports "unavailable" with the reason [contract:network.windowsClassification:recovery] | behavior, recovery | 3 |
+| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › gives up after 15 seconds, not before, ends the process and reports "unavailable" with the reason [contract:network.windowsClassification:recovery] | behavior, recovery | 5 |
 | tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › reports failures as "unavailable", never as a connection type [contract:network.windowsClassification:recovery] | behavior, recovery | 5 |
-| tests/networkDetection241A4.test.ts › [contract:network.windowsClassification] asking Windows: on demand, cached, bounded, never polled › asks this Windows computer for real and gets a known connection [contract:network.windowsClassification:native] (conditional) | behavior, native | 3 |
 
 | Mutant | Kind | Simulates | File |
 | --- | --- | --- | --- |
@@ -871,7 +870,7 @@ A Windows automatic download no longer waits forever on Ethernet (D-A3-002), and
 - **Feature:** `updates.networkRestriction`; verifies `updates.networkRestriction#unknownNotWifi`, `updates.networkRestriction#ethernetDownloads`, `updates.networkRestriction#manualFallback`, `updates.networkRestriction#redecides`, `updates.networkRestriction#meteredHonored`, `updates.networkRestriction#androidNative`, `updates.networkRestriction#sharedRule`, `updates.networkRestriction#statusShown`
 - **Preconditions:** Automatic downloads with Only on Wi-Fi or Ethernet; Wi-Fi Only sync; Music Wi-Fi-only downloads; each connection kind, unknown and unavailable.
 - **Actions:** Decide an automatic download, download by hand, change the connection, decide a sync cycle, start a Music download.
-- **Expected:** Wi-Fi and Ethernet satisfy the rule; mobile data, other, offline, unknown and unavailable hold, say why and keep the restriction on. On Windows the desktop app is asked, fresh after a connection change; a waiting download decides again without polling. Download now works on any connection; Allow metered connections follows the reported cost. Sync and Music use the same rule; sync reads the last answer; Sync Now still syncs. On Android the native connectivity service answers when the WebView does not.
+- **Expected:** Wi-Fi and Ethernet satisfy the rule; mobile data, other, offline, unknown and unavailable hold, say why and keep the restriction on. On Windows the desktop app is asked, fresh after a connection change; a waiting download decides again without polling. When Windows does not answer, it is asked again after 1 and after 5 minutes and no more until the connection changes; a waiting download or Wi-Fi Only sync then uses the answer. Download now works on any connection; Allow metered connections follows the reported cost. Sync and Music use the same rule; sync reads the last answer; Sync Now still syncs. On Android the native connectivity service answers when the WebView does not.
 - **Persisted:** update state: the automatic download it starts
 - **Failures:** An older desktop app or a failed query is unavailable with the reason.
 - **Offline:** Offline holds with “Offline.”.
@@ -895,9 +894,12 @@ A Windows automatic download no longer waits forever on Ethernet (D-A3-002), and
 | tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › on mobile broadband or when Windows cannot tell, it waits, says why and keeps the restriction on [contract:updates.network.wifiOnly:validation] | behavior, validation | 6 |
 | tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › a manual download still works on any connection (the safe fallback) [contract:updates.network.wifiOnly:workflow] | behavior, workflow | 2 |
 | tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › a waiting download decides again when the connection changes, without polling [contract:updates.network.wifiOnly:workflow] | behavior, workflow | 4 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › when Windows does not answer, it is asked again after a wait, and the waiting download then starts [contract:updates.network.wifiOnly:recovery] | behavior, recovery | 6 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › a Windows query that keeps failing is asked again only twice, then waits for a connection change: no polling [contract:updates.network.wifiOnly:recovery] | behavior, recovery | 7 |
 | tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] Windows automatic downloads with "Only on Wi-Fi or Ethernet" › honors "Allow metered connections" with the cost Windows reports | behavior | 5 |
 | tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] sync and Music use the same Wi-Fi-only rule › D-A3-002: sync waits on an unknown connection instead of taking it for Wi-Fi; Sync Now still syncs [contract:updates.network.wifiOnly:sync] | behavior, sync | 9 |
 | tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] sync and Music use the same Wi-Fi-only rule › sync reads the last answer Windows gave, without asking again on each cycle [contract:updates.network.wifiOnly:sync] | behavior, sync | 3 |
+| tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] sync and Music use the same Wi-Fi-only rule › Wi-Fi Only sync gets the answer once Windows answers; a known answer starts no further question [contract:updates.network.wifiOnly:sync] | behavior, sync | 7 |
 | tests/networkDetection241A4.test.ts › [contract:updates.network.wifiOnly] sync and Music use the same Wi-Fi-only rule › D-A3-002: Music's Wi-Fi-only downloads hold on an unknown connection and proceed on Windows Ethernet [contract:updates.network.wifiOnly:offline] | behavior, offline | 3 |
 
 | Mutant | Kind | Simulates | File |
@@ -907,6 +909,8 @@ A Windows automatic download no longer waits forever on Ethernet (D-A3-002), and
 | `network.restore5111.syncCellularOnly` | remove-branch | The 5.1.11 sync rule: only mobile data holds Wi-Fi Only sync. | `src/core/sync.ts` |
 | `network.noRedecision` | remove-branch | A waiting download ignores connection changes until the next start. | `src/core/softwareUpdateManager.ts` |
 | `network.meteredIgnored` | boundary | The reported cost is ignored, so a metered connection downloads. | `src/core/softwareUpdatePlatforms.ts` |
+| `network.unansweredNotAskedAgain` | remove-branch | A Windows query that timed out is never asked again, so a download waits until the next start. | `src/core/networkInfo.ts` |
+| `network.unansweredAskedForever` | boundary | A Windows query that keeps failing is asked again forever: polling. | `src/core/networkInfo.ts` |
 
 ## `updates.report.honest` — A verification report never claims the owner’s own testing
 

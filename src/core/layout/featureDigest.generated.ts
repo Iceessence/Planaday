@@ -1371,12 +1371,12 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
       "An unknown or unavailable connection never counts as Wi-Fi; the hold says why and the restriction stays on.",
       "With “Only on Wi-Fi or Ethernet” on, a Windows automatic download starts on Wi-Fi or Ethernet instead of waiting forever (D-A3-002).",
       "Downloading an update by hand still works on any connection.",
-      "A waiting automatic download decides again when the connection changes.",
+      "A waiting automatic download decides again when the connection changes, and when Windows answers after not answering: it is asked again after 1 and after 5 minutes, and no more until the connection changes.",
       "“Allow metered connections” follows the cost Windows reports.",
       "On Android the WebView’s report is used, or Android’s connectivity service when the WebView has none.",
       "Wi-Fi Only sync and Music’s Wi-Fi-only downloads use the same rule; sync reads the last answer rather than asking on every cycle, and Sync Now still syncs.",
       "Software Updates shows the connection now, for example “Ethernet · not metered · reported by Windows”.",
-      "A Windows query that fails, or takes longer than 5 seconds and is ended, reports “unavailable” with the reason."
+      "A Windows query that fails, or takes longer than 15 seconds and is ended, reports “unavailable” with the reason."
     ],
     "presentations": {
       "simple": {

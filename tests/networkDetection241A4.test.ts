@@ -18,7 +18,7 @@ import {
 import { SoftwareUpdateManager } from '../src/core/softwareUpdateManager';
 import { createWindowsUpdateAdapter, type DesktopUpdatesBridge } from '../src/core/softwareUpdatePlatforms';
 import {
-  browserNetwork, describeNetwork, lastNetwork, parseDesktopSnapshot, readNetwork, resetNetworkInfo, subscribeNetworkChanges, wifiOnlyHold,
+  browserNetwork, describeNetwork, lastNetwork, parseDesktopSnapshot, readNetwork, resetNetworkInfo, setNetworkRetryDelays, subscribeNetworkChanges, wifiOnlyHold,
 } from '../src/core/networkInfo';
 import { evaluateSyncPolicy, getEffectiveConnectionType, setSyncEnvironmentOverrides } from '../src/core/sync';
 import { musicWifiOnlyHold } from '../src/core/offlineMusic';
@@ -41,7 +41,7 @@ const MOBILE = profile({ wwan: true, iana: 243, cost: 'Variable' });
 const VPN = profile({ iana: 53 });
 const facts = (internet: unknown, connected: unknown[] = internet ? [internet] : []) => ({ format: 1, internet, connected });
 
-type Snapshot = { status: string; kind: string; metered: boolean | null; source: string; reason?: string; connectivity?: string; via?: string };
+type Snapshot = { status: string; kind: string; metered: boolean | null; source: string; reason?: string; connectivity?: string; via?: string; durationMs?: number };
 
 describe('[contract:network.windowsClassification] Windows reports the connection, and unknown stays unknown', () => {
   it('classifies Ethernet, Wi-Fi and mobile broadband from the adapter type and WLAN/WWAN flags [contract:network.windowsClassification:native]', () => {
@@ -162,15 +162,21 @@ describe('[contract:network.windowsClassification] asking Windows: on demand, ca
     expect(spawn.calls).toHaveLength(1);
   });
 
-  it('gives up after 5 seconds, ends the process and reports "unavailable" with the reason [contract:network.windowsClassification:recovery]', async () => {
+  it('gives up after 15 seconds, not before, ends the process and reports "unavailable" with the reason [contract:network.windowsClassification:recovery]', async () => {
     vi.useFakeTimers();
     const spawn = fakeSpawn(() => 'hang');
     const info = createNetworkInfo({ spawnImpl: spawn.spawnImpl, platform: 'win32', now: () => Date.now() });
     const pending = info.query();
-    await vi.advanceTimersByTimeAsync(5_000);
+    let settled = false;
+    void pending.then(() => { settled = true; });
+    // A busy computer may need more than 5 seconds (a loaded CI runner did), so 5 seconds is not the end.
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(settled).toBe(false);
+    expect(spawn.killed).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
     const result = await pending as Snapshot;
     expect(result).toMatchObject({ status: 'unavailable', kind: 'unknown' });
-    expect(result.reason).toMatch(/5 seconds/);
+    expect(result.reason).toMatch(/15 seconds/);
     expect(spawn.killed).toHaveLength(1);
   });
 
@@ -187,13 +193,21 @@ describe('[contract:network.windowsClassification] asking Windows: on demand, ca
     expect(elsewhere.status).toBe('unavailable');
     expect(spawn.calls).toHaveLength(0);
   });
+});
 
-  it.runIf(process.platform === 'win32')('asks this Windows computer for real and gets a known connection [contract:network.windowsClassification:native]', async () => {
-    const result = await createNetworkInfo().query() as Snapshot;
+// Not part of any behavioral contract (see the comment inside): the real Windows of the computer the tests run on.
+describe('the real Windows network API (Windows test job only)', () => {
+  // A Windows-only integration check. It carries no contract tag because the mutation run is on Linux, where it could
+  // only be skipped; it runs in the Windows test job. It proves that the fixed script reads the real connection from
+  // Windows. How long a busy computer may take is the product's 15-second bound, tested above with a slow PowerShell,
+  // so this check waits up to a minute and reports the time Windows took.
+  it.runIf(process.platform === 'win32')('asks this Windows computer for real and gets a known connection', async () => {
+    const result = await createNetworkInfo({ timeoutMs: 60_000 }).query() as Snapshot;
+    console.info(`Windows reported ${result.status} ${result.kind} in ${result.durationMs} ms${result.reason ? ` (${result.reason})` : ''}`);
     expect(result.source).toBe('windows');
     expect(result.status).toBe('known');
     expect(['wifi', 'ethernet', 'cellular', 'other', 'none']).toContain(result.kind);
-  }, 20_000);
+  }, 90_000);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -430,6 +444,58 @@ describe('[contract:updates.network.wifiOnly] Windows automatic downloads with "
     rig.manager.stop();
   }, 10_000);
 
+  it('when Windows does not answer, it is asked again after a wait, and the waiting download then starts [contract:updates.network.wifiOnly:recovery]', async () => {
+    // Long enough that the start-up decision is over before the second question, even on a busy test runner.
+    setNetworkRetryDelays([400, 800]);
+    let answer: unknown = { status: 'unavailable', kind: 'unknown', metered: null, source: 'windows', reason: 'Windows did not report the connection within 15 seconds.' };
+    const rig = windowsRig(() => answer);
+    await rig.ready;
+    await rig.manager.start();
+    await rig.manager.check({ manual: false });
+    await settleAll();
+    expect(rig.download).not.toHaveBeenCalled();
+    expect(rig.manager.getSnapshot().notice).toContain('Windows did not report the connection within 15 seconds.');
+    // Windows answers by the time it is asked again.
+    answer = { status: 'known', kind: 'ethernet', metered: false, source: 'windows' };
+    await new Promise((r) => setTimeout(r, 1_200 + 1_500 + 300));
+    await settleAll();
+    expect((rig.info.mock.calls as unknown as [{ fresh?: boolean }][]).some(([arg]) => arg?.fresh === true)).toBe(true);
+    expect(rig.download).toHaveBeenCalledTimes(1);
+    expect(rig.manager.getSnapshot().preferences.wifiOnly).toBe(true);
+    // Once Windows has answered, nothing asks again on its own.
+    const answered = rig.info.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(rig.info.mock.calls.length).toBe(answered);
+    rig.manager.stop();
+  }, 10_000);
+
+  it('a Windows query that keeps failing is asked again only twice, then waits for a connection change: no polling [contract:updates.network.wifiOnly:recovery]', async () => {
+    setNetworkRetryDelays([40, 80]);
+    const rig = windowsRig(() => ({ status: 'unavailable', kind: 'unknown', metered: null, source: 'windows', reason: 'Windows could not report the connection type.' }));
+    await rig.ready;
+    await rig.manager.start();
+    await rig.manager.check({ manual: false });
+    await settleAll();
+    // The start-up decision's questions are not fresh; every later question is.
+    const askedAgain = () => (rig.info.mock.calls as unknown as [{ fresh?: boolean }][]).filter(([arg]) => arg?.fresh === true).length;
+    await new Promise((r) => setTimeout(r, 600));
+    await settleAll();
+    expect(askedAgain()).toBe(2);
+    const settled = rig.info.mock.calls.length;
+    expect(rig.download).not.toHaveBeenCalled();
+    expect(rig.manager.getSnapshot().notice).toContain('Download it now, or allow automatic downloads on other connections.');
+    expect(rig.manager.getSnapshot().preferences.wifiOnly).toBe(true);
+    // A connection change asks once at once and starts the count again: at most two more after that.
+    window.dispatchEvent(new Event('online'));
+    await new Promise((r) => setTimeout(r, 1_500 + 600));
+    await settleAll();
+    expect(askedAgain()).toBe(2 + 1 + 2);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(askedAgain()).toBe(5);
+    expect(rig.info.mock.calls.length).toBe(settled + 3);
+    rig.manager.stop();
+  }, 10_000);
+
   it('honors "Allow metered connections" with the cost Windows reports', () => {
     const env = (over: Partial<PlatformEnvironment>): PlatformEnvironment => ({ freeBytes: 8e9, network: 'wifi', networkStatus: 'known', metered: false, batteryPercent: null, charging: null, ...over });
     const on = { ...DEFAULT_UPDATE_PREFERENCES, automaticDownloads: true };
@@ -465,6 +531,28 @@ describe('[contract:updates.network.wifiOnly] sync and Music use the same Wi-Fi-
     await readNetwork();
     for (let i = 0; i < 5; i += 1) expect(getEffectiveConnectionType()).toBe('ethernet');
     expect(info).toHaveBeenCalledTimes(1);
+  });
+
+  it('Wi-Fi Only sync gets the answer once Windows answers; a known answer starts no further question [contract:updates.network.wifiOnly:sync]', async () => {
+    setNetworkRetryDelays([40, 80]);
+    let answer: unknown = { status: 'unavailable', kind: 'unknown', metered: null, source: 'windows', reason: 'Windows did not report the connection within 15 seconds.' };
+    const info = vi.fn(async () => answer);
+    (window as DesktopWindow).dayplanaDesktop = { network: { info } };
+    await readNetwork();
+    expect(getEffectiveConnectionType()).toBeNull();
+    expect(evaluate(getEffectiveConnectionType()).allowed).toBe(false);
+    answer = { status: 'known', kind: 'ethernet', metered: false, source: 'windows' };
+    await new Promise((r) => setTimeout(r, 200));
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(getEffectiveConnectionType()).toBe('ethernet');
+    expect(evaluate(getEffectiveConnectionType()).allowed).toBe(true);
+    // Control: a known answer that holds (mobile data) waits for a connection change, never for a timer.
+    answer = { status: 'known', kind: 'cellular', metered: true, source: 'windows' };
+    await readNetwork({ fresh: true });
+    const asked = info.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(info).toHaveBeenCalledTimes(asked);
+    expect(evaluate(getEffectiveConnectionType()).allowed).toBe(false);
   });
 
   it('D-A3-002: Music\'s Wi-Fi-only downloads hold on an unknown connection and proceed on Windows Ethernet [contract:updates.network.wifiOnly:offline]', async () => {

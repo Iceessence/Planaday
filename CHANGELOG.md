@@ -10,7 +10,7 @@ Prompt 2.4.1A4 makes sure an update can never silently reset or damage the layou
 
 - **Software Updates, sync and Music (Wi-Fi-only rules):**
   - On Windows, with "Only on Wi-Fi or Ethernet" on (the default), automatic update downloads now start on Wi-Fi or Ethernet instead of waiting indefinitely ([D-A3-002](docs/development-program/DEFECT_INVENTORY.md#d-a3-002-automatic-downloads-on-windows-wait-for-wi-fi-when-the-connection-type-is-unknown)). Planaday asks Windows itself for the connection type and cost, only when a decision needs it; nothing polls.
-  - An unknown connection is never taken for Wi-Fi: the download waits and says why, and Download Update still works on any connection. A waiting download decides again when the connection changes.
+  - An unknown connection is never taken for Wi-Fi: the download waits and says why, and Download Update still works on any connection. A waiting download decides again when the connection changes. If Windows does not answer (for example while the computer is still busy after sign-in), Planaday asks again after 1 and after 5 minutes, and no more until the connection changes.
   - Software Updates shows the connection now, for example "Ethernet · not metered · reported by Windows".
   - "Allow metered connections" now follows the cost Windows reports; a metered Windows connection waits unless it is allowed.
   - Wi-Fi Only sync and Music's Wi-Fi-only downloads use the same rule. In a web browser that does not report the connection type they now wait and say why instead of proceeding; Sync Now still syncs. Android is unchanged.

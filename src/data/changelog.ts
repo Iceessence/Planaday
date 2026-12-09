@@ -30,6 +30,7 @@ export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
     ],
     performanceAndSync: [
       'Software Updates shows the connection now, for example “Ethernet · not metered · reported by Windows”, and “Allow metered connections” follows the cost Windows reports.',
+      'If Windows does not report the connection (for example while the computer is still busy after sign-in), Planaday asks again after 1 and after 5 minutes instead of waiting for the next start.',
       'Find a feature loads its data only when you open it.',
     ],
     mobileAndUx: [

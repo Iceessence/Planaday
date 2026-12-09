@@ -8,7 +8,7 @@
 // the Windows Runtime NetworkInformation API, from the built-in Windows PowerShell 5.1 with a fixed script and no input.
 //
 // It runs only when the app needs the answer (an automatic download or sync decision, Software Updates or Music),
-// caches it for 15 seconds, shares one query among callers, and gives up after 5 seconds; it never polls. When Windows
+// caches it for 15 seconds, shares one query among callers, and gives up after 15 seconds; it never polls. When Windows
 // cannot be asked or does not answer, the result says "unavailable" with the reason, and callers keep waiting with that
 // reason rather than guessing: an unknown connection is never reported as Wi-Fi.
 
@@ -118,7 +118,9 @@ function createNetworkInfo(options = {}) {
     now = () => Date.now(),
     cacheMs = 15_000,
     minIntervalMs = 2_000,
-    timeoutMs = 5_000,
+    // Windows PowerShell can take several seconds to start on a busy computer (a loaded CI runner needed more than 5 s for
+    // the first query), and nothing waits on this answer but the decision, so the bound is generous.
+    timeoutMs = 15_000,
     powershell = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
   } = options;
   let cached = null;

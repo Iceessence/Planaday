@@ -9,7 +9,8 @@
 // Unknown stays unknown. A "Wi-Fi only" choice waits on it and says why, with the way to proceed now (download
 // manually or allow other connections); it is never treated as Wi-Fi, and the person's restriction is never switched
 // off. Nothing here polls: the answer is read when a decision needs it, and connection-change events (online, offline,
-// the browser's connection change) mark the next read as fresh and tell subscribers to decide again.
+// the browser's connection change) mark the next read as fresh and tell subscribers to decide again. When Windows does
+// not answer, it is asked again twice, after 1 and after 5 minutes (see UNAVAILABLE_RETRY_MS), and no more.
 
 export type NetworkKind = 'wifi' | 'ethernet' | 'cellular' | 'other' | 'none' | 'unknown';
 /** known: the platform said what the connection is; unknown: it does not say; unavailable: asking failed. */
@@ -80,6 +81,45 @@ export function parseDesktopSnapshot(value: unknown): NetworkSnapshot {
 let fresh = false;
 let last: NetworkSnapshot | null = null;
 
+/**
+ * When Windows does not answer (a slow or failing query, for example while the computer is still busy after sign-in),
+ * the question is asked again after 1 minute and after 5 more, and subscribers decide again once Windows answers, so a
+ * waiting download or Wi-Fi Only sync does not wait for the next start. Bounded, not polling: no timer runs once
+ * Windows has answered, nor after the second attempt until the connection changes.
+ */
+export const UNAVAILABLE_RETRY_MS: readonly number[] = [60_000, 5 * 60_000];
+let retryDelays: readonly number[] = UNAVAILABLE_RETRY_MS;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retries = 0;
+const changeListeners = new Set<() => void>();
+
+function clearRetry() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+/** After each answer: a Windows query that failed is asked again later, a bounded number of times. */
+function afterAnswer(snapshot: NetworkSnapshot) {
+  const windowsDidNotAnswer = snapshot.status === 'unavailable' && snapshot.source === 'windows' && !!desktop()?.network?.info;
+  if (!windowsDidNotAnswer) {
+    clearRetry();
+    retries = 0;
+    return;
+  }
+  if (retryTimer || retries >= retryDelays.length) return;
+  const delay = retryDelays[Math.min(retries, retryDelays.length - 1)];
+  retries += 1;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void readNetwork({ fresh: true }).then((answer) => {
+      if (answer.status === 'unavailable') return;
+      for (const listener of [...changeListeners]) {
+        try { listener(); } catch { /* one subscriber must not stop the others */ }
+      }
+    });
+  }, delay);
+}
+
 async function ask(options: { fresh?: boolean }): Promise<NetworkSnapshot> {
   const bridge = desktop();
   if (bridge) {
@@ -111,6 +151,7 @@ async function ask(options: { fresh?: boolean }): Promise<NetworkSnapshot> {
 export async function readNetwork(options: { fresh?: boolean } = {}): Promise<NetworkSnapshot> {
   const snapshot = await ask(options);
   last = snapshot;
+  afterAnswer(snapshot);
   return snapshot;
 }
 
@@ -129,17 +170,27 @@ export function lastNetwork(): NetworkSnapshot | null {
 export function resetNetworkInfo(): void {
   last = null;
   fresh = false;
+  clearRetry();
+  retries = 0;
+  retryDelays = UNAVAILABLE_RETRY_MS;
+}
+
+/** Test seam: shorter waits before Windows is asked again. */
+export function setNetworkRetryDelays(delays: readonly number[]): void {
+  retryDelays = delays;
 }
 
 /** Calls `listener` when the connection may have changed (event-driven, no polling). */
 export function subscribeNetworkChanges(listener: () => void): () => void {
   if (typeof window === 'undefined') return () => undefined;
-  const changed = () => { fresh = true; listener(); };
+  const changed = () => { fresh = true; retries = 0; listener(); };
+  changeListeners.add(listener);
   window.addEventListener('online', changed);
   window.addEventListener('offline', changed);
   const conn = connection();
   conn?.addEventListener?.('change', changed);
   return () => {
+    changeListeners.delete(listener);
     window.removeEventListener('online', changed);
     window.removeEventListener('offline', changed);
     conn?.removeEventListener?.('change', changed);
