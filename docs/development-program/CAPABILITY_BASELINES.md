@@ -21,6 +21,7 @@ A release must not lose a capability that an earlier verified release had, unles
 | `views` | `phoneModeMatrix.ts` | Each routed view and its Phone presentation |
 | `actions`, `settings`, `widgets`, `surfaces` | The action, settings, widget and module-surface registries | One entry per stable ID, with its owning module |
 | `features` (from 5.1.10) | `featureRegistry.ts` ([feature architecture](FEATURE_ARCHITECTURE.md)) | One entry per feature ID with its owner, status and a revision hash. The generator emits the key only when the source has the registry, so the 5.1.7–5.1.9 baselines still regenerate byte for byte with the 5.1.10 generator (`baseline.mjs verify --regenerate`, December 8, 2026). Once a baseline has features, a candidate must have them too: a candidate without the registry fails, and a removed feature needs an authorized retirement |
+| `featureCapabilities`, `featureAccessibility`, `featureDetail`, `contracts`, `testProtection`, `safeguards` (from 5.1.11) | `featureRegistry.ts`, `behaviorContracts.ts`, the tests, `vite.config.ts`, `package.json`, the action, settings and widget registries, file pickers and Android notifications ([behavior preservation](BEHAVIOR_PRESERVATION.md#3-reduction-rules)) | Keyed sub-capabilities and accessibility guarantees; each feature's availability, records, views and claims; each contract's tagged tests, assertions, expectations and mutants; the test configuration and each test file's statuses; the safeguards and limits of every action, setting and widget, accepted file types and notification actions. Emitted only when the source has `behaviorContracts.ts`, so 5.1.7–5.1.10 regenerate byte for byte with the 5.1.11 generator |
 | `settingsCenterCategories`, `settingsContainers` | Settings Center registries | Categories and placement containers |
 | `nested` | `scripts/lib/nestedInventory.mjs` | Every dialog, sheet, confirmation, form, tab and registered action inside each view |
 | `recordTypes` | `src/core/types.ts` | Every stored record type |
@@ -146,6 +147,12 @@ These always fail:
 - a changed Windows storage origin;
 - a changed server image.
 
+From 5.1.11 the trusted gate also fails reductions in the behavioral categories, even when every ID remains:
+availability, claims, safeguards, limits, accepted file types, notification actions, contract tests and expectations, and
+the test configuration ([behavior preservation](BEHAVIOR_PRESERVATION.md#3-reduction-rules)). The policy gate runs the
+gate code of the Verified release, so these rules judge candidates from 5.1.12 on. Only categories both manifests have
+are compared; the cumulative inventory keeps every ID category, including the keyed statements and contract IDs.
+
 Nested pieces whose key comes from their position in a file (`MusicView-confirm-1`) are compared as counts per file and kind. Adding a dialog earlier in a file renumbers the later ones without failing, while losing one fails.
 
 Changed definitions, new permissions and additions are listed for review and do not fail.
@@ -160,6 +167,12 @@ A capability is retired by an entry in `retirements.json`. Each entry needs:
 - an expiry;
 - compensating controls;
 - an approval that GitHub recorded on the `verified-promotion` environment, by a trusted approver who did not implement the change.
+
+From 5.1.11 an entry is also a classified change record (Checkpoint I): `classification` (removal, degradation,
+deprecation or replacement), `features`, `reason`, `modules`, `consequences`, `alternatives`, `migration`,
+`compatibility`, `documentation`, `verification`, `authorization` and `implementedBy`, plus `replacedBy` for a
+replacement, which must be at least as capable as what it replaces
+([behavior preservation §4](BEHAVIOR_PRESERVATION.md#4-authorized-removal-degradation-and-replacement-checkpoint-i)).
 
 The checks are in `verifyException` in `capability-gate.mjs`. Data loss, secret exposure, unsigned releases and unknown regressions can never be retired or waived. Entries are never edited or removed, and the gate fails when one disappears. There are no retirements.
 

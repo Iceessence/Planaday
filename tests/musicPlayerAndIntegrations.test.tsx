@@ -120,7 +120,7 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
   );
 
   // Prompt 2.1: a track that cannot play is skipped automatically to the next playable entry (5.1.1 waited for Next).
-  it('opens a freshly prepared offline source when skipping away from a Media3 failure', async () => {
+  it('opens a freshly prepared offline source when skipping away from a Media3 failure [contract:music.offline.plays:native,recovery,offline]', async () => {
     const handlers = new Map<string, (event: Record<string, unknown>) => void>();
     vi.spyOn(offlineMusicManager, 'resolveOfflinePlayableUrl').mockResolvedValue('file:///music/sample.flac');
     const setQueue = vi.fn().mockResolvedValue({ ok: true });
@@ -258,7 +258,7 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
     expect(events.reduce((total, event) => total + event.listenedSec, 0)).toBe(hours * 3600);
   }, 20_000);
 
-  it('uses native Android Media3 plugin as the single authoritative playback session without spinning up web audio', async () => {
+  it('uses native Android Media3 plugin as the single authoritative playback session without spinning up web audio [contract:music.offline.plays:offline,native]', async () => {
     const setQueue = vi.fn().mockResolvedValue({ ok: true });
     const play = vi.fn().mockResolvedValue({ ok: true });
     const pause = vi.fn().mockResolvedValue({ ok: true });

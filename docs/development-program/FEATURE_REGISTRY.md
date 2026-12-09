@@ -6,22 +6,53 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 
 | Feature | Owner | Status | Introduced | Last changed | Simple | Advanced | Phone | Game Menu | Computer | Minimalist | Custom |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `actions.safeExecution` | app | Implemented | 5.1.5 | 5.1.7 (r2) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
 | `alarms.pins` | time_suite | Implemented | 5.1.8 | 5.1.8 (r1) | record control | record control | record control | record control | record control | future dependency | future dependency |
 | `alarms.ringing.backProtection` | time_suite | Implemented and verified | 5.1.2 | 5.1.10 (r2) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `alarms.schedule` | time_suite | Implemented and verified | baseline | 5.1.10 (r4) | primary action | primary action | primary action | primary action | primary action | future dependency | future dependency |
 | `alarms.schedule.daylightSaving` | time_suite | Implemented | 5.1.10 | 5.1.10 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `alarms.skipOccurrence` | time_suite | Implemented | 5.1.6 | 5.1.6 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
+| `backup.restore` | app | Implemented | baseline | 5.1.9 (r3) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `chores.recurrence.calendarUnits` | chores | Implemented and verified | 5.1.6 | 5.1.6 (r1) | record control | record control | record control | record control | record control | future dependency | future dependency |
 | `chores.snooze` | chores | Implemented | 5.1.6 | 5.1.6 (r1) | contextual action | contextual action | contextual action | contextual action | contextual action | future dependency | future dependency |
 | `layouts.moduleOverride` | app | Implemented | 5.1.5 | 5.1.7 (r2) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
+| `layouts.profiles` | app | Implemented | 5.1.5 | 5.1.6 (r2) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `music.playback.offline` | music | Platform-specific | baseline | 5.1.2 (r3) | unavailable | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `music.transport` | music | Implemented | 5.1.5 | 5.1.5 (r1) | unavailable | user configurable | user configurable | primary action | secondary action | future dependency | future dependency |
 | `presentations.minimalist` | app | Planned | 5.1.5 | 5.1.5 (r1) | unavailable | unavailable | unavailable | unavailable | unavailable | future dependency | future dependency |
 | `settings.individualPlacement` | app | Implemented | 5.1.5 | 5.1.7 (r2) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
+| `sync.outbox` | app | Implemented | baseline | 5.1.7 (r3) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `tasks.create` | tasks | Implemented and verified | baseline | 5.1.5 (r2) | primary action | primary action | primary action | primary action | primary action | future dependency | future dependency |
+| `time.timers` | time_suite | Implemented | baseline | 5.1.10 (r3) | primary action | primary action | primary action | primary action | primary action | future dependency | future dependency |
+| `updates.automaticInstall` | settings | Platform-specific | 5.1.9 | 5.1.11 (r2) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `updates.verificationStatus` | settings | Implemented | 5.1.9 | 5.1.9 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 
 ## Features
+
+### `actions.safeExecution` — Actions run one safe path from every placement
+
+A registered action does the same thing wherever the person places it, and is refused with a reason when it cannot run.
+
+- **Owner:** app
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser full
+- **Navigation:** `settings`
+- **Offline:** full; **sync:** not stored; **visibility:** default
+- **Capabilities:** `samePath` Every placement (toolbar, floating button, menu, quick action, dashboard, shortcut or controller) runs the same executeAction path. `refusesUnavailable` An action is refused, with the reason, while its module is off, while a layout preview is tried, or offline when it needs a connection. `ownerOnly` An owner-only action is refused for anyone who is not the server owner. `confirmation` An action marked for confirmation asks first and does nothing when cancelled. *(Unverified: No registered action needs confirmation yet; the check in executeAction gets a contract test with the first one.)*
+- **Accessibility:** `sameLabel` Every placement shows the action’s registered label.
+- **Behavioral contracts:** `actions.execution.safe` ([details](BEHAVIOR_CONTRACTS.md))
+- **Documentation:** `docs/development-program/FEATURE_ARCHITECTURE.md`
+- **Verification:** `tests/registry24.test.ts`, `tests/featureArchitecture241A2.test.ts`, `tests/behaviorPreservation241A3.test.ts`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | user configurable | The placements the layout offers; Settings → Layouts → a module’s Layout and settings page chooses them. | `tests/featureArchitecture241A2.test.ts`, `tests/registry24.test.ts` |
+| advanced | user configurable | The placements the layout offers; a module’s Layout and settings page chooses them. | `tests/featureArchitecture241A2.test.ts`, `tests/registry24.test.ts` |
+| phone | user configurable | The floating button, the overflow menu and quick actions. | `tests/featureArchitecture241A2.test.ts` |
+| game_menu | user configurable | The quick-actions bar and module tiles. | `tests/featureArchitecture241A2.test.ts` |
+| computer | user configurable | Toolbars, the sidebar and context menus. | `tests/featureArchitecture241A2.test.ts` |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
 ### `alarms.pins` — Pinned alarms and the Time Suite bar
 
@@ -39,7 +70,9 @@ Pin an alarm to the Android notification shade, to Planaday’s Time Suite bar, 
 - **Permissions:** android.permission.POST_NOTIFICATIONS
 - **Context:** preferences stay on this device
 - **Offline:** full; **sync:** device only; **visibility:** optional
-- **Accessibility:** Both pin switches are labelled; the Time Suite bar is a landmark with its own name.
+- **Capabilities:** `independentPins` Two independent pins per alarm, kept per device. `timeSuiteBar` The Time Suite bar appears only while something is pinned or running, and can be switched off. `notificationUnpin` Unpin from an Android notification while Planaday is closed.
+- **Accessibility:** `labelledSwitches` Both pin switches are labelled; the Time Suite bar is a landmark with its own name.
+- **Behavioral contracts:** `alarms.pins.independent` ([details](BEHAVIOR_CONTRACTS.md))
 - **Documentation:** `docs/development-program/ALARM_PINS_AND_TIME_BAR.md`
 - **Verification:** `tests/alarmPins241A1.test.tsx`, `tests/alarmColdStart241A1.test.tsx`; physical-device acceptance pending
 
@@ -63,7 +96,9 @@ The ringing alarm dialog stays open on Back until the person dismisses or snooze
 - **Depends on:** `alarms.schedule` (requires)
 - **Navigation:** `alarms`, `today`
 - **Offline:** full; **sync:** not stored; **visibility:** default
-- **Accessibility:** The dialog is modal, labelled by the alarm title and keeps focus inside.
+- **Capabilities:** `backKeepsOpen` Back, the Android Back gesture and the mouse Back button leave the ringing dialog open. `dismissSnooze` Dismiss closes it and opens Today; Snooze rings again later. *(Unverified: No behavioral contract test yet; assigned to the Music and Time Suite stage (2.4.4).)*
+- **Accessibility:** `modalFocus` The dialog is modal, labelled by the alarm title and keeps focus inside.
+- **Behavioral contracts:** `alarms.ringing.back` ([details](BEHAVIOR_CONTRACTS.md))
 - **Documentation:** `docs/development-program/INTERACTION_COVERAGE.md`, `docs/development-program/OVERLAY_POLICY.md`
 - **Verification:** `tests/phoneModeBack21.test.tsx`, `tests/interactionAuditCleanup241A2.test.ts`; audit audit:@alarm-ring; physical-device acceptance pending
 
@@ -93,9 +128,12 @@ Alarms ring at their wall-clock time on their days, once or repeating.
 - **Permissions:** android.permission.SCHEDULE_EXACT_ALARM, android.permission.USE_FULL_SCREEN_INTENT, android.permission.POST_NOTIFICATIONS
 - **Context:** records belong to the current workspace
 - **Offline:** full; **sync:** synced; **visibility:** optional
-- **Accessibility:** The alarm time field is labelled “Alarm time”; the ringing dialog keeps focus until dismissed.
+- **Capabilities:** `weekdaysOrDate` An alarm rings at its time on the chosen weekdays, or once on a date. `countdown` The next ring is shown with a countdown. `timeZone` A time zone change keeps the alarm on the wall clock of the new zone.
+- **Accessibility:** `labelledTime` The alarm time field is labelled “Alarm time”; the ringing dialog keeps focus until dismissed.
+- **Behavioral contracts:** `alarms.schedule.nextRing` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Alarms keep their stored time, repeat days and date across database versions (tests/upgrades.test.ts); an alarm restored from a backup stays off until the person switches it on (quietRestoredAlarm).
 - **Documentation:** `docs/development-program/ALARM_PINS_AND_TIME_BAR.md`
-- **Verification:** `tests/alarmAuthority.test.tsx`, `tests/alarmTimingAndPermissions.test.tsx`, `tests/upgrades.test.ts`, `tests/timeDeterminism241A2.test.ts`; audit audit:alarms; physical-device acceptance pending
+- **Verification:** `tests/alarmAuthority.test.tsx`, `tests/alarmTimingAndPermissions.test.tsx`, `tests/upgrades.test.ts`, `tests/timeDeterminism241A2.test.ts`, `tests/behaviorOracles241A3.test.ts`; audit audit:alarms; physical-device acceptance pending
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
@@ -119,7 +157,10 @@ An alarm in the hour a spring-forward change skips rings at the time the clock t
 - **Records:** alarm (time, repeatDays, skippedOccurrences)
 - **Context:** records belong to the current workspace
 - **Offline:** full; **sync:** synced; **visibility:** hidden
-- **Accessibility:** No interface of its own.
+- **Capabilities:** `springForward` A 02:30 alarm rings at 03:30 on a spring-forward day, as planned. `fallBack` A fall-back day plans one occurrence per date.
+- **Accessibility:** `noInterface` No interface of its own.
+- **Behavioral contracts:** `alarms.dst.skippedHour` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** No stored data changes: the rule applies when the next ring is computed, so alarms saved by any earlier version follow it.
 - **Documentation:** `docs/development-program/KNOWN_ISSUES.md`, `docs/development-program/DEFECT_INVENTORY.md`
 - **Verification:** `tests/timeDeterminism241A2.test.ts`; physical-device acceptance pending
 
@@ -147,9 +188,12 @@ Skip a single upcoming occurrence of a repeating alarm and undo the skip, withou
 - **Records:** alarm (skippedOccurrences, unskippedOccurrences)
 - **Context:** records belong to the current workspace
 - **Offline:** full; **sync:** synced; **visibility:** default
-- **Accessibility:** Each occurrence’s Skip and Undo buttons name the alarm and time.
+- **Capabilities:** `upcomingList` The rolling Upcoming Alarms list shows the next occurrences inside a window of 1 to 48 hours (12 by default). `skipOne` “Skip this one” skips that occurrence only; a later occurrence can be skipped without the nearest one. `undo` Undo restores a skipped occurrence until it has passed; a ringing occurrence cannot be skipped. `syncSafe` Skips sync, and a late sync never brings a skipped occurrence back.
+- **Accessibility:** `namedButtons` Each occurrence’s Skip and Undo buttons name the alarm and time.
+- **Behavioral contracts:** `alarms.skip.preservesSeries` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Alarms from before 5.1.6 have no skippedOccurrences and read as none; malformed or excess entries are dropped when read (normalizeAlarmPayload), never written back unasked.
 - **Documentation:** `docs/development-program/phases/02.md`
-- **Verification:** `tests/alarmUpcomingSkip24f1.test.tsx`, `tests/timeDeterminism241A2.test.ts`; physical-device acceptance pending
+- **Verification:** `tests/alarmUpcomingSkip24f1.test.tsx`, `tests/timeDeterminism241A2.test.ts`, `tests/behaviorOracles241A3.test.ts`; physical-device acceptance pending
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
@@ -158,6 +202,32 @@ Skip a single upcoming occurrence of a repeating alarm and undo the skip, withou
 | phone | nested destination | Alarms → Upcoming (next 12 h) tab → Skip this one. | `tests/alarmUpcomingSkip24f1.test.tsx`, `audit:alarms` |
 | game_menu | nested destination | Clock & Alarms → Alarms → Upcoming (next 12 h) tab → Skip this one. | `audit:alarms` |
 | computer | nested destination | Clock & Alarms → Alarms → Upcoming (next 12 h) tab → Skip this one. | `audit:alarms` |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `backup.restore` — Backup and safe restore
+
+Export a backup and restore it safely: preview first, merge by revision, undo afterwards, and never leave the device half-restored.
+
+- **Owner:** app; affects settings
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser full
+- **Navigation:** `settings`
+- **Offline:** full; **sync:** device only; **visibility:** default
+- **Capabilities:** `exportArchive` Export a backup archive and restore it on this or another device. `preview` Preview a backup without writing anything; secret values are never shown. `mergeByRevision` A restore adds missing records, updates older ones and keeps newer local records; replace never deletes records missing from the backup. `failSafe` A restore that fails part-way leaves the device unchanged; corrupted, future-format and unsafe archives are refused. `undoRestore` A restore can be undone without hard-deleting anything. `keepsIdentity` Connections, sign-in and device identity are kept by default, and restored alarms stay off.
+- **Accessibility:** `textReport` The preview and the restore report are shown as text, not only as colour or icons.
+- **Behavioral contracts:** `backup.restore.safe` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Restores 5.0.x JSON backups without the newer metadata, and warns when a backup comes from a newer version (tests/safeRestore.test.ts).
+- **Documentation:** `docs/development-program/TESTING_AND_VERIFICATION.md`
+- **Verification:** `tests/safeRestore.test.ts`, `tests/restoreRecoveryUi.test.tsx`, `tests/outboxNativeRecovery112.test.ts`, `tests/sqliteBackup.test.ts`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | central setting | Settings → Backups & recovery. | `tests/restoreRecoveryUi.test.tsx` |
+| advanced | central setting | Settings → Backups & recovery. | `tests/restoreRecoveryUi.test.tsx` |
+| phone | central setting | Settings → Backups & recovery. | — |
+| game_menu | central setting | Settings → Backups & recovery. | — |
+| computer | central setting | Settings → Backups & recovery. | — |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
@@ -176,10 +246,12 @@ A chore repeats every N days, weeks, months or years, counted on the calendar.
 - **Records:** chore (intervalDays, intervalValue, intervalUnit, recurrenceAnchorDay, nextDueDate)
 - **Context:** records belong to the current workspace
 - **Offline:** full; **sync:** synced; **visibility:** default
-- **Accessibility:** The unit is a labelled select; the number is a numeric field with its own label (INPUT_CONTROLS).
+- **Capabilities:** `unitChoice` Choose days, weeks, months or years for a chore’s repeat interval; 30 days never silently becomes 1 month. `dayOfMonth` Monthly and yearly chores keep their day of the month (31 January → 28 February → 31 March) and leap days. `calendarDays` Dates advance by calendar days, unaffected by daylight-saving transitions. `workspaceDefault` New chores take the workspace default interval and unit. *(Unverified: No behavioral contract test yet; assigned to the Household, Chores and kitchen stage (2.4.3).)*
+- **Accessibility:** `labelledUnit` The unit is a labelled select; the number is a numeric field with its own label (INPUT_CONTROLS).
+- **Behavioral contracts:** `chores.recurrence.calendarArithmetic` ([details](BEHAVIOR_CONTRACTS.md))
 - **Migration:** Chores from before 5.1.6 have only intervalDays and read as that many days; nothing is rewritten.
 - **Documentation:** `docs/development-program/phases/02.md`
-- **Verification:** `tests/choresUnitsSnooze24f1.test.tsx`, `tests/timeDeterminism241A2.test.ts`; audit audit:chores; physical-device acceptance pending
+- **Verification:** `tests/choresUnitsSnooze24f1.test.tsx`, `tests/timeDeterminism241A2.test.ts`, `tests/behaviorOracles241A3.test.ts`; audit audit:chores; physical-device acceptance pending
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
@@ -200,12 +272,15 @@ Push a due chore back by the global default or by the chore’s own snooze inter
 - **Platforms:** Android full, Windows full, browser full
 - **Settings:** `chores.defaults.snoozeValue`, `chores.defaults.snoozeUnit`
 - **Navigation:** `chores`
-- **Records:** chore (snoozeMode, snoozeValue, snoozeUnit)
+- **Records:** chore (snoozeMode, snoozeValue, snoozeUnit, snoozedUntil, lastSnoozeRequestId)
 - **Context:** records belong to the current workspace
 - **Offline:** full; **sync:** synced; **visibility:** default
-- **Accessibility:** The snooze button names the interval it applies.
+- **Capabilities:** `globalDefault` Quick snooze follows the global default unless the chore has its own interval. `defaultValueUnit` The default is a value and a unit; changing it in Settings changes the next quick snooze. `individualInterval` A chore can keep its own snooze interval, which applies to that chore only. `dueDateAnchor` A snooze counts from the chore’s due date, or from today when it is overdue; a repeated request snoozes once and the repeat interval is unchanged.
+- **Accessibility:** `namedInterval` The snooze button names the interval it applies.
+- **Behavioral contracts:** `chores.snooze.dueDate`, `chores.snooze.defaultSetting` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Chores from before 5.1.6 have no snoozeMode and follow the global default (2 days unless changed); a stored snoozedUntil is kept as it was. A merge with an older client keeps snoozeMode (tests/choresUnitsSnooze24f1.test.tsx).
 - **Documentation:** `docs/development-program/phases/02.md`
-- **Verification:** `tests/choresUnitsSnooze24f1.test.tsx`; physical-device acceptance pending
+- **Verification:** `tests/choresUnitsSnooze24f1.test.tsx`, `tests/behaviorPreservation241A3.test.ts`, `tests/behaviorOracles241A3.test.ts`; physical-device acceptance pending
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
@@ -228,7 +303,9 @@ Show one module in another presentation than the rest of the app (for example Ta
 - **Navigation:** `settings`
 - **Context:** preferences stay on this device
 - **Offline:** full; **sync:** device only; **visibility:** advanced
-- **Accessibility:** Layout choices are radio groups with descriptions.
+- **Capabilities:** `moduleLevel` Choose a module-level layout from the delivered modes. `crossPresentation` Moving between modules crosses presentations without losing state. *(Unverified: Reached by the interaction audit (audit:mixed) only; a contract test is assigned to the five-mode acceptance stage (2.4.9).)* `previewSafe` Previews run no action until the person applies the layout. *(Unverified: Verified for actions by actions.execution.safe (actions.previewRuns); a contract of this feature is assigned to the five-mode acceptance stage (2.4.9).)* `keptOnGlobalChange` Changing the application-wide layout keeps every module override until the person resets them, and a module override never changes another module.
+- **Accessibility:** `radioGroups` Layout choices are radio groups with descriptions.
+- **Behavioral contracts:** `layouts.override.independent` ([details](BEHAVIOR_CONTRACTS.md))
 - **Documentation:** `docs/development-program/PRESENTATION_ARCHITECTURE.md`
 - **Verification:** `tests/layoutPreferences24.test.ts`, `tests/interactionAuditMatrix241A1.test.ts`; audit audit:mixed; physical-device acceptance pending
 
@@ -239,6 +316,35 @@ Show one module in another presentation than the rest of the app (for example Ta
 | phone | central setting | Settings → Layouts → Module layouts. | `audit:mixed` |
 | game_menu | central setting | Settings → Layouts → Module layouts. | — |
 | computer | central setting | Settings → Layouts → Module layouts. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `layouts.profiles` — Layout profiles and saved customizations
+
+Save, apply, export and import layout profiles, and keep each module’s saved customization exactly as the person left it.
+
+- **Owner:** app; affects settings
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser full
+- **Depends on:** `layouts.moduleOverride` (data: A profile carries module overrides.)
+- **Preferences:** `settings.layoutProfiles`, `device.layout.contexts.default.customizations`
+- **Navigation:** `settings`
+- **Context:** preferences stay on this device
+- **Offline:** full; **sync:** device only; **visibility:** advanced
+- **Capabilities:** `builtIn` Seven read-only example profiles; duplicate one to change it. `saveExportImport` Create, export and import profiles that hold presentation preferences only. `placementsKept` A saved module customization (preset, shown and hidden elements, placements and their order) is kept exactly across restarts, exports and imports. `restorePrevious` Applying a profile can be undone by restoring the previous layout, which can itself be undone. `unsafeDropped` Malformed or unsafe stored layout data is dropped without failing start-up.
+- **Accessibility:** `namedProfiles` Each profile is listed with its name and description as text.
+- **Behavioral contracts:** `layouts.profiles.placements` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Layout state carries LAYOUT_STATE_VERSION 1; anything unreadable becomes an empty, valid state (normalizeDeviceLayout), and profiles are kept in settings and in backups.
+- **Documentation:** `docs/development-program/PRESENTATION_ARCHITECTURE.md`
+- **Verification:** `tests/layoutPreferences24.test.ts`, `tests/layoutExplorer24.test.ts`, `tests/behaviorPreservation241A3.test.ts`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | central setting | Settings → Layouts → Profiles. | `tests/layoutPreferences24.test.ts`, `tests/behaviorPreservation241A3.test.ts` |
+| advanced | central setting | Settings → Layouts → Profiles, and the Layout Explorer. | `tests/layoutPreferences24.test.ts`, `tests/behaviorPreservation241A3.test.ts` |
+| phone | central setting | Settings → Layouts → Profiles. | — |
+| game_menu | central setting | Settings → Layouts → Profiles. | — |
+| computer | central setting | Settings → Layouts → Profiles. | — |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
@@ -255,9 +361,11 @@ Play downloaded songs without a connection to the music server.
 - **Widgets:** `now_playing`
 - **Navigation:** `music`
 - **Offline:** full; **sync:** device only; **visibility:** optional
-- **Accessibility:** Transport buttons are labelled and reachable with the keyboard and a controller.
+- **Capabilities:** `download` Download songs, albums and playlists for offline use. *(Unverified: Download counts are tested (tests/musicDownloads21.test.ts) but no contract test downloads yet; assigned to the Music and Time Suite stage (2.4.4).)* `offlinePlay` Offline songs play with the transport controls, the mini player and the queue. `artwork` Artwork pinned for offline use stays available. *(Unverified: No behavioral contract test yet; assigned to the Music and Time Suite stage (2.4.4).)*
+- **Accessibility:** `labelledTransport` Transport buttons are labelled and reachable with the keyboard and a controller.
+- **Behavioral contracts:** `music.offline.plays` ([details](BEHAVIOR_CONTRACTS.md))
 - **Documentation:** `docs/music`
-- **Verification:** `tests/musicDownloads21.test.ts`; audit audit:music; physical-device acceptance pending
+- **Verification:** `tests/musicDownloads21.test.ts`, `tests/musicPlayerAndIntegrations.test.tsx`; audit audit:music; physical-device acceptance pending
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
@@ -279,7 +387,9 @@ Play, pause, skip and shuffle from any placement without leaving the current scr
 - **Actions:** `music.playPause`, `music.next`, `music.previous`, `music.shuffle`
 - **Navigation:** `music`
 - **Offline:** full; **sync:** not stored; **visibility:** default
-- **Accessibility:** Each transport action has a text label and a shortcut where the layout offers one.
+- **Capabilities:** `globalHandlers` Transport actions run through global handlers, the same services the mini player calls.
+- **Accessibility:** `textLabels` Each transport action has a text label and a shortcut where the layout offers one.
+- **Behavioral contracts:** `music.transport.global` ([details](BEHAVIOR_CONTRACTS.md))
 - **Documentation:** `docs/development-program/PRESENTATION_ARCHITECTURE.md`
 - **Verification:** `tests/registry24.test.ts`; physical-device acceptance pending
 
@@ -302,7 +412,8 @@ A reserved presentation mode with a reduced interface.
 - **Platforms:** Android none, Windows none, browser none
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** not stored; **visibility:** hidden
-- **Accessibility:** Not applicable until delivered.
+- **Capabilities:** `reserved` The ID is reserved; no selector, profile or import can activate it.
+- **Accessibility:** `notApplicable` Not applicable until delivered.
 - **Documentation:** `docs/development-program/PRESENTATION_ARCHITECTURE.md`
 - **Verification:** `tests/phoneModeBack21.test.tsx`; physical-device acceptance not applicable
 
@@ -326,7 +437,9 @@ Show a chosen setting inside its module’s sheet, section or header, with the s
 - **Settings:** `tasks.defaults.priority`, `chores.defaults.recurrence`, `calendar.grid.interval`
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** device only; **visibility:** advanced
-- **Accessibility:** A placed setting keeps the label and description it has in the Settings Center.
+- **Capabilities:** `oneValue` A setting has one owner and one stored value wherever it is shown. `containers` Placements follow the containers each layout supports, with a stated fallback on narrow screens.
+- **Accessibility:** `sameLabel` A placed setting keeps the label and description it has in the Settings Center.
+- **Behavioral contracts:** `settings.placement.ownContainer` ([details](BEHAVIOR_CONTRACTS.md))
 - **Documentation:** `docs/development-program/REGISTRY_INVENTORY.md`
 - **Verification:** `tests/settingsPlacement241.test.tsx`, `tests/settingsCoverage241.test.ts`; physical-device acceptance pending
 
@@ -337,6 +450,33 @@ Show a chosen setting inside its module’s sheet, section or header, with the s
 | phone | user configurable | A module’s Layout and settings page; shown in a sheet on narrow screens. | `tests/settingsPlacement241.test.tsx` |
 | game_menu | user configurable | A module’s Layout and settings page. | — |
 | computer | user configurable | A module’s Layout and settings page; shown in the inspector or toolbar. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `sync.outbox` — Changes wait in the outbox until the server has them
+
+Every change made on this device, online or offline, is kept in the outbox until the self-hosted server accepts it.
+
+- **Owner:** app
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser full
+- **Settings:** `sync.policy`
+- **Navigation:** `settings`
+- **Offline:** full; **sync:** synced; **visibility:** default
+- **Capabilities:** `queued` Every created, changed or deleted record is queued in the outbox with its revision, also offline. `portable` Pending changes move to a replacement device with their original operation IDs, once. `noResurrection` A record deleted on this device is never brought back by a restored or replayed change; a newer offline edit is recorded as a conflict. `isolation` Pending changes stay within their account and workspace, and changes made for another server wait for approval. `policy` The sync policy decides when the outbox is sent: right away, after inactivity, on a schedule, on Wi-Fi only or while charging. *(Unverified: The policy setting has no behavioral contract yet; the Connected modules and integrations stage (2.4.7) adds one.)*
+- **Accessibility:** `textCounts` Pending and held changes are described in words in Settings, with what each choice does.
+- **Behavioral contracts:** `sync.outbox.queued` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Outbox entries keep their operation IDs across database versions and portable restores (tests/outboxNativeRecovery112.test.ts).
+- **Documentation:** `docs/development-program/TESTING_AND_VERIFICATION.md`
+- **Verification:** `tests/outboxNativeRecovery112.test.ts`, `tests/phase1-reliability.test.ts`, `tests/distributedSyncDedupe.test.ts`, `tests/behaviorPreservation241A3.test.ts`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | central setting | Settings → Sync & offline. | — |
+| advanced | central setting | Settings → Sync & offline. | — |
+| phone | central setting | Settings → Sync & offline. | — |
+| game_menu | central setting | Settings → Sync & offline. | — |
+| computer | central setting | Settings → Sync & offline. | — |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
@@ -354,9 +494,12 @@ Add a task from the Tasks screen, Today’s quick add or any placement of the Ne
 - **Records:** task (title, status, priority, dueDate, doDate)
 - **Context:** records belong to the current workspace
 - **Offline:** full; **sync:** synced; **visibility:** default
-- **Accessibility:** The editor’s title field is labelled and receives focus; Save is reachable above the on-screen keyboard.
+- **Capabilities:** `anyPlacement` New task opens the Tasks editor wherever the action is placed. `quickAdd` Today’s quick add creates a task without leaving Today. *(Unverified: Reached by the interaction audit (audit:today) only; a contract test is assigned to the Planning and productivity stage (2.4.2).)* `undo` Undo removes a task just created.
+- **Accessibility:** `labelledEditor` The editor’s title field is labelled and receives focus; Save is reachable above the on-screen keyboard.
+- **Behavioral contracts:** `tasks.create.persists` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Tasks from earlier versions keep every stored field; no task field has been renamed or removed, and a malformed task is shown for repair instead of being dropped (tests/malformedRecords20.test.tsx).
 - **Documentation:** `docs/development-program/INTERACTION_COVERAGE.md`
-- **Verification:** `tests/registry24.test.ts`; audit audit:tasks, audit:today; physical-device acceptance pending
+- **Verification:** `tests/registry24.test.ts`, `tests/behaviorPreservation241A3.test.ts`; audit audit:tasks, audit:today; physical-device acceptance pending
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
@@ -365,6 +508,62 @@ Add a task from the Tasks screen, Today’s quick add or any placement of the Ne
 | phone | primary action | Tasks → New task button. | `audit:tasks` |
 | game_menu | primary action | Tasks tile → New task quick action. | `audit:tasks` |
 | computer | primary action | Tasks → New task in the module toolbar. | `audit:tasks` |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `time.timers` — Countdown timers
+
+Start named countdown timers that finish on time, repeat when chosen, and ring once.
+
+- **Owner:** time_suite; affects home, quick_glance
+- **Status:** Implemented
+- **Platforms:** Android full, Windows full, browser partial. Android finishes a timer through its native timer even when Planaday is closed; Windows and the browser while Planaday runs.
+- **Actions:** `time.startTimer`
+- **Settings:** `time_suite.timer.autoRepeat`
+- **Widgets:** `active_timer`, `timers`
+- **Navigation:** `timers`
+- **Records:** timer
+- **Context:** records belong to the current workspace
+- **Offline:** full; **sync:** synced; **visibility:** default
+- **Capabilities:** `start` Name and start a countdown timer from the Timers screen or any placement of Start a timer. *(Unverified: Reached by the interaction audit (audit:timers) only; a contract test is assigned to the Music and Time Suite stage (2.4.4).)* `monotonic` A running timer counts down on the monotonic clock, so a wall-clock change neither ends nor extends it. `autoRepeat` With Repeat timers on, rounds follow each other back to back from the previous deadline. `nativeAuthority` On Android the native timer follows the stored timer: moving it to Trash, deleting it on another device or switching timer notifications off stops it. `oneSound` A finished timer plays its completion sound once, whether Android or the open planner notices first.
+- **Accessibility:** `namedControls` Pause and Resume buttons name the timer they act on.
+- **Behavioral contracts:** `time.timers.countdown` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Timer records keep their stored fields across database versions; a timer restored from a backup or another device does not replay a stale completion (tests/outboxNativeRecovery112.test.ts).
+- **Documentation:** `docs/development-program/ALARM_PINS_AND_TIME_BAR.md`
+- **Verification:** `tests/timeDeterminism241A2.test.ts`, `tests/timerAuthorityRegression.test.tsx`, `tests/behaviorOracles241A3.test.ts`; audit audit:timers; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | primary action | Clock & Alarms → Timers → Start a timer. Clock & Alarms is shown in Simple only when it is switched on. | `audit:timers` |
+| advanced | primary action | Clock & Alarms → Timers → Start a timer. | `audit:timers` |
+| phone | primary action | Timers → Start a timer. | `audit:timers` |
+| game_menu | primary action | Clock & Alarms tile → Start a timer quick action. | `audit:timers` |
+| computer | primary action | Clock & Alarms → Timers → Start a timer in the module toolbar. | `audit:timers` |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `updates.automaticInstall` — Install verified updates automatically on Windows
+
+When the person chooses it, Planaday installs a verified, downloaded update at start-up after a 30-second warning, and only when nothing would be interrupted.
+
+- **Owner:** settings
+- **Status:** Platform-specific. Windows only. Prompt 2.4.1A3 fixed D-A2-003: opening Software Updates soon after start-up no longer suppresses it.
+- **Platforms:** Android none, Windows full, browser none. Android always asks the person to confirm in its own installer; the browser build installs nothing.
+- **Navigation:** `settings`
+- **Offline:** full; **sync:** device only; **visibility:** optional
+- **Capabilities:** `optIn` Off by default; the person switches it on in Software Updates, and Prefer my own verification stops it. `startupOnce` At start-up it installs a verified download at most once per version, after a 30-second warning that can be cancelled. `waitsForActivity` It waits while an alarm, timer, stopwatch, music, unsaved text, sync, an offline download, a backup restore or an incompatible migration is active, or while readiness is unknown, and checks again when the warning ends. `anyOpeningOrder` It works however soon Software Updates is opened after start-up, and a cancellation holds until the next start. `verifiedOnly` Only a download that matches the signed manifest is installed.
+- **Accessibility:** `statusWarning` The warning is a status notification that says how to stop it; Software Updates has a Cancel Automatic Installation button.
+- **Behavioral contracts:** `updates.autoInstall.lifecycle`, `updates.autoInstall.safety` ([details](BEHAVIOR_CONTRACTS.md))
+- **Documentation:** `docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md`, `docs/development-program/DEFECT_INVENTORY.md`
+- **Verification:** `tests/autoInstallLifecycle241A3.test.tsx`, `tests/dualVerification241A1M1.test.tsx`; audit audit:@settings-page:updates; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | central setting | Settings → Software Updates → Install automatically on Windows. | `tests/autoInstallLifecycle241A3.test.tsx`, `audit:@settings-page:updates` |
+| advanced | central setting | Settings → Software Updates → Install automatically on Windows. | `tests/autoInstallLifecycle241A3.test.tsx`, `audit:@settings-page:updates` |
+| phone | central setting | Settings → Software Updates → Install automatically on Windows. | `audit:@settings-page:updates` |
+| game_menu | central setting | Settings → Software Updates → Install automatically on Windows. | `audit:@settings-page:updates` |
+| computer | central setting | Settings → Software Updates → Install automatically on Windows. | `audit:@settings-page:updates` |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
@@ -377,7 +576,9 @@ Software Updates shows whether a release is AI Verified and lets the owner recor
 - **Platforms:** Android full, Windows full, browser partial. The browser build shows the channel but installs nothing.
 - **Navigation:** `settings`
 - **Offline:** read only; **sync:** device only; **visibility:** default
-- **Accessibility:** The release history is a list with each release’s version and states as text.
+- **Capabilities:** `aiVerified` Each release shows its AI Verified state from the signed channel. `personallyVerified` Personally Verified is the owner’s own record, kept on the device, never in a release. `scriptedRefused` A scripted confirmation is refused.
+- **Accessibility:** `textHistory` The release history is a list with each release’s version and states as text.
+- **Behavioral contracts:** `updates.report.honest` ([details](BEHAVIOR_CONTRACTS.md))
 - **Documentation:** `docs/development-program/RELEASE_GOVERNANCE.md`, `docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md`
 - **Verification:** `tests/dualVerification241A1M1.test.tsx`; audit audit:@settings-page:updates; physical-device acceptance pending
 
@@ -446,7 +647,7 @@ Every registered action, with the feature that owns it. Every placement runs the
 | `thoughts.capture` — Capture a thought | thoughts | not yet registered | its module | none | reversible | — | yes | fab, header, primaryToolbar, quickActions, overflowMenu, dashboard | all |
 | `time.createAlarm` — New alarm | time_suite | `alarms.schedule` | its module | none | reversible | — | yes | fab, header, primaryToolbar, quickActions, overflowMenu, dashboard | all |
 | `time.pinnedAlarms` — Pinned alarms | time_suite | `alarms.pins` | its module | none | safe | — | yes | header, primaryToolbar, secondaryToolbar, fab, overflowMenu, quickActions, dashboard, sidebar, contextMenu | all |
-| `time.startTimer` — Start a timer | time_suite | not yet registered | its module | none | reversible | — | yes | fab, header, primaryToolbar, quickActions, overflowMenu, dashboard | all |
+| `time.startTimer` — Start a timer | time_suite | `time.timers` | its module | none | reversible | — | yes | fab, header, primaryToolbar, quickActions, overflowMenu, dashboard | all |
 | `time.stopwatch` — Stopwatch | time_suite | not yet registered | opening the view | none | safe | — | yes | header, primaryToolbar, secondaryToolbar, fab, overflowMenu, quickActions, dashboard, sidebar, contextMenu | all |
 | `time.upcomingAlarms` — Upcoming alarms | time_suite | `alarms.skipOccurrence` | its module | none | safe | — | yes | header, primaryToolbar, secondaryToolbar, fab, overflowMenu, quickActions, dashboard, sidebar, contextMenu | all |
 | `today.quickAdd` — Quick capture | today | `tasks.create` | its module | none | reversible | — | yes | fab, header, primaryToolbar, quickActions, overflowMenu, dashboard | all |
@@ -460,7 +661,7 @@ Every registered widget, with the feature that owns it and its size limits in gr
 
 | Widget | Module | Feature | Hosts | Minimum | Maximum | Resizable | Refresh | Offline | Reads |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `active_timer` — Running timers | time_suite | not yet registered | quick_glance, computer_inspector, game_menu, custom | 1×1 | 4×3 | yes | live | yes | timers |
+| `active_timer` — Running timers | time_suite | `time.timers` | quick_glance, computer_inspector, game_menu, custom | 1×1 | 4×3 | yes | live | yes | timers |
 | `agenda` — Today’s agenda | today | not yet registered | computer_inspector, game_menu, home, custom | 1×1 | 4×3 | yes | minute | yes | events, tasks |
 | `clock` — Clock | time_suite | not yet registered | quick_glance, custom | 1×1 | 4×3 | yes | live | yes |  |
 | `countdowns` — Countdowns | countdown | not yet registered | home, custom | 1×1 | 4×3 | yes | minute | yes | countdowns |
@@ -475,7 +676,7 @@ Every registered widget, with the feature that owns it and its size limits in gr
 | `pantry_alerts` — Pantry alerts | pantry | not yet registered | home, custom | 1×1 | 4×3 | yes | on-change | yes | pantry |
 | `recommended_chore` — Recommended chore | chores | not yet registered | quick_glance, custom | 1×1 | 4×3 | yes | on-change | yes | chores |
 | `reminder` — Reminder | tasks | not yet registered | quick_glance, custom | 1×1 | 4×3 | yes | minute | yes | reminders |
-| `timers` — Timers | home | not yet registered | home, custom | 1×1 | 4×3 | yes | live | yes | timers |
+| `timers` — Timers | home | `time.timers` | home, custom | 1×1 | 4×3 | yes | live | yes | timers |
 | `top_goal` — Top goal | goals | not yet registered | quick_glance, custom | 1×1 | 4×3 | yes | on-change | yes | goals |
 | `upcoming` — Upcoming | home | not yet registered | home, custom | 1×1 | 4×3 | yes | minute | yes | events, tasks |
 | `weather` — Weather | today | not yet registered | quick_glance, custom | 1×1 | 4×3 | yes | manual | no (needs weather) | weather |

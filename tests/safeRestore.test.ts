@@ -145,7 +145,7 @@ describe('Safe restore (AUDIT-019)', () => {
     expect(report.verified).toBe(true);
   });
 
-  it('merges by revision: adds missing, updates older, keeps newer local records', async () => {
+  it('merges by revision: adds missing, updates older, keeps newer local records [contract:backup.restore.safe]', async () => {
     await seedProtectedSettings(current());
     await db.records.bulkPut([rec('rec_old', { title: 'Local old', rev: 1 }), rec('rec_new', { title: 'Local newer', rev: 5 })]);
     const file = asFile(backupJson({ records: [
@@ -297,7 +297,7 @@ describe('Safe restore (AUDIT-019)', () => {
     expect(await db.blobs.get(damagedHash)).toBeUndefined();
   });
 
-  it('leaves the device unchanged when the restore fails part-way', async () => {
+  it('leaves the device unchanged when the restore fails part-way [contract:backup.restore.safe:recovery]', async () => {
     await seedProtectedSettings(current());
     await db.records.put(rec('rec_existing', { title: 'Untouched' }));
     const bytes = strToU8('attachment');
@@ -341,7 +341,7 @@ describe('Safe restore (AUDIT-019)', () => {
     expect(report.records.alarmsKeptOff).toBe(1);
   });
 
-  it('round-trips a real ZIP export and can undo the restore without hard-deleting anything', async () => {
+  it('round-trips a real ZIP export and can undo the restore without hard-deleting anything [contract:backup.restore.safe:import_export,recovery]', async () => {
     await seedProtectedSettings(current());
     const kept = await createRecord('note', 'Original', { content: 'v1' });
     const photo = await storeBlob(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }), 'p.png');
@@ -362,7 +362,7 @@ describe('Safe restore (AUDIT-019)', () => {
     expect(await getRestoreCheckpointSummary()).toBeNull();
   });
 
-  it('undo leaves records alone that changed after the restore', async () => {
+  it('undo leaves records alone that changed after the restore [contract:backup.restore.safe:recovery]', async () => {
     await seedProtectedSettings(current());
     await db.records.put(rec('rec_y', { title: 'Before', rev: 1 }));
     await restoreBackupFile(asFile(backupJson({ records: [rec('rec_y', { title: 'Restored', rev: 4 })] })), { categories: ['records'] });
@@ -390,7 +390,7 @@ describe('Safe restore (AUDIT-019)', () => {
     expect(zipped.records.referencesMissingAttachments).toBe(1);
   });
 
-  it('restores an older 5.0.x JSON backup without the new metadata', async () => {
+  it('restores an older 5.0.x JSON backup without the new metadata [contract:backup.restore.safe:migration]', async () => {
     await seedProtectedSettings(current());
     const legacy = JSON.parse(backupJson({ records: [rec('rec_legacy')] }));
     delete legacy.appVersion;

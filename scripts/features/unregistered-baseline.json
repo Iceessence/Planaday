@@ -41,7 +41,6 @@
   "task_calendar.scheduleTask",
   "tasks.openToday",
   "thoughts.capture",
-  "time.startTimer",
   "time.stopwatch",
   "trash.open",
   "travel.createTrip",
@@ -124,7 +123,6 @@
   "quick_glance.panel",
   "security.pairing",
   "smart_home.connection",
-  "sync.policy",
   "task_calendar.endTime",
   "task_calendar.panel",
   "task_calendar.pastEnd",
@@ -137,7 +135,6 @@
   "time_suite.clock",
   "time_suite.stopwatch.extremes",
   "time_suite.stopwatch.precision",
-  "time_suite.timer.autoRepeat",
   "today.compact",
   "today.dailyNotesMode",
   "today.openBook",
@@ -155,7 +152,6 @@
   "today.weather"
  ],
  "widgets": [
-  "active_timer",
   "agenda",
   "clock",
   "countdowns",
@@ -168,7 +164,6 @@
   "pantry_alerts",
   "recommended_chore",
   "reminder",
-  "timers",
   "top_goal",
   "upcoming",
   "weather"

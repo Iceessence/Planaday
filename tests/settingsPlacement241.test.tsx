@@ -65,7 +65,7 @@ describe('placement model', () => {
     expect(resolveSettingsPlacement({ settingsExposure: 'sheet' }, { mode: 'simple', wide: true, controlOf }).access).toBe('shortcut');
   });
 
-  it('places each setting in the module container or its own, in the user order', () => {
+  it('places each setting in the module container or its own, in the user order [contract:settings.placement.ownContainer]', () => {
     const resolved = resolveSettingsPlacement({
       settingsExposure: 'header', exposedSettings: [SELECT, TOGGLE, NUMBER], settingPlacement: { [TOGGLE]: 'menu', [NUMBER]: 'sidebar' },
     }, { mode: 'advanced', wide: true, controlOf });
@@ -171,7 +171,7 @@ describe('ModuleSettingsHost', () => {
     expect(q('[data-testid^="module-settings-trigger-"]')).toBeNull();
   });
 
-  it('opens a real menu of switches and choices that writes the registry value', async () => {
+  it('opens a real menu of switches and choices that writes the registry value [contract:settings.placement.ownContainer:presentation,persistence]', async () => {
     await mount({ settingsExposure: 'menu', exposedSettings: [TOGGLE, SELECT] });
     const trigger = testId('module-settings-trigger-menu')!;
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');

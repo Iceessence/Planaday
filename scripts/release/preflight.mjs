@@ -68,6 +68,13 @@ export function checkRepository(root = ROOT) {
       if (!/@[0-9a-f]{40}$/.test(ref)) problems.push(`.github/workflows/${file} uses ${ref}; pin actions to a reviewed full commit.`);
     }
   }
+  // Prompt 2.4.1A3: every release candidate must pass the features check and kill every controlled mutant in the
+  // required Linux job, so removing either step stops the release here.
+  const linuxJob = /^  linux-tests:\n([\s\S]*?)(?=^  [a-z][\w-]*:\n)/m.exec(read('.github/workflows/build-apps.yml').replace(/\r\n/g, '\n'))?.[1] ?? '';
+  const runs = linuxJob.split('\n').map(line => line.trim()).filter(line => line.startsWith('run:')).map(line => line.replace(/^run:\s*/, ''));
+  for (const step of ['npm run features -- check', 'npm run features -- mutate']) {
+    if (!runs.some(run => run.startsWith(step))) problems.push(`The linux-tests job of build-apps.yml must run ${step}.`);
+  }
   const docker = read('.github/workflows/docker-publish.yml');
   for (const label of config.server?.labels ?? []) if (!docker.includes(label)) problems.push(`The Docker workflow does not set the ${label} label.`);
   const dockerfile = read('Dockerfile');

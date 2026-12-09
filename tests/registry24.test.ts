@@ -186,14 +186,14 @@ describe('Prompt 2.4 Settings Center', () => {
 describe('Prompt 2.4 safe action execution', () => {
   const base = { settings: { enabledModules: {} as never, signedInUserId: null, signedInRole: null }, online: true };
 
-  it('refuses actions of a module that is turned off, while previewing, or offline when online is needed', () => {
+  it('refuses actions of a module that is turned off, while previewing, or offline when online is needed [contract:actions.execution.safe:offline,presentation]', () => {
     const action = ACTION_REGISTRY.find(item => item.id === 'chores.create')!;
     expect(actionAvailability(action, { ...base, moduleId: 'chores', settings: { ...base.settings, enabledModules: { chores: false } as never } }).available).toBe(false);
     expect(actionAvailability(action, { ...base, previewing: true }).available).toBe(false);
     expect(actionAvailability(action, base).available).toBe(true);
   });
 
-  it('hands a request to the module that performs it, now or once it mounts', async () => {
+  it('hands a request to the module that performs it, now or once it mounts [contract:actions.execution.safe:workflow]', async () => {
     const views: string[] = [];
     const result = await executeAction('tasks.create', { ...base, setActiveView: view => views.push(view) });
     expect(result.ok).toBe(true);
@@ -210,7 +210,7 @@ describe('Prompt 2.4 safe action execution', () => {
     expect(takePendingActionRequest(() => true)).toBeNull();
   });
 
-  it('runs a global handler without navigating, and never runs while previewing', async () => {
+  it('runs a global handler without navigating, and never runs while previewing [contract:music.transport.global] [contract:actions.execution.safe]', async () => {
     let plays = 0;
     registerGlobalActionHandler('music.playPause', () => { plays += 1; });
     const views: string[] = [];

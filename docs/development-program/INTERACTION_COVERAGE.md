@@ -331,6 +331,17 @@ Kanban, Quick Glance, Tasks, Projects and Travel:
 
 The CI run of the release commit is recorded in the [phase record](phases/02.md).
 
+## Behavioral feature preservation (5.1.11, Prompt 2.4.1A3)
+
+Prompt 2.4.1A3 changed no screen. The audit is unchanged. It still reaches every routed view that the behavioral
+contracts name, and the contracts' tagged tests check what those views do. Reachability that a contract declares for a
+presentation comes from the registries and is not discovered by the audit ([behavior preservation](BEHAVIOR_PRESERVATION.md)).
+
+**Full local run of the 5.1.11 source** (production build, 26 configurations, `--timezone UTC`, 2026-12-09
+02:01–02:29 UTC; one run, nothing rerun or merged): **2,625 view runs, 12,482 checks, 0 findings**. A cleanup that left
+anything, a failed `@cleanup` and a failed `@alarm-ring` are findings, so none occurred. This run wrote no detailed
+report, so the per-workflow cleanup counts are in the CI report of the release commit, recorded in the
+[phase record](phases/02.md).
 ## Not exercised
 
 - Native Android keyboard, IME composition, predictive Back animation, notification permissions and app lifecycle

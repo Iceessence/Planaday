@@ -63,7 +63,7 @@ function alarmRecord(id: string, title: string, payload: Record<string, unknown>
 
 // --- Pure rules ---------------------------------------------------------------------------------------------------
 
-describe('two independent pins (OWNER-FIX-04)', () => {
+describe('two independent pins (OWNER-FIX-04) [contract:alarms.pins.independent]', () => {
   const combos = [
     { notification: false, topBar: false },
     { notification: true, topBar: false },
@@ -298,7 +298,7 @@ describe('what the Time Suite bar holds (OWNER-FIX-06)', () => {
 
 // --- Through Android ----------------------------------------------------------------------------------------------
 
-describe('pinned notifications on Android (OWNER-FIX-05, OWNER-FIX-07)', () => {
+describe('pinned notifications on Android (OWNER-FIX-05, OWNER-FIX-07) [contract:alarms.pins.independent:native]', () => {
   let android: FakeAndroidAlarms;
 
   beforeEach(async () => {
@@ -479,7 +479,7 @@ describe('pinned notifications on Android (OWNER-FIX-05, OWNER-FIX-07)', () => {
 
 // --- Screens ------------------------------------------------------------------------------------------------------
 
-describe('the Time Suite bar and the pin switches on screen', () => {
+describe('the Time Suite bar and the pin switches on screen [contract:alarms.pins.independent:presentation,persistence]', () => {
   let android: FakeAndroidAlarms;
   let root: Root | null = null;
   let host: HTMLElement | null = null;

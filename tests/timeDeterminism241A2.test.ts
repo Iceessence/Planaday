@@ -26,7 +26,7 @@ const local = (ms: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-describe('the 07:00 boundary (the alarm editor default)', () => {
+describe('the 07:00 boundary (the alarm editor default) [contract:alarms.schedule.nextRing]', () => {
   it('rings today one second before 07:00 and tomorrow from 07:00 on', () => {
     zone('America/Los_Angeles');
     const before = computeNextAlarmTrigger(daily('07:00'), new Date(2026, 11, 8, 6, 59, 59));
@@ -49,7 +49,7 @@ describe('the 07:00 boundary (the alarm editor default)', () => {
   });
 });
 
-describe('midnight', () => {
+describe('midnight [contract:alarms.schedule.nextRing]', () => {
   it('moves to the next date at midnight and skips to the next allowed weekday', () => {
     zone('Europe/Berlin');
     const midnight = computeNextAlarmTrigger(daily('00:00'), new Date(2026, 11, 8, 23, 59, 30))!;
@@ -63,7 +63,7 @@ describe('midnight', () => {
   });
 });
 
-describe('time zone changes', () => {
+describe('time zone changes [contract:alarms.schedule.nextRing]', () => {
   it('keeps the alarm on the wall clock of the current zone and reports the wall-clock form for Android', () => {
     const instant = new Date(Date.UTC(2026, 11, 8, 14, 0, 0));
     zone('America/Los_Angeles');
@@ -77,7 +77,7 @@ describe('time zone changes', () => {
   });
 });
 
-describe('daylight-saving transitions', () => {
+describe('daylight-saving transitions [contract:alarms.dst.skippedHour]', () => {
   it('spring forward: an alarm in the skipped hour is planned and rings at the time the clock shows (D-2.4.1A2-DST-01)', () => {
     zone('America/Los_Angeles');
     // Sunday 14 March 2027: 02:00 PST becomes 03:00 PDT, so 02:30 does not exist.
@@ -117,7 +117,7 @@ describe('daylight-saving transitions', () => {
   });
 });
 
-describe('timer expiry', () => {
+describe('timer expiry [contract:time.timers.countdown]', () => {
   it('counts down on the monotonic clock, so a wall-clock jump neither ends nor extends a timer', () => {
     // 25 minutes at the anchor; 24 minutes of monotonic time later, 1 minute is left whatever the wall clock did.
     expect(computeMonotonicCountdownRemainingMs(25 * 60_000, 1_000, 1_000 + 24 * 60_000)).toBe(60_000);
@@ -132,7 +132,7 @@ describe('timer expiry', () => {
   });
 });
 
-describe('recurring dates', () => {
+describe('recurring dates [contract:chores.recurrence.calendarArithmetic]', () => {
   it('advances by calendar days across both daylight-saving transitions', () => {
     zone('America/Los_Angeles');
     expect(addCalendarIntervalIso('2027-03-13', 1, 'days')).toBe('2027-03-14');

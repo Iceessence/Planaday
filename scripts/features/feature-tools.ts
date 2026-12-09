@@ -12,6 +12,11 @@
 //                                                 interaction audit report of the built application
 //   npm run features -- new --id <area.name> --owner <module> --title "<title>" [--write]   scaffold a planned feature
 //
+// Prompt 2.4.1A3 adds behavioral preservation (scripts/features/behavior-tools.ts): `check` also validates the behavioral
+// contracts, their tagged tests and mutants, keyed capabilities, layout references and the adoption plan, and these run
+// on their own:
+//   npm run features -- contracts | preserve [--base <tag>] | classify [--base <tag>] | plan [--write] | mutate [...]
+//
 // Impact analysis follows what can be found: declared `sources`, files that mention the feature's action, setting,
 // widget, surface and control IDs, the registries themselves, and the dependency graph. It cannot see behaviour that
 // reaches a feature some other way; declare such files in the feature's `sources`. It never claims complete detection.
@@ -31,6 +36,8 @@ import { PHONE_MODULE_MATRIX } from '../../src/core/phoneModeMatrix';
 import { GLOBAL_ACTION_IDS } from '../../src/core/registry/globalActions';
 import { boundPaths, NON_SETTING_FIELDS } from '../../src/core/registry/settingsCoverage';
 import { createDefaultSettings, type DeviceLocalPrefs } from '../../src/core/db';
+import { adoptionPlan, classifyChanges, contractProblems, integrityProblems, renderAdoptionPlanDoc, renderContractsDoc, scanTests, statementProblems, taggedTests } from './behavior-tools';
+import { BEHAVIOR_CONTRACTS } from '../../src/core/registry/behaviorContracts';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const SCAFFOLD = 'SCAFFOLD';
@@ -492,7 +499,11 @@ export function renderRegistryDoc(features: readonly FeatureDefinition[] = FEATU
     const where = [f.records?.length ? 'records belong to the current workspace' : '', (f.preferences ?? []).some(p => p.startsWith('device.')) ? 'preferences stay on this device' : '', needs.length ? `needs ${needs.join(', ')}` : ''].filter(Boolean);
     if (where.length) lines.push(`- **Context:** ${where.join('; ')}`);
     lines.push(`- **Offline:** ${f.offline.replace('_', ' ')}; **sync:** ${f.sync.replace('_', ' ')}; **visibility:** ${f.visibility}`);
-    if (f.accessibility.length) lines.push(`- **Accessibility:** ${f.accessibility.join(' ')}`);
+    const statement = (c: FeatureDefinition['capabilities'][number]) => `\`${c.key}\` ${c.text}${c.unverified ? ` *(Unverified: ${c.unverified})*` : ''}`;
+    if (f.capabilities.length) lines.push(`- **Capabilities:** ${f.capabilities.map(statement).join(' ')}`);
+    if (f.accessibility.length) lines.push(`- **Accessibility:** ${f.accessibility.map(statement).join(' ')}`);
+    const contracts = BEHAVIOR_CONTRACTS.filter(c => c.feature === f.id).map(c => `\`${c.id}\``);
+    if (contracts.length) lines.push(`- **Behavioral contracts:** ${contracts.join(', ')} ([details](BEHAVIOR_CONTRACTS.md))`);
     if (f.migration?.length) lines.push(`- **Migration:** ${f.migration.join(' ')}`);
     if (f.design?.length) lines.push(`- **Design contracts:** ${f.design.map(d => `\`${d}\``).join(', ')}`);
     if (f.docs.length) lines.push(`- **Documentation:** ${f.docs.map(d => `\`${d}\``).join(', ')}`);
@@ -590,6 +601,9 @@ export function renderSettingsDoc(settings: readonly SettingDefinition[] = SETTI
 export const GENERATED_DOCS = {
   'docs/development-program/FEATURE_REGISTRY.md': () => renderRegistryDoc(),
   'docs/development-program/SETTINGS_REFERENCE.md': () => renderSettingsDoc(),
+  // Prompt 2.4.1A3
+  'docs/development-program/BEHAVIOR_CONTRACTS.md': () => renderContractsDoc(ROOT),
+  'docs/development-program/FEATURE_ADOPTION_PLAN.md': () => renderAdoptionPlanDoc(readAdoption() ?? { actions: [], settings: [], widgets: [] }),
 } as const;
 
 /** Generated documents whose committed copy differs from what the registries produce now. */
@@ -614,7 +628,7 @@ export function scaffold({ id, owner, title }: { id: string; owner: string; titl
     `    summary: '${todo('one sentence a person would understand')}',`,
     `    owner: '${owner}',`,
     "    introduced: '0.0.0', lastModified: '0.0.0', revision: 1, status: 'planned',",
-    `    capabilities: ['${todo('what a person can do or rely on')}'],`,
+    `    capabilities: [{ key: 'todo', text: '${todo('what a person can do or rely on')}', unverified: '${todo('the contract that verifies it')}' }],`,
     `    views: [${'/* SCAFFOLD: the views it lives in */'}],`,
     "    platforms: { android: 'none', windows: 'none', web: 'none' },",
     '    presentations: {',
@@ -622,7 +636,7 @@ export function scaffold({ id, owner, title }: { id: string; owner: string; titl
     '      ...futurePresentations,',
     '    },',
     "    offline: 'full', sync: 'synced', visibility: 'default',",
-    `    accessibility: ['${todo('labels, focus order, keyboard and controller access')}'],`,
+    `    accessibility: [{ key: 'todo', text: '${todo('labels, focus order, keyboard and controller access')}' }],`,
     "    verification: { tests: [], physical: 'pending' },",
     '    docs: [],',
     '  },',
@@ -707,8 +721,19 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const file of stale) console.log(`FAIL ${file} is stale: run npm run features -- doc --write`);
     const adoption = adoptionProblems();
     for (const p of adoption) console.log(`FAIL ${p}`);
+    // Prompt 2.4.1A3 (Checkpoints H, J and K)
+    const files = scanTests(ROOT);
+    const behavior = [
+      ...statementProblems(FEATURE_REGISTRY),
+      ...contractProblems({ root: ROOT, files }),
+      ...integrityProblems(FEATURE_REGISTRY, ROOT),
+      ...adoptionPlan(readAdoption() ?? { actions: [], settings: [], widgets: [] }).problems,
+    ];
+    for (const p of behavior) console.log(`FAIL ${p}`);
     const c = coverage();
-    const total = problems.length + stale.length + adoption.length;
+    const total = problems.length + stale.length + adoption.length + behavior.length;
+    const tagged = BEHAVIOR_CONTRACTS.reduce((sum, contract) => sum + taggedTests(files, contract.id).length, 0);
+    console.log(`${BEHAVIOR_CONTRACTS.length} behavioral contracts, ${tagged} tagged tests, ${BEHAVIOR_CONTRACTS.reduce((s, x) => s + x.mutants.length, 0)} controlled mutants.`);
     console.log(`${c.features} features (${Object.entries(c.byStatus).map(([s, n]) => `${n} ${s}`).join(', ')}); not yet registered: ${c.actions.unclaimed.length} actions, ${c.settings.unclaimed.length} settings, ${c.widgets.unclaimed.length} widgets; ${total} problem(s).`);
     exit = total ? 1 : 0;
   } else if (command === 'adoption') {
@@ -768,8 +793,56 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       }
     }
     console.log(`\nAdd to FEATURE_REGISTRY (status stays planned until every ${SCAFFOLD} placeholder is replaced):\n\n${out.entry}`);
+  } else if (command === 'contracts') {
+    // Prompt 2.4.1A3: every contract with its tagged tests, assertions and mutants.
+    const files = scanTests(ROOT);
+    for (const contract of BEHAVIOR_CONTRACTS) {
+      const tests = taggedTests(files, contract.id);
+      console.log(`${contract.id} (${contract.feature}): ${tests.length} tagged tests, ${tests.reduce((s, t) => s + t.assertions, 0)} assertions, ${contract.mutants.length} mutants; categories ${contract.categories.join(', ')}`);
+    }
+  } else if (command === 'plan') {
+    const baseline = readAdoption() ?? { actions: [], settings: [], widgets: [] };
+    const { problems } = adoptionPlan(baseline);
+    const file = 'docs/development-program/FEATURE_ADOPTION_PLAN.md';
+    if (flag('write')) { fs.writeFileSync(path.join(ROOT, file), renderAdoptionPlanDoc(baseline)); console.log(`Wrote ${file}`); } else console.log(renderAdoptionPlanDoc(baseline));
+    for (const p of problems) console.log(`FAIL ${p}`);
+    exit = problems.length ? 1 : 0;
+  } else if (command === 'mutate') {
+    const { runMutations } = await import('../policy/mutation-run');
+    const { clean, results } = await runMutations({ contract: opt('contract'), mutant: opt('mutant'), jobs: opt('jobs') ? Number(opt('jobs')) : undefined });
+    console.log(`Clean baseline: ${clean.problems.length ? 'FAILED' : 'every tagged test passes'} (${clean.seconds} s)`);
+    for (const p of clean.problems) console.log(`FAIL ${p}`);
+    for (const r of results) console.log(`${r.outcome === 'killed' ? 'killed     ' : r.outcome === 'survived' ? 'SURVIVED   ' : 'NOT APPLIED'} ${r.contract} ${r.mutant} (${r.kind}, ${r.seconds} s): ${r.detail}`);
+    if (opt('json')) fs.writeFileSync(opt('json')!, `${JSON.stringify({ clean, results }, null, 1)}\n`);
+    const bad = clean.problems.length + results.filter(r => r.outcome !== 'killed').length;
+    console.log(`${results.filter(r => r.outcome === 'killed').length} of ${results.length} mutants killed; ${bad} problem(s).`);
+    exit = bad ? 1 : 0;
+  } else if (command === 'preserve' || command === 'classify') {
+    // Compare this tree with a recorded baseline using the gate's rules (the candidate's copy: the policy gate itself
+    // always uses the trusted copy of the last Verified release).
+    // @ts-expect-error plain ESM module without types
+    const gate = await import('../policy/capability-gate.mjs') as { compareCapabilities: (a: unknown, b: unknown, o: unknown) => ReturnType<Parameters<typeof classifyChanges>[2]> & { failures: string[] } };
+    const index = JSON.parse(fs.readFileSync(path.join(ROOT, 'release/baselines/index.json'), 'utf8')) as { baselines: { version: string; tag: string; manifest: string }[] };
+    const base = opt('base');
+    const entry = base ? index.baselines.find(e => e.tag === base || e.version === base) : index.baselines.at(-1);
+    if (!entry) throw new Error(`No recorded baseline ${base}.`);
+    const out = path.join(ROOT, 'node_modules', '.cache', 'planaday-policy', 'working-tree-manifest.json');
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    execFileSync(process.execPath, [path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(ROOT, 'scripts/policy/capability-manifest.ts'), '--out', out], { cwd: ROOT, stdio: 'ignore' });
+    const baselineManifest = JSON.parse(fs.readFileSync(path.join(ROOT, entry.manifest), 'utf8'));
+    const current = JSON.parse(fs.readFileSync(out, 'utf8'));
+    const behavioral = ['featureDetail', 'contracts', 'testProtection', 'safeguards'].filter(c => baselineManifest[c] !== undefined);
+    console.log(`Against the ${entry.version} baseline (${entry.tag}); behavioral categories compared: ${behavioral.join(', ') || 'none (the baseline predates 5.1.11, so only IDs are compared)'}.`);
+    if (command === 'classify') {
+      for (const row of classifyChanges(baselineManifest, current, gate.compareCapabilities)) console.log(`${row.kind.padEnd(11)} ${row.what}`);
+    } else {
+      const result = gate.compareCapabilities(baselineManifest, current, { label: `against ${entry.version}` });
+      for (const f of result.failures) console.log(`FAIL ${f}`);
+      console.log(`${result.failures.length} failure(s); ${result.changed.length} changed and ${result.added.length} added for review.`);
+      exit = result.failures.length ? 1 : 0;
+    }
   } else {
-    console.error('Usage: feature-tools.ts check | doc [--write] | impact [--base <ref>] [--files a,b] [--json] | report | adoption [--write] | access --audit <file> | new --id <id> --owner <module> --title <title> [--write]');
+    console.error('Usage: feature-tools.ts check | doc [--write] | impact [--base <ref>] [--files a,b] [--json] | report | adoption [--write] | access --audit <file> | new --id <id> --owner <module> --title <title> [--write] | contracts | plan [--write] | mutate [--contract <id>] [--mutant <id>] [--jobs <n>] [--json <file>] | preserve [--base <tag>] | classify [--base <tag>]');
     exit = 2;
   }
   process.exit(exit);

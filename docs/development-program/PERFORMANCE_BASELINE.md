@@ -1,5 +1,73 @@
 # Performance baseline
 
+## Prompt 2.4.1A3 comparison with 5.1.10, 5.1.9 and 5.1.7 (5.1.11)
+
+Measured December 8, 2026, 17:10–17:54 Pacific, on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.
+
+- **Builds:**
+  - the published 5.1.7 and 5.1.9 sources, built with the same toolchain for the 5.1.10 record;
+  - the 5.1.10 build of `dddaec9` used for that record;
+  - the 5.1.11 production build of the release source's application files.
+- **Data:** the synthetic fixture used since 5.1.8 (16 records).
+- **Tool:** [`scripts/bench-presentation.mjs`](../../scripts/bench-presentation.mjs), 5 cold loads per block.
+- **Design:** one run of 16 interleaved blocks per layout, in the order 5.1.10, 5.1.11, 5.1.7, 5.1.9, 5.1.11, 5.1.10, 5.1.9, 5.1.7, then again. That gives four blocks and 20 start-up samples per build and layout. Nothing else ran on the host.
+- **Statistics:** start-up figures pool every cold load; every other figure is the median of the four block values per build.
+- **What changed at run time:**
+  - `softwareUpdateManager.ts` and `SoftwareUpdateBootstrap.tsx` (D-A2-003). The readiness check is now registered when the app is ready instead of 8 seconds later. Until the update manager restores its stored state at its 8-second start, registering it does no work.
+  - The changelog entry, the version strings and the 5.1.10 row of the Verified releases list.
+  - The behavioral contracts, the preservation tools, the mutation hook and the generated documents are build-time files. No application file imports them, and `npm run verify:bundle` finds none of them in the production bundle.
+
+### Start-up against 5.1.10, 5.1.9 and 5.1.7
+
+| First usable screen | 5.1.7 | 5.1.9 | 5.1.10 | 5.1.11 | `p` against 5.1.10 / 5.1.9 / 5.1.7, pooled | first load of each block dropped |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Phone, pooled median (`n = 20`) | 78.1 ms | 80.5 ms | 86.8 ms | 79.3 ms | 0.24 / 0.88 / 0.76 | 0.13 / 0.81 / 0.61 |
+| Advanced, pooled median | 79.2 ms | 83.4 ms | 79.4 ms | 81.4 ms | 0.94 / 0.22 / 0.95 | 0.88 / 0.32 / 0.72 |
+| Computer, pooled median | 88.9 ms | 90.1 ms | 94.3 ms | 94.8 ms | 0.43 / 0.24 / 0.074 | 0.47 / 0.16 / 0.035 |
+
+- **No start-up difference from 5.1.10 or 5.1.9 was measured in any layout.** A `p` value above 0.05 is not evidence that the builds are equal. The Phone median is lower in 5.1.11 than in 5.1.10 by 7.5 ms (`p` 0.24). That is not claimed as an improvement: no start-up code changed.
+- **Against 5.1.7**, Computer starts about 6–9 ms later (`p` 0.074 pooled, 0.035 with the first load dropped).
+  - In the same run, 5.1.10 was 5.4 ms later than 5.1.7 in Computer (`p` 0.56) and 8.8 ms later in Phone (`p` 0.10 / 0.035), while 5.1.11 showed no Phone difference.
+  - This is the gap that 5.1.8, 5.1.9 and 5.1.10 already showed against 5.1.7 ([Prompt 2.4.1A2](#start-up-against-517)). It appears in a different layout from run to run, and this release does not change it.
+- No established budget is exceeded. Offline start-up under 1,000 ms is met; Prompt 06 owns regression budgets.
+
+### Other measures (median of four block values, 5.1.10 → 5.1.11)
+
+| Measure | Phone | Advanced | Computer |
+| --- | --- | --- | --- |
+| DOMContentLoaded (ms) | 50.7 → 42.9 | 40.3 → 41.7 | 43.4 → 42.5 |
+| Module navigation median (ms) | 19.3 → 19.0 | 19.8 → 20.9 | 24.4 → 22.6 |
+| Typing p95, 50 keystrokes (ms) | 13.3 → 12.1 | 10.4 → 9.7 | 10.0 → 11.7 |
+| Settings Center open (ms) | 19.3 → 22.4 | 21.4 → 22.8 | 20.5 → 22.2 |
+| Settings search, one query (ms) | 6.8 → 8.7 | 6.1 → 5.5 | 7.0 → 7.3 |
+| App-wide layout switch forward / back (ms) | 41.2 → 46.5 / 36.7 → 39.1 | 91.3 → 50.5 / 29.3 → 31.2 | 34.9 → 35.1 / 35.7 → 35.0 |
+| Applying a layout profile (ms) | 18.2 → 20.4 | 99.3 → 84.2 | 99.6 → 101.3 |
+| Chores navigation (ms) | 17.0 → 17.4 | 27.2 → 21.9 | 27.5 → 33.3 |
+| JS heap after navigation (MB) | 13.4 → 13.5 | 14.6 → 14.6 | 15.1 → 15.1 |
+| DOM nodes / event listeners | 1,190 / 362 → 1,190 / 362 | 1,786 / 378 → 1,786 / 378 | 2,024 / 401 → 2,024 / 401 |
+| IndexedDB writes: start-up / navigation / layout switch and back | 1 / 2 / 3 → same | 1 / 2 / 3 → same | 1 / 18 / 2 → same |
+
+- DOM nodes, listeners, heap and IndexedDB writes are identical.
+- The per-block values overlap for every measure except two:
+  - **Phone DOMContentLoaded** was lower in every 5.1.11 block (41.1–45.2 against 48.4–52.2 ms). 5.1.9 and 5.1.7 measured 44.5 and 43.3 ms in the same run, so 5.1.10's blocks were the outliers.
+  - **Advanced profile application** was lower in every 5.1.11 block (82.1–89.9 against 93.3–102.0 ms).
+
+  Neither is claimed as an improvement: the code they run did not change.
+- **Settings Center open** was 1.4–3.1 ms higher in all three layouts, with overlapping block values (Phone 20.2–24.8 against 16.1–20.9 ms). 5.1.9 and 5.1.7 measured 18.9–23.3 ms in the same run, and the Settings Center code did not change. It is listed for the next comparison, together with the 5.1.10 observations: Chores navigation (Computer 27.5 → 33.3 ms, overlapping) and Phone settings search (6.8 → 8.7 ms, overlapping; 5.1.7 measured 9.1 ms).
+- Layout switch forward and typing p95 take one of two levels per block in every build, as in earlier records, so their medians move in both directions.
+
+### Bundle (`5.1.10` → `5.1.11`)
+
+- **JavaScript:** all shipped JavaScript grew by 2,779 B (`+0.05 %`, 5,742,612 → 5,745,391 B). The start-up files account for 2,658 B of it (3,916,232 → 3,918,890 B).
+- **CSS** is unchanged (148,535 B).
+- **Where the growth comes from:** the update manager's decision and stop handling (D-A2-003), the 5.1.11 changelog entry, the version strings and the 5.1.10 row of the Verified releases list.
+- **Since 5.1.7** the start-up files grew by 93,076 B.
+
+### Not measured
+
+- Large-data runs (about 4,687 records), core calculations (`scripts/bench-core.ts`) and the 5.1.8 code paths (`scripts/bench-a1.ts`) were not repeated, because no code they exercise changed.
+- Physical Android and Windows hardware is pending with the owner's physical-device testing.
+
 ## Prompt 2.4.1A2 comparison with 5.1.9 and 5.1.7 (5.1.10)
 
 Measured December 8, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.

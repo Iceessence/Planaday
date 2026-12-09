@@ -142,44 +142,71 @@
       "title": "Checkpoint H — Permanent feature preservation engine",
       "source": "Original 2.4.1A, checkpoint H",
       "stage": "2.4.1A3",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "The capability gate as of 5.1.10: removed IDs of modules, settings, actions, widgets, surfaces and features fail; nothing compares behavior, availability, safeguards or the tests themselves.",
+      "acceptance": "As assigned in Prompt 2.4.1A3.",
+      "status": "verified",
+      "evidence": [
+        "scripts/policy/capability-gate.mjs",
+        "scripts/policy/capability-manifest.ts",
+        "tests/behaviorGate241A3.test.ts",
+        "tests/behaviorOracles241A3.test.ts",
+        "tests/behaviorPreservation241A3.test.ts",
+        "docs/development-program/BEHAVIOR_PRESERVATION.md"
+      ],
+      "notes": "The manifest records keyed sub-capabilities and accessibility guarantees, per-feature platform, presentation, offline and sync availability, records, views and claims, action, setting and widget safeguards, accepted file types and Android notification actions. The gate fails any reduction unless an authorized retirement names it, even when every ID and count remains. Behavior itself is verified by 21 contracts; the trusted copy of these rules protects candidates from 5.1.12 on."
     },
     {
       "id": "CP-I",
       "title": "Checkpoint I — Authorized feature removal and deprecation policy",
       "source": "Original 2.4.1A, checkpoint I",
       "stage": "2.4.1A3",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "The capability gate as of 5.1.10: removed IDs of modules, settings, actions, widgets, surfaces and features fail; nothing compares behavior, availability, safeguards or the tests themselves.",
+      "acceptance": "As assigned in Prompt 2.4.1A3.",
+      "status": "verified",
+      "evidence": [
+        "scripts/policy/capability-gate.mjs",
+        "scripts/policy/policy-gate.mjs",
+        "scripts/features/behavior-tools.ts",
+        "tests/behaviorGate241A3.test.ts",
+        "docs/development-program/BEHAVIOR_PRESERVATION.md"
+      ],
+      "notes": "A retirement is classified (removal, degradation, deprecation or replacement) and states the affected features, reason, modules and layouts, consequences, alternatives, migration, compatibility, documentation, verification, authorization and implementers; the reviewer cannot be an implementer. A replacement must keep every key, availability, claim and contract of the feature it replaces, so a less capable one fails even when approved. npm run features -- classify lists additions, expansions, relocations, degradations and removals against a baseline."
     },
     {
       "id": "CP-J",
       "title": "Checkpoint J — Feature–presentation coverage gate",
       "source": "Original 2.4.1A, checkpoint J",
       "stage": "2.4.1A3",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "The feature registry check as of 5.1.10: registration, references, duplicates, dependencies, presentation plans and generated documents.",
+      "acceptance": "As assigned in Prompt 2.4.1A3.",
+      "status": "verified",
+      "evidence": [
+        "scripts/features/behavior-tools.ts",
+        "scripts/features/feature-tools.ts",
+        "tests/behaviorChecks241A3.test.ts",
+        ".github/workflows/build-apps.yml",
+        "docs/development-program/FEATURE_ADOPTION_PLAN.md"
+      ],
+      "notes": "npm run features -- check (CI) adds: every delivered feature has a behavioral contract; every keyed capability is verified or marked unverified with its stage; no placeholder text in delivered sources; owners known to Layout Explorer; records need a migration; IDs unique across registries; built-in layout profiles and Computer and Game Menu defaults name real modes, modules, presets, views, actions and widgets. The 310 inventoried redesign combinations stay with their stages (LEGACY-310); Minimalist and Custom stay reserved."
     },
     {
       "id": "CP-K",
       "title": "Checkpoint K — Historical regression test protection",
       "source": "Original 2.4.1A, checkpoint K",
       "stage": "2.4.1A3",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Test files were protected paths; nothing detected skipped, focused, conditional or weakened tests, a narrowed configuration or a mocked subject.",
+      "acceptance": "As assigned in Prompt 2.4.1A3.",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/behaviorContracts.ts",
+        "scripts/policy/capability-manifest.ts",
+        "scripts/policy/mutation-run.ts",
+        "vite.config.ts",
+        "tests/behaviorGate241A3.test.ts",
+        "tests/behaviorChecks241A3.test.ts",
+        "docs/development-program/BEHAVIOR_CONTRACTS.md"
+      ],
+      "notes": "Contracts name their workflow, expected results, platforms, presentations, permissions, persistence, offline and sync behavior, history and tests; tests carry [contract:<id>:<categories>] tags. The gate compares tagged tests, assertions, expectations, categories and mutants per contract and fails removals without a recorded equivalent replacement, newly skipped, todo, conditional or focused tests, literal-only assertions, include, exclude, retry, timeout and script changes and new test configuration files. Automated detection of every weakened assertion is not possible; see the limitations in BEHAVIOR_PRESERVATION.md."
     },
     {
       "id": "CP-L",
@@ -1395,10 +1422,94 @@
       "source": "Found in Prompt 2.4.1A2 packaged acceptance, December 8, 2026",
       "stage": "2.4.1A3",
       "baseline": "5.1.9 and 5.1.10: opening Software Updates within about 8 seconds of start starts the update manager before the automatic-installation guard is registered, so that start skips automatic installation without a notice.",
-      "acceptance": "Automatic installation is scheduled, or its waiting reason shown, however soon Software Updates opens; a regression test covers the order.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": "Not fixed in 5.1.10: its candidates were already accepted. Assigned to 2.4.1A3 (5.1.11) as a corrective item with a regression test, unless the owner authorizes an earlier maintenance release. The next start without the page open installs normally."
+      "acceptance": "Automatic installation is scheduled, or its waiting reason shown, however soon Software Updates opens; a regression test covers the order; packaged acceptance on isolated Windows profiles.",
+      "status": "implemented",
+      "evidence": [
+        "src/core/softwareUpdateManager.ts",
+        "src/components/Settings/SoftwareUpdateBootstrap.tsx",
+        "tests/autoInstallLifecycle241A3.test.tsx"
+      ],
+      "notes": "Fixed in 5.1.11: registering the readiness guard re-evaluates automatic installation, and the decision is idempotent, so the order of start-up and page opening no longer matters. The regression test fails on the 5.1.10 code (controlled mutant autoInstall.guardNotReevaluated restores it). Packaged Windows acceptance follows with the signed candidate."
+    },
+    {
+      "id": "A3-S1",
+      "title": "Behavioral contracts with an independent oracle; changed expectations explained",
+      "source": "Prompt 2.4.1A3, additional mandatory safeguards",
+      "stage": "2.4.1A3",
+      "baseline": "Tests existed per feature, but no contract stated the protected behavior and nothing compared expected values between releases.",
+      "acceptance": "As written in the safeguard.",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/behaviorContracts.ts",
+        "tests/behaviorOracles241A3.test.ts",
+        "scripts/policy/capability-gate.mjs",
+        "docs/development-program/BEHAVIOR_CONTRACTS.md"
+      ],
+      "notes": "Each contract states preconditions, actions, expected state, persisted state, side effects, failures, undo, restart, offline and sync behavior and an oracle that is not the implementation (the check refuses an oracle naming a subject file). The oracle tests compute expected dates from a month table and a 1970 weekday walk. A removed literal expectation fails unless the contract history records before, after and evidence."
+    },
+    {
+      "id": "A3-S2",
+      "title": "Controlled mutations, seeded property and boundary tests",
+      "source": "Prompt 2.4.1A3, additional mandatory safeguards",
+      "stage": "2.4.1A3",
+      "baseline": "No mutation testing.",
+      "acceptance": "As written in the safeguard.",
+      "status": "verified",
+      "evidence": [
+        "scripts/policy/mutation-run.ts",
+        "vite.config.ts",
+        "src/core/registry/behaviorContracts.ts",
+        "tests/behaviorOracles241A3.test.ts",
+        ".github/workflows/build-apps.yml"
+      ],
+      "notes": "43 controlled mutants across 21 contracts (removed branch, changed units, skipped persistence write, bypassed authorization, swallowed failure, duplicated side effect, hidden control, placeholder control, removed accessible name, boundary, skipped sync); each must make a tagged test fail against a passing clean baseline. CI runs them. A build refuses the mutation hook. Seeded randomized tests (mulberry32) for calendar arithmetic, snooze and alarm series record their seeds. One equivalent mutant found and replaced is documented."
+    },
+    {
+      "id": "A3-S3",
+      "title": "Protect mandatory suites, configuration, skips and timeouts",
+      "source": "Prompt 2.4.1A3, additional mandatory safeguards",
+      "stage": "2.4.1A3",
+      "baseline": "Test files and vite.config were protected paths only.",
+      "acceptance": "As written in the safeguard.",
+      "status": "verified",
+      "evidence": [
+        "scripts/policy/capability-manifest.ts",
+        "scripts/policy/capability-gate.mjs",
+        "release/policy/protected-paths.json",
+        "tests/behaviorGate241A3.test.ts"
+      ],
+      "notes": "The manifest records the include and exclude patterns, retry, timeouts, the test script and any vitest config or workspace override, and per test file its tests, assertions, literal-only assertions, skipped, focused, todo and conditional titles and mocks. No retry, quarantine or narrowed filter was introduced. vitest.config, vitest.workspace, the registry and the feature tools are now protected paths."
+    },
+    {
+      "id": "A3-S4",
+      "title": "Impact-driven selection with complete release verification; protected prior baseline; API and native bridge contracts",
+      "source": "Prompt 2.4.1A3, additional mandatory safeguards",
+      "stage": "2.4.1A3",
+      "baseline": "npm run features -- impact (5.1.10) and the cumulative capability baselines.",
+      "acceptance": "As written in the safeguard.",
+      "status": "verified",
+      "evidence": [
+        "scripts/features/feature-tools.ts",
+        "scripts/policy/baseline.mjs",
+        "release/baselines/index.json",
+        "src/core/registry/behaviorContracts.ts"
+      ],
+      "notes": "Impact analysis now lists contracts and their tests; the complete suite, audits and Docker matrix still run for every release. The 5.1.10 baseline stays protected and the cumulative inventory covers 5.1.7 onward. Native bridge callers are covered by the native-category contracts (alarm ringing, pins, music offline, automatic installation); the broader compatibility matrix is a later stage, and no existing test was deferred."
+    },
+    {
+      "id": "A3-SUP-1",
+      "title": "Durable feature adoption plan with owned stages",
+      "source": "Owner assignment for Prompt 2.4.1A3, December 8, 2026 (feature adoption)",
+      "stage": "2.4.1A3",
+      "baseline": "Adoption ratchet as of 5.1.10: 46 actions, 105 settings and 17 widgets not yet registered, without a plan.",
+      "acceptance": "As written in the owner assignment.",
+      "status": "verified",
+      "evidence": [
+        "scripts/features/behavior-tools.ts",
+        "scripts/features/unregistered-baseline.json",
+        "docs/development-program/FEATURE_ADOPTION_PLAN.md"
+      ],
+      "notes": "Every module is assigned to one stage from 2.4.2 to 2.4.8 with completion criteria; an unassigned module fails the check. The ratchet now stands at 45 actions, 103 settings and 15 widgets and can only shrink."
     }
   ]
 }

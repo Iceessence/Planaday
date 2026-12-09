@@ -132,6 +132,16 @@ export class SoftwareUpdateManager {
   private readonly autoInstallDelayMs: number;
   private autoInstallTimer: ReturnType<typeof setTimeout> | null = null;
   private autoInstallGuard: AutoInstallGuard | null = null;
+  /**
+   * 2.4.1A3 (A2-FIX-1, D-A2-003): automatic installation is decided once per start, as soon as BOTH the stored update
+   * state is restored and the app's readiness guard is registered, whichever comes last. Before, it was decided only at
+   * the end of start(), so opening Software Updates before the guard existed skipped it for the whole session.
+   */
+  private startPromise: Promise<void> | null = null;
+  private restored = false;
+  private autoInstallDecided = false;
+  /** The person cancelled the countdown in this start; nothing brings it back until Planaday starts again. */
+  private autoInstallCancelled = false;
   private ranHereCache: string[] | null = null;
   private prefs: UpdatePreferences = { ...DEFAULT_UPDATE_PREFERENCES };
   private state: PersistedUpdateState = { ...EMPTY_UPDATE_STATE };
@@ -240,8 +250,13 @@ export class SoftwareUpdateManager {
   clearHistory() { return this.store.clearHistory(); }
 
   // -- lifecycle ------------------------------------------------------------------------------------------------------
-  async start(): Promise<void> {
-    if (this.snapshot.started) return;
+  /** Starts the manager once. Every later or concurrent call returns the same start (2.4.1A3: idempotent). */
+  start(): Promise<void> {
+    this.startPromise ??= this.startOnce();
+    return this.startPromise;
+  }
+
+  private async startOnce(): Promise<void> {
     try {
       this.prefs = await this.store.loadPreferences();
       this.state = await this.store.loadState();
@@ -263,7 +278,8 @@ export class SoftwareUpdateManager {
     await this.reconcileInstall();
     await this.restoreCachedDocument();
     await this.refreshStaged();
-    this.maybeScheduleAutoInstall();
+    this.restored = true;
+    this.decideAutoInstall();
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
     if (shouldCheckOnOpen(this.prefs, this.state, this.now())) void this.check({ manual: false });
     else this.schedule();
@@ -272,8 +288,8 @@ export class SoftwareUpdateManager {
   stop() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (this.autoInstallTimer) clearTimeout(this.autoInstallTimer);
-    this.autoInstallTimer = null;
+    // Closing Planaday during a countdown installs nothing; the next start decides again.
+    this.clearAutoInstallCountdown(null);
     this.unsubscribeInstall?.();
     this.unsubscribeInstall = null;
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibility);
@@ -425,6 +441,10 @@ export class SoftwareUpdateManager {
 
   async setPreferences(patch: Partial<UpdatePreferences>) {
     this.prefs = normalizePreferences({ ...this.prefs, ...patch });
+    // Turning automatic installation off, or preferring one's own verification, stops a countdown at once.
+    if (this.autoInstallTimer && (!this.prefs.automaticInstall || this.prefs.preferPersonallyVerified)) {
+      this.clearAutoInstallCountdown('Automatic installation stopped: Install automatically on Windows is off. The verified download is kept.');
+    }
     await this.store.savePreferences(this.prefs).catch(() => undefined);
     this.schedule();
   }
@@ -552,28 +572,48 @@ export class SoftwareUpdateManager {
   }
 
   // -- automatic installation (Windows only; Android always asks the user) ----------------------------------------------
+  /**
+   * Decides about automatic installation once per start, when the stored state is restored AND the readiness guard is
+   * registered (2.4.1A3, A2-FIX-1). Called from both events, so their order no longer matters, and never again in the
+   * same start once it has decided: a repeated registration, a second start() or a re-render cannot start a second
+   * countdown, and a cancelled countdown stays cancelled.
+   */
+  private decideAutoInstall() {
+    if (!this.restored || !this.autoInstallGuard || this.autoInstallDecided || this.autoInstallCancelled) return;
+    this.autoInstallDecided = true;
+    this.maybeScheduleAutoInstall();
+  }
+
+  /** The conditions an automatic installation of `version` needs, apart from the readiness guard. */
+  private autoInstallEligible(version: string | null): version is string {
+    const decision = this.snapshot.decision;
+    if (this.snapshot.platform !== 'windows' || !this.adapter || !version) return false;
+    if (!this.prefs.automaticInstall || this.prefs.preferPersonallyVerified) return false;
+    if (decision?.kind !== 'available' || decision.version !== version || this.snapshot.phase !== 'downloaded' || !stagedMatches(this.snapshot.staged, decision)) return false;
+    if (this.prefs.skippedVersion === version || ms(this.prefs.remindAfter) > this.now()) return false;
+    // One automatic attempt per version: a failed or rolled-back installation is never retried automatically.
+    return this.state.autoInstallAttempt?.version !== version;
+  }
+
   private maybeScheduleAutoInstall() {
     const decision = this.snapshot.decision;
-    if (this.snapshot.platform !== 'windows' || !this.adapter || this.autoInstallTimer) return;
-    if (!this.prefs.automaticInstall || this.prefs.preferPersonallyVerified) return;
-    if (decision?.kind !== 'available' || this.snapshot.phase !== 'downloaded' || !stagedMatches(this.snapshot.staged, decision)) return;
-    if (this.prefs.skippedVersion === decision.version || ms(this.prefs.remindAfter) > this.now()) return;
-    // One automatic attempt per version: a failed or rolled-back installation is never retried automatically.
-    if (this.state.autoInstallAttempt?.version === decision.version) return;
-    if (!this.autoInstallWaits(decision.version)) return;
+    const version = decision?.kind === 'available' ? decision.version : null;
+    if (this.autoInstallTimer || !this.autoInstallEligible(version)) return;
+    if (!this.autoInstallWaits(version)) return;
     const at = this.now() + this.autoInstallDelayMs;
     this.set({
       autoInstallAt: new Date(at).toISOString(),
-      notice: `Installing the verified update ${decision.version} automatically. Planaday closes and reopens once.`,
+      notice: `Installing the verified update ${version} automatically. Planaday closes and reopens once.`,
     });
-    this.autoInstallTimer = setTimeout(() => { void this.runAutoInstall(decision.version); }, this.autoInstallDelayMs);
+    this.autoInstallTimer = setTimeout(() => { void this.runAutoInstall(version); }, this.autoInstallDelayMs);
   }
 
   private async runAutoInstall(version: string) {
     this.autoInstallTimer = null;
     this.set({ autoInstallAt: null });
+    if (this.autoInstallCancelled || !this.autoInstallEligible(version)) return;
     const decision = this.snapshot.decision;
-    if (decision?.kind !== 'available' || decision.version !== version || !this.prefs.automaticInstall || this.prefs.preferPersonallyVerified) return;
+    if (decision?.kind !== 'available') return;
     // Checked again: an alarm may have started, or text been typed, during the countdown.
     if (!this.autoInstallWaits(version)) return;
     this.state.autoInstallAttempt = { version, at: new Date(this.now()).toISOString() };
@@ -585,9 +625,22 @@ export class SoftwareUpdateManager {
     await this.install();
   }
 
-  /** Registers what automatic installation must wait for. The app calls this with its live state before start(). */
+  /**
+   * Registers what automatic installation must wait for (the app's live state), or removes it. Registering decides at
+   * once if the stored state is already restored, so Software Updates may start the manager before or after this call.
+   * Removing it stops a countdown that has not ended (without a guard nothing may install), and a later registration,
+   * such as a remount, decides again unless the person cancelled.
+   */
   setAutoInstallGuard(guard: AutoInstallGuard | null) {
     this.autoInstallGuard = guard;
+    if (!guard) {
+      if (this.autoInstallTimer) {
+        this.clearAutoInstallCountdown(null);
+        this.autoInstallDecided = false;
+      }
+      return;
+    }
+    this.decideAutoInstall();
   }
 
   /** True when automatic installation may proceed now; otherwise says why it waits (nothing is recorded). */
@@ -601,12 +654,19 @@ export class SoftwareUpdateManager {
     return false;
   }
 
-  /** Stops a pending automatic installation for this start. The verified download is kept. */
-  cancelAutoInstall() {
+  /** Clears a pending countdown without installing. `notice` replaces the countdown notice when given. */
+  private clearAutoInstallCountdown(notice: string | null) {
     if (!this.autoInstallTimer) return;
     clearTimeout(this.autoInstallTimer);
     this.autoInstallTimer = null;
-    this.set({ autoInstallAt: null, notice: 'Automatic installation cancelled. The verified download is kept; install it when you are ready.' });
+    this.set(notice === null ? { autoInstallAt: null } : { autoInstallAt: null, notice });
+  }
+
+  /** Stops a pending automatic installation for this start. The verified download is kept. */
+  cancelAutoInstall() {
+    if (!this.autoInstallTimer) return;
+    this.autoInstallCancelled = true;
+    this.clearAutoInstallCountdown('Automatic installation cancelled. The verified download is kept; install it when you are ready.');
   }
 
   /** Download and verify the platform artifact. Resolves true once verified; errors are recorded in the snapshot. */
@@ -761,6 +821,7 @@ export class SoftwareUpdateManager {
 
   async remindLater(hours = 24) {
     const decision = this.snapshot.decision;
+    this.clearAutoInstallCountdown(null);
     this.prefs = normalizePreferences({ ...this.prefs, remindAfter: new Date(this.now() + hours * HOUR).toISOString() });
     this.state.notifiedVersion = null;
     await this.store.savePreferences(this.prefs).catch(() => undefined);
@@ -772,6 +833,7 @@ export class SoftwareUpdateManager {
   async skipVersion() {
     const decision = this.snapshot.decision;
     if (!decision) return;
+    this.clearAutoInstallCountdown(null);
     this.prefs = normalizePreferences({ ...this.prefs, skippedVersion: decision.version });
     await this.store.savePreferences(this.prefs).catch(() => undefined);
     if (this.snapshot.staged?.version === decision.version) {

@@ -60,7 +60,7 @@ describe('Prompt 2.4 layout resolution', () => {
     expect(resolveShellLayout(input({ profile, deviceDefault: 'simple' }))).toMatchObject({ mode: 'simple', source: 'device-default' });
   });
 
-  it('lets a module override win over every default, and a profile override over the defaults', () => {
+  it('lets a module override win over every default, and a profile override over the defaults [contract:layouts.override.independent]', () => {
     const context = { ...emptyLayoutContext(), moduleOverrides: { music: 'simple' } };
     const base = input({ context, deviceDefault: 'phone' });
     expect(resolveModuleLayout(base, 'music')).toMatchObject({ mode: 'simple', source: 'device-override' });
@@ -82,7 +82,7 @@ describe('Prompt 2.4 layout resolution', () => {
     expect(normalizeDeviceLayout({ version: 1, contexts: { default: context } }).contexts.default.moduleOverrides).toEqual({ notes: 'minimalist', music: 'hologram' });
   });
 
-  it('keeps customization separately for every module and mode, active or not (UX-24-K4)', () => {
+  it('keeps customization separately for every module and mode, active or not (UX-24-K4) [contract:layouts.override.independent]', () => {
     const context = { ...emptyLayoutContext(), customizations: { 'music::phone': { preset: 'detailed' as const }, 'music::advanced': { preset: 'clean' as const } } };
     const base = input({ context });
     expect(resolveCustomization(base, 'music', 'phone')).toEqual({ preset: 'detailed' });
@@ -94,7 +94,7 @@ describe('Prompt 2.4 layout resolution', () => {
 });
 
 describe('Prompt 2.4 layout changes', () => {
-  it('changes only inheriting modules when the global layout changes, keeping overrides (17-step check, steps 1–9)', () => {
+  it('changes only inheriting modules when the global layout changes, keeping overrides (17-step check, steps 1–9) [contract:layouts.override.independent]', () => {
     let state = input();
     state = apply(state, planLayoutChange(state, { scope: 'global-preserve', mode: 'phone' }, NOW));
     expect(LAYOUT_MODULES.every(module => resolveModuleLayout(state, module.id).mode === 'phone')).toBe(true);
@@ -123,7 +123,7 @@ describe('Prompt 2.4 layout changes', () => {
     expect(category.affected.length).toBe(LAYOUT_MODULES.filter(module => module.category === 'kitchen_finance').length);
   });
 
-  it('removes overrides only on an explicit global reset, says how many, and needs confirmation', () => {
+  it('removes overrides only on an explicit global reset, says how many, and needs confirmation [contract:layouts.override.independent]', () => {
     let state = apply(input(), planLayoutChange(input(), { scope: 'modules', modules: ['music', 'notes'], mode: 'simple' }, NOW));
     const reset = planLayoutChange(state, { scope: 'global-reset', mode: 'phone' }, NOW);
     expect(reset.requiresConfirmation).toBe(true);
@@ -138,7 +138,7 @@ describe('Prompt 2.4 layout changes', () => {
     expect(() => planLayoutChange(input(), { scope: 'module', module: 'music', mode: 'custom' }, NOW)).toThrow(/not available/);
   });
 
-  it('applies a profile, then restores the previous layout exactly, and can toggle back (steps 13–14)', () => {
+  it('applies a profile, then restores the previous layout exactly, and can toggle back (steps 13–14) [contract:layouts.profiles.placements:recovery]', () => {
     let state = input({ deviceDefault: 'advanced', context: { ...emptyLayoutContext(), moduleOverrides: { chores: 'phone' } } });
     const profile = BUILTIN_LAYOUT_PROFILES.find(item => item.id === 'builtin:minimal_distraction')!;
     const applied = planApplyProfile(state, profile, NOW);
@@ -167,7 +167,7 @@ describe('Prompt 2.4 contexts, validation and profiles', () => {
     expect(resolveModuleLayout(forA.saved, 'music').mode).toBe('advanced');
   });
 
-  it('never fails on malformed stored state and drops anything unsafe (UX-24-N1)', () => {
+  it('never fails on malformed stored state and drops anything unsafe (UX-24-N1) [contract:layouts.profiles.placements:validation,restart]', () => {
     for (const garbage of [null, 42, 'x', [], { contexts: 'no' }, { contexts: { default: { moduleOverrides: [1], customizations: { 'a::b::c': {} }, computer: { sidebarWidth: 1e9, panelSizes: { x: Infinity } } } } }]) {
       const result = normalizeDeviceLayout(garbage);
       expect(result.version).toBe(1);
@@ -181,7 +181,7 @@ describe('Prompt 2.4 contexts, validation and profiles', () => {
     expect(normalizeDeviceLayout({ contexts: { 'evil key': {} } }).contexts).toEqual({});
   });
 
-  it('creates, exports and imports profiles with presentation preferences only (UX-24-K6)', () => {
+  it('creates, exports and imports profiles with presentation preferences only (UX-24-K6) [contract:layouts.profiles.placements:import_export]', () => {
     const state = input({ deviceDefault: 'phone', context: { ...emptyLayoutContext(), moduleOverrides: { lab: 'advanced' } } });
     const profile = createProfileFromCurrent(state, 'My Phone', 'lp_one', 'phone', NOW);
     expect(profile).toMatchObject({ name: 'My Phone', defaultMode: 'phone', moduleOverrides: { lab: 'advanced' }, deviceClass: 'phone' });
@@ -234,7 +234,7 @@ describe('settings exposure choices (UX-24-F3)', () => {
     expect(normalizeCustomization({})?.layoutShortcut).toBeUndefined();
   });
 
-  it('completes the full 17-step global, override, bulk, profile, restart, device and reset workflow (UX-24-Q5)', () => {
+  it('completes the full 17-step global, override, bulk, profile, restart, device and reset workflow (UX-24-Q5) [contract:layouts.override.independent:workflow,restart] [contract:layouts.profiles.placements:persistence]', () => {
     // 1–2. Global default Phone -> all inheriting modules resolve to Phone.
     let phoneDevice = input();
     phoneDevice = apply(phoneDevice, planLayoutChange(phoneDevice, { scope: 'global-preserve', mode: 'phone' }, NOW));

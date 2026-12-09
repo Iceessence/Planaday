@@ -699,7 +699,25 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Severity and impact:** S3. Automatic installation does not happen at that start and the page does not say so.
   The verified download stays, Update & Restart works, and the next start without the page open installs it.
 - **Data loss:** None.
-- **Correction:** Not in 5.1.10: its candidates had already been accepted. Assigned to Prompt 2.4.1A3 (5.1.11) as a
-  corrective item with a regression test (requirement A2-FIX-1), unless the owner authorizes an earlier maintenance
-  release. A likely correction is to evaluate scheduling again when the check is registered.
-- **Status:** Open.
+- **Correction:** Prompt 2.4.1A3 (5.1.11), requirement A2-FIX-1. `softwareUpdateManager.ts` now decides about
+  automatic installation once per start, as soon as both the stored update state is restored and the readiness check is
+  registered, whichever comes last. Registering the check decides at once, so the order no longer matters, and no delay
+  was added. `start()` is idempotent: concurrent and repeated calls restore once, subscribe once and schedule at most
+  one countdown. A cancelled countdown stays cancelled until the next start. Removing the check stops a running
+  countdown, because nothing may install without it. Turning the preference off, or preferring one's own verification,
+  stops a countdown at once. `SoftwareUpdateBootstrap.tsx` registers the check when the app is ready, whether or not
+  Software Updates is open. Unchanged: at most once per version, the 30-second warning, verified downloads only, the
+  second check when the warning ends, the opt-in, and waiting for alarms, timers, stopwatches, music, unsaved text,
+  synchronization, offline downloads, a backup restore and data-upgrading releases.
+- **Regression test:** `tests/autoInstallLifecycle241A3.test.tsx` (contracts `updates.autoInstall.lifecycle` and
+  `updates.autoInstall.safety`) covers both opening orders and the other scenarios of the assignment. The controlled
+  mutant `autoInstall.guardNotReevaluated` restores the 5.1.10 behavior, and those tests fail against it.
+  Run against the actual 5.1.10 sources of both files, 11 of its 21 tests fail and 10 pass:
+  - **7 failures come from the D-A2-003 order:** the check was registered after the start, so no countdown followed.
+  - **1 failure:** three concurrent `start()` calls restored the state three times.
+  - **3 failures test behavior added in 5.1.11:** turning the preference off, closing Planaday, or removing the check stops a countdown at once.
+  - **The 10 passing tests** cover behavior that is unchanged: the opening order without the race, restoring during registration, re-evaluation, downloads, a missing or failing check, an activity during the countdown, once per version, and the 30-second warning and opt-in.
+
+  The fixed sources pass all 21.
+- **Status:** Fixed in 5.1.11. Packaged Windows acceptance on isolated profiles is recorded in
+  [testing](TESTING_AND_VERIFICATION.md#prompt-241a3-verification).

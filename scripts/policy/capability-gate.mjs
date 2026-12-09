@@ -17,6 +17,9 @@ export const ID_CATEGORIES = [
   // Prompt 2.4.1A2: a registered feature cannot disappear without an authorized retirement either. Baselines from
   // before 5.1.10 have no features, so the comparison starts with the first baseline that has them.
   'features',
+  // Prompt 2.4.1A3 (Checkpoint H): a feature's keyed sub-capabilities and accessibility guarantees, and its behavioral
+  // contracts, cannot disappear either, even when the feature ID stays.
+  'featureCapabilities', 'featureAccessibility', 'contracts',
 ];
 
 /**
@@ -24,7 +27,10 @@ export const ID_CATEGORIES = [
  * such key (the generator omits it, so historical baselines regenerate byte-identically). A candidate must carry the
  * category whenever the baseline it is compared with has it, so a candidate that drops the feature registry fails.
  */
-export const INTRODUCED_CATEGORIES = new Set(['features']);
+export const INTRODUCED_CATEGORIES = new Set(['features', 'featureCapabilities', 'featureAccessibility', 'contracts']);
+
+/** Prompt 2.4.1A3: behavioral categories compared by the reduction rules of compareBehavior (not by ID alone). */
+export const BEHAVIORAL_CATEGORIES = ['featureDetail', 'contracts', 'testProtection', 'safeguards'];
 
 /** Exceptions that no approval can grant (safeguard 5). */
 export const UNWAIVABLE = ['unknown-regression', 'data-loss', 'secret-exposure', 'unsigned-release'];
@@ -42,7 +48,7 @@ export function ordinalNestedKey(id) {
  * changed definitions are reported for review. Positional nested keys are compared as counts per file and kind,
  * because adding a dialog earlier in a file renumbers the ones after it.
  */
-export function compareCapabilities(baseline, candidate, { retired = new Set(), label = 'baseline' } = {}) {
+export function compareCapabilities(baseline, candidate, { retired = new Set(), label = 'baseline', replacements = [] } = {}) {
   const failures = [];
   const removed = [];
   const changed = [];
@@ -106,8 +112,266 @@ export function compareCapabilities(baseline, candidate, { retired = new Set(), 
   for (const permission of candidate.platforms?.android?.permissions ?? []) {
     if (!(baseline.platforms?.android?.permissions ?? []).includes(permission)) changed.push({ category: 'permissions', id: `${permission} (new)` });
   }
+  // Prompt 2.4.1A3: a retired feature takes its keyed statements and contracts with it; anything else stays required.
+  const featureRetired = id => retired.has(`features:${id}`);
+  const kept = removed.filter(entry => !(['featureCapabilities', 'featureAccessibility'].includes(entry.category) && featureRetired(entry.id.split('#')[0]))
+    && !(entry.category === 'contracts' && featureRetired((baseline.contracts ?? []).find(c => c.id === entry.id)?.feature)));
+  removed.length = 0;
+  removed.push(...kept);
+  const behavior = compareBehavior(baseline, candidate, { retired, label, replacements });
   for (const entry of removed) failures.push(`${label}: ${entry.category} ${entry.id} was removed without an authorized retirement`);
-  return { failures, removed, changed, added };
+  failures.push(...behavior.failures);
+  changed.push(...behavior.changed);
+  return { failures, removed, changed, added, reductions: behavior.reductions };
+}
+
+// ── Prompt 2.4.1A3 (Checkpoints H, I and K): behavioral reductions ──────────────────────────────────────────────────
+
+const RANK = {
+  platform: { full: 2, partial: 1, none: 0 },
+  offline: { full: 2, read_only: 1, none: 0 },
+  sync: { synced: 2, device_only: 1, not_stored: 0 },
+  safety: { safe: 0, reversible: 1, external: 2, destructive: 3 },
+};
+const NOT_REACHABLE = new Set(['unavailable', 'future_dependency']);
+const DELIVERED = new Set(['implemented', 'implemented_verified', 'partial', 'platform_specific', 'deprecated']);
+const missingFrom = (before, after) => (before ?? []).filter(item => !(after ?? []).includes(item));
+/** How many items of `before` are missing from `after`, counting repeats (a multiset difference). */
+const missingCount = (before, after) => {
+  const left = new Map();
+  for (const item of after ?? []) left.set(item, (left.get(item) ?? 0) + 1);
+  let missing = 0;
+  for (const item of before ?? []) { const n = left.get(item) ?? 0; if (n) left.set(item, n - 1); else missing += 1; }
+  return missing;
+};
+const byIdMap = list => new Map((Array.isArray(list) ? list : []).map(entry => [idOf(entry), entry]));
+
+/**
+ * What a candidate lost against a baseline although every ID may remain (Checkpoint H 11.1 and 11.4, Checkpoint K
+ * 14.2 to 14.4): less platform, presentation, offline or sync availability; records, views, actions, settings or widgets
+ * a feature no longer claims; contracts with fewer categories, tagged tests, assertions, expectations or mutants;
+ * newly skipped, focused or conditional tests, a narrowed test configuration, assertions that cannot fail; weaker action
+ * safeguards and tighter setting limits. Each is a failure unless an authorized retirement names it
+ * (`featureDetail:<feature>`, `contracts:<id>`, `testProtection:<file>` or `testProtection:config`,
+ * `safeguards:<actions|settings|widgets>:<id>`). A contract may also record an equivalent or stronger test replacement
+ * in its own history for the candidate's release (Checkpoint K 14.3): the replaced tests must be named, and every
+ * replacing test must exist and carry the contract's tag.
+ *
+ * Only categories both manifests have are compared: a baseline from before 5.1.11 has none of them.
+ */
+export function compareBehavior(baseline, candidate, { retired = new Set(), label = 'baseline', replacements = [] } = {}) {
+  const failures = [];
+  const changed = [];
+  const reductions = [];
+  const version = candidate?.release?.version ?? null;
+  const reduce = (key, text) => {
+    reductions.push({ key, text });
+    if (!retired.has(key)) failures.push(`${label}: ${text} (${key})`);
+  };
+  for (const category of BEHAVIORAL_CATEGORIES) {
+    if (baseline?.[category] !== undefined && candidate?.[category] === undefined) failures.push(`${label}: the candidate manifest has no ${category}`);
+  }
+
+  // Features: availability, claims and status.
+  if (Array.isArray(baseline?.featureDetail) && Array.isArray(candidate?.featureDetail)) {
+    const now = byIdMap(candidate.featureDetail);
+    const claimed = kind => new Set(candidate.featureDetail.flatMap(f => f[kind] ?? []));
+    for (const was of baseline.featureDetail) {
+      const is = now.get(was.id);
+      const key = `featureDetail:${was.id}`;
+      if (!is) continue; // a removed feature fails as a removed ID
+      if (retired.has(`features:${was.id}`)) continue;
+      for (const platform of Object.keys(was.platforms ?? {})) {
+        if ((RANK.platform[is.platforms?.[platform]] ?? -1) < (RANK.platform[was.platforms[platform]] ?? 0)) reduce(key, `${was.id} is less available on ${platform} (${was.platforms[platform]} → ${is.platforms?.[platform] ?? 'missing'})`);
+      }
+      for (const [mode, kind] of Object.entries(was.presentations ?? {})) {
+        const next = is.presentations?.[mode];
+        if (!NOT_REACHABLE.has(kind) && (next === undefined || NOT_REACHABLE.has(next))) reduce(key, `${was.id} is no longer reachable in ${mode} (${kind} → ${next ?? 'missing'})`);
+      }
+      if ((RANK.offline[is.offline] ?? -1) < (RANK.offline[was.offline] ?? 0)) reduce(key, `${was.id} works less offline (${was.offline} → ${is.offline})`);
+      if ((RANK.sync[is.sync] ?? -1) < (RANK.sync[was.sync] ?? 0)) reduce(key, `${was.id} synchronizes less (${was.sync} → ${is.sync})`);
+      if (DELIVERED.has(was.status) && !DELIVERED.has(is.status)) reduce(key, `${was.id} is no longer delivered (${was.status} → ${is.status})`);
+      for (const record of missingFrom(was.records, is.records)) reduce(key, `${was.id} no longer stores ${record}`);
+      for (const view of missingFrom(was.views, is.views)) reduce(key, `${was.id} is no longer reached from the ${view} view`);
+      for (const kind of ['actions', 'settings', 'widgets']) {
+        // Relocating a claim to another feature is allowed; losing it is not.
+        const elsewhere = claimed(kind);
+        for (const id of missingFrom(was[kind], is[kind])) if (!elsewhere.has(id)) reduce(key, `${was.id} lost its ${kind.slice(0, -1)} ${id}, which no feature claims now`);
+      }
+      for (const dependency of is.dependencies ?? []) {
+        if (!now.has(String(dependency).split(':')[0])) failures.push(`${label}: ${was.id} depends on ${dependency}, which is not registered (broken dependency)`);
+      }
+      if (JSON.stringify(was) !== JSON.stringify(is)) changed.push({ category: 'featureDetail', id: was.id });
+    }
+    // Statements that lose their verification.
+    const statements = byIdMap(candidate.featureCapabilities);
+    for (const was of baseline.featureCapabilities ?? []) {
+      const is = statements.get(was.id);
+      if (is && was.contracts?.length && !is.contracts?.length && !retired.has(`features:${was.feature}`)) reduce(`featureCapabilities:${was.id}`, `${was.id} is no longer verified by any contract`);
+    }
+  }
+
+  // Contracts (Checkpoint K 14.2 and 14.3).
+  if (Array.isArray(baseline?.contracts) && Array.isArray(candidate?.contracts)) {
+    const now = byIdMap(candidate.contracts);
+    for (const was of baseline.contracts) {
+      const is = now.get(was.id);
+      // A cumulative inventory lists contract IDs only; their behavior is compared with the Verified baseline.
+      if (!is || !was.tagged) continue;
+      const key = `contracts:${was.id}`;
+      const history = (is.history ?? []).filter(h => h && h.release === version);
+      const replacedTests = new Set(history.flatMap(h => h.replaced ?? []));
+      const replacingTests = history.flatMap(h => h.by ?? []);
+      const expectationChanged = history.some(h => h.expectation && h.expectation.before && h.expectation.after && h.expectation.evidence);
+      for (const category of missingFrom(was.categories, is.categories)) reduce(key, `${was.id} no longer verifies ${category}`);
+      for (const capability of missingFrom(was.covers, is.covers)) reduce(key, `${was.id} no longer covers ${capability}`);
+      for (const mutant of missingFrom(was.mutants, is.mutants)) reduce(`${key}#${mutant}`, `${was.id} dropped its controlled mutant ${mutant}`);
+      for (const [category, count] of Object.entries(was.tagged?.categories ?? {})) {
+        if (!(is.tagged?.categories?.[category] > 0) && count > 0) reduce(key, `${was.id} has no running test for ${category} any more`);
+      }
+      // Removed tagged tests: each must be named in a replacement record, and every replacing test must exist.
+      const lost = missingFrom(was.taggedTests, is.taggedTests);
+      const unexplained = lost.filter(test => !replacedTests.has(test));
+      for (const test of unexplained) reduce(key, `${was.id} lost the tagged test ${test} without a recorded replacement`);
+      for (const test of replacingTests) if (!(is.taggedTests ?? []).includes(test)) failures.push(`${label}: ${was.id} records ${test} as a replacement, but no such tagged test runs`);
+      if ((is.tagged?.tests ?? 0) < (was.tagged?.tests ?? 0) && !(lost.length && !unexplained.length && replacingTests.length)) reduce(key, `${was.id} has fewer running tagged tests (${was.tagged.tests} → ${is.tagged?.tests ?? 0})`);
+      if ((is.tagged?.assertions ?? 0) < (was.tagged?.assertions ?? 0) && !replacingTests.length && !expectationChanged) reduce(key, `${was.id} has fewer assertions (${was.tagged.assertions} → ${is.tagged?.assertions ?? 0})`);
+      if ((is.tagged?.conditional ?? 0) > (was.tagged?.conditional ?? 0)) reduce(key, `${was.id} has newly conditional tagged tests`);
+      if ((is.tagged?.literalOnly ?? 0) > (was.tagged?.literalOnly ?? 0)) reduce(key, `${was.id} has a tagged test that asserts only literals (it can never fail)`);
+      if ((is.tagged?.notRunning ?? 0) > (was.tagged?.notRunning ?? 0)) reduce(key, `${was.id} has a tagged test that no longer runs`);
+      // Changed expected outputs: a literal expectation of a kept test that disappeared needs a recorded reason.
+      const goneExpectations = missingCount(was.expectations, is.expectations);
+      if (goneExpectations && !expectationChanged && !lost.length) reduce(key, `${was.id}: ${goneExpectations} literal expectation(s) of its tests changed or were removed without a recorded reason`);
+      if (is.revision !== was.revision || JSON.stringify(is.tagged) !== JSON.stringify(was.tagged)) changed.push({ category: 'contracts', id: was.id });
+    }
+  }
+
+  // The test suite (Checkpoint K 14.4).
+  if (baseline?.testProtection && candidate?.testProtection) {
+    const was = baseline.testProtection.config ?? {};
+    const is = candidate.testProtection.config ?? {};
+    const config = 'testProtection:config';
+    for (const pattern of missingFrom(was.include, is.include)) reduce(config, `the test configuration no longer includes ${pattern}`);
+    for (const pattern of missingFrom(is.exclude, was.exclude)) reduce(config, `the test configuration newly excludes ${pattern}`);
+    if (Number(is.retry ?? 0) > Number(was.retry ?? 0)) reduce(config, `the test configuration retries failed tests (${is.retry})`);
+    for (const timeout of ['testTimeout', 'hookTimeout', 'teardownTimeout']) {
+      if (is[timeout] !== undefined && Number(is[timeout]) > Number(was[timeout] ?? 0) && was[timeout] !== undefined) reduce(config, `${timeout} was raised (${was[timeout]} → ${is[timeout]})`);
+    }
+    if ((is.script ?? null) !== (was.script ?? null)) reduce(config, `the test script changed (${was.script} → ${is.script})`);
+    for (const file of missingFrom(is.overrides, was.overrides)) reduce(config, `${file} would replace the test configuration`);
+    for (const file of missingFrom(was.setupFiles, is.setupFiles)) changed.push({ category: 'testProtection', id: `setup file ${file} removed` });
+    if (is.passWithNoTests && !was.passWithNoTests) reduce(config, 'the test configuration passes with no tests');
+    const files = byIdMap(candidate.testProtection.files);
+    for (const before of baseline.testProtection.files ?? []) {
+      const after = files.get(before.id);
+      if (!after) continue; // a removed test file fails as a removed ID
+      const key = `testProtection:${before.id}`;
+      for (const title of missingFrom(after.skipped, before.skipped)) reduce(key, `${before.id} › ${title} is newly skipped`);
+      for (const title of missingFrom(after.todo, before.todo)) reduce(key, `${before.id} › ${title} is newly a todo`);
+      for (const title of missingFrom(after.conditional, before.conditional)) reduce(key, `${before.id} › ${title} newly runs only on a condition`);
+      if (after.literalAssertions > before.literalAssertions) reduce(key, `${before.id} gained assertions that compare literals only (they can never fail)`);
+      if (after.tests < before.tests || after.assertions < before.assertions) changed.push({ category: 'testProtection', id: `${before.id}: ${before.tests} → ${after.tests} tests, ${before.assertions} → ${after.assertions} assertions` });
+      for (const mock of missingFrom(after.mocks, before.mocks)) changed.push({ category: 'testProtection', id: `${before.id} newly mocks ${mock}` });
+    }
+    for (const file of candidate.testProtection.files ?? []) {
+      for (const title of file.only ?? []) failures.push(`${label}: ${file.id} › ${title} is focused (.only), which skips every other test`);
+    }
+  }
+
+  // Safeguards and limits (Checkpoint H 11.4).
+  if (baseline?.safeguards && candidate?.safeguards) {
+    const actions = byIdMap(candidate.safeguards.actions);
+    for (const was of baseline.safeguards.actions ?? []) {
+      const is = actions.get(was.id);
+      if (!is) continue;
+      const key = `safeguards:actions:${was.id}`;
+      if (was.confirmation === 'confirm' && is.confirmation !== 'confirm') reduce(key, `${was.id} no longer asks for confirmation`);
+      if ((RANK.safety[is.safety] ?? 0) < (RANK.safety[was.safety] ?? 0)) reduce(key, `${was.id} is classified as safer than before (${was.safety} → ${is.safety})`);
+      if (was.permission && is.permission !== was.permission) reduce(key, `${was.id} no longer requires the ${was.permission} role`);
+      for (const [need, on] of Object.entries(was.requires ?? {})) if (on && !is.requires?.[need]) reduce(key, `${was.id} no longer requires ${need}`);
+      if (was.offline && !is.offline) reduce(key, `${was.id} no longer works offline`);
+      for (const placement of missingFrom(was.placements, is.placements)) reduce(key, `${was.id} can no longer be placed in ${placement}`);
+      if (was.modes === null ? is.modes !== null : missingFrom(was.modes, is.modes ?? was.modes).length) reduce(key, `${was.id} is offered in fewer presentations`);
+      if (was.handled && !is.handled) reduce(key, `${was.id} only opens its view now instead of performing the action`);
+    }
+    const settings = byIdMap(candidate.safeguards.settings);
+    for (const was of baseline.safeguards.settings ?? []) {
+      const is = settings.get(was.id);
+      if (!is) continue;
+      const key = `safeguards:settings:${was.id}`;
+      const a = was.control ?? {};
+      const b = is.control ?? {};
+      if (a.kind !== b.kind) changed.push({ category: 'safeguards', id: `${was.id} control ${a.kind} → ${b.kind}` });
+      else if (a.kind === 'number' && (b.min > a.min || b.max < a.max)) reduce(key, `${was.id} accepts a narrower range (${a.min}–${a.max} → ${b.min}–${b.max})`);
+      else if (a.kind === 'select') for (const option of missingFrom(a.options, b.options)) reduce(key, `${was.id} no longer offers ${option}`);
+      else if (a.kind === 'text' && b.maxLength < a.maxLength) reduce(key, `${was.id} accepts shorter text (${a.maxLength} → ${b.maxLength})`);
+      if (was.permission && is.permission !== was.permission) reduce(key, `${was.id} no longer requires the ${was.permission} role`);
+      if (was.platforms === null ? is.platforms !== null : missingFrom(was.platforms, is.platforms ?? was.platforms).length) reduce(key, `${was.id} is available on fewer platforms`);
+      if (was.modes === null ? is.modes !== null : missingFrom(was.modes, is.modes ?? was.modes).length) reduce(key, `${was.id} is offered in fewer presentations`);
+      if (was.localExposure && !is.localExposure) reduce(key, `${was.id} can no longer be shown in its module`);
+      for (const placement of missingFrom(was.placements, is.placements)) reduce(key, `${was.id} can no longer be placed in ${placement}`);
+    }
+    const widgets = byIdMap(candidate.safeguards.widgets);
+    for (const was of baseline.safeguards.widgets ?? []) {
+      const is = widgets.get(was.id);
+      if (!is) continue;
+      const key = `safeguards:widgets:${was.id}`;
+      for (const host of missingFrom(was.hosts, is.hosts)) reduce(key, `${was.id} can no longer be added to ${host}`);
+      if (was.offline && !is.offline) reduce(key, `${was.id} no longer works offline`);
+      if (was.resizable && !is.resizable) reduce(key, `${was.id} can no longer be resized`);
+      const max = s => (Array.isArray(s?.max) ? s.max[0] * s.max[1] : 0);
+      if (max(is.size) < max(was.size)) reduce(key, `${was.id} has a smaller maximum size`);
+    }
+    // File types a picker accepted. A type is still accepted when its family wildcard (image/*) now is.
+    const pickers = byIdMap(candidate.safeguards.fileTypes);
+    for (const was of baseline.safeguards.fileTypes ?? []) {
+      const is = pickers.get(was.id)?.types ?? [];
+      const accepted = type => is.includes(type) || (type.includes('/') && is.includes(`${type.split('/')[0]}/*`));
+      for (const type of was.types ?? []) if (!accepted(type)) reduce(`safeguards:fileTypes:${was.id}`, `${was.id} no longer accepts ${type} files`);
+    }
+    // Actions an Android notification offered.
+    const notifications = byIdMap(candidate.safeguards.notificationActions);
+    for (const was of baseline.safeguards.notificationActions ?? []) {
+      const is = notifications.get(was.id) ?? { count: 0, labels: [] };
+      const key = `safeguards:notificationActions:${was.id}`;
+      if (is.count < was.count) reduce(key, `${was.id} offers fewer notification actions (${was.count} → ${is.count})`);
+      for (const label of missingFrom(was.labels, is.labels)) reduce(key, `${was.id} no longer offers the notification action "${label}"`);
+    }
+  }
+
+  // Checkpoint I: a feature retired as an equivalent replacement must be replaced by one at least as capable.
+  for (const replacement of replacements) failures.push(...verifyEquivalentReplacement(baseline, candidate, replacement).map(p => `${label}: ${p}`));
+  return { failures, changed, reductions };
+}
+
+/**
+ * Checkpoint I: an authorized retirement classified as `replacement` claims that `replacedBy` does everything the
+ * retired feature did. It must keep every capability and accessibility key, at least the same platform, presentation,
+ * offline and sync availability, every record, view, action, setting and widget, and every contract (moved to the
+ * replacing feature). A less capable replacement fails even with an approval: it is a degradation and must be
+ * classified as one.
+ */
+export function verifyEquivalentReplacement(baseline, candidate, { feature, replacedBy }) {
+  const problems = [];
+  const old = (baseline?.featureDetail ?? []).find(f => f.id === feature);
+  const next = (candidate?.featureDetail ?? []).find(f => f.id === replacedBy);
+  if (!old) return [];
+  if (!next) return [`the replacement ${replacedBy} of ${feature} is not registered`];
+  const keys = (list, id) => (list ?? []).filter(s => s.feature === id).map(s => s.id.split('#')[1]);
+  for (const kind of ['featureCapabilities', 'featureAccessibility']) {
+    for (const key of missingFrom(keys(baseline[kind], feature), keys(candidate[kind], replacedBy))) problems.push(`${replacedBy} does not keep ${feature}#${key}; a less capable replacement is a degradation, not an equivalent replacement`);
+  }
+  for (const platform of Object.keys(old.platforms ?? {})) if ((RANK.platform[next.platforms?.[platform]] ?? -1) < (RANK.platform[old.platforms[platform]] ?? 0)) problems.push(`${replacedBy} is less available on ${platform} than ${feature}`);
+  for (const [mode, kind] of Object.entries(old.presentations ?? {})) if (!NOT_REACHABLE.has(kind) && NOT_REACHABLE.has(next.presentations?.[mode] ?? 'unavailable')) problems.push(`${replacedBy} is not reachable in ${mode}, where ${feature} was`);
+  if ((RANK.offline[next.offline] ?? -1) < (RANK.offline[old.offline] ?? 0)) problems.push(`${replacedBy} works less offline than ${feature}`);
+  if ((RANK.sync[next.sync] ?? -1) < (RANK.sync[old.sync] ?? 0)) problems.push(`${replacedBy} synchronizes less than ${feature}`);
+  for (const kind of ['records', 'views', 'actions', 'settings', 'widgets']) for (const item of missingFrom(old[kind], next[kind])) problems.push(`${replacedBy} does not keep ${feature}'s ${kind.slice(0, -1)} ${item}`);
+  const contracts = (candidate?.contracts ?? []);
+  for (const contract of (baseline?.contracts ?? []).filter(c => c.feature === feature)) {
+    const moved = contracts.find(c => c.id === contract.id);
+    if (!moved || moved.feature !== replacedBy) problems.push(`the contract ${contract.id} of ${feature} is not kept by ${replacedBy}`);
+  }
+  return problems;
 }
 
 /** The union of every baseline's IDs, each with the first version that had it. */
@@ -118,7 +382,8 @@ export function cumulativeInventory(manifests) {
     for (const manifest of manifests) {
       for (const entry of manifest[category] ?? []) {
         const id = idOf(entry);
-        if (!seen.has(id)) seen.set(id, category === 'presentations' ? entry : { id, since: manifest.release?.version ?? null });
+        // Prompt 2.4.1A3: a contract keeps its feature, so retiring the feature retires its contracts here too.
+        if (!seen.has(id)) seen.set(id, category === 'presentations' ? entry : { id, since: manifest.release?.version ?? null, ...(category === 'contracts' && entry.feature ? { feature: entry.feature } : {}) });
       }
     }
     out[category] = [...seen.values()];
@@ -255,12 +520,37 @@ export function verifyException(exception, context) {
   const problems = [];
   if (!exception || typeof exception !== 'object') return ['No exception record'];
   if (UNWAIVABLE.includes(exception.category)) problems.push(`${exception.category} can never be waived`);
+  problems.push(...verifyRemovalRecord(exception));
+  // No self-authorization: whoever the record names as implementing the change cannot be the approver.
+  context = { ...context, implementers: [...(context.implementers ?? []), ...(Array.isArray(exception.implementedBy) ? exception.implementedBy : [])] };
   if (!Array.isArray(exception.requirements) || !exception.requirements.length) problems.push('The exception names no requirement IDs');
   for (const field of ['rationale', 'scope', 'compensatingControls']) if (!exception[field]) problems.push(`The exception has no ${field}`);
   const expires = Date.parse(exception.expires ?? '');
   if (!Number.isFinite(expires)) problems.push('The exception has no expiry');
   else if (expires < (context.now ?? Date.now())) problems.push('The exception has expired');
   problems.push(...verifyApproval(exception.approval, context).map(p => `Exception approval: ${p}`));
+  return problems;
+}
+
+/** Prompt 2.4.1A3 (Checkpoint I): what a removal, degradation, deprecation or replacement record must state. */
+export const CHANGE_CLASSIFICATIONS = ['removal', 'degradation', 'deprecation', 'replacement'];
+export const REMOVAL_RECORD_FIELDS = ['features', 'reason', 'modules', 'consequences', 'alternatives', 'migration', 'compatibility', 'documentation', 'verification', 'authorization', 'implementedBy'];
+
+/**
+ * Checkpoint I: a retirement of a capability, behavior, safeguard or test is a classified change. Its record names the
+ * affected feature IDs, the reason, the modules and layouts, the consequences for people and their data, the
+ * alternatives, the migration, compatibility, documentation and verification, the owner's authorization reference and
+ * who implemented it. A `replacement` also names `replacedBy`, which the gate checks is at least as capable.
+ * Records approved before this format (none exist) are not re-checked: trusted retirements are never verified again.
+ */
+export function verifyRemovalRecord(record) {
+  const problems = [];
+  if (!CHANGE_CLASSIFICATIONS.includes(record?.classification)) problems.push(`The record classifies the change as ${record?.classification ?? 'nothing'}; it must be one of ${CHANGE_CLASSIFICATIONS.join(', ')}`);
+  for (const field of REMOVAL_RECORD_FIELDS) {
+    const value = record?.[field];
+    if (value === undefined || value === null || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length)) problems.push(`The record has no ${field}`);
+  }
+  if (record?.classification === 'replacement' && !record.replacedBy) problems.push('A replacement names no replacedBy feature');
   return problems;
 }
 

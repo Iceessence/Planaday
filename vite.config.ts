@@ -46,8 +46,37 @@ function planadayOfflineManifestPlugin(): Plugin {
   };
 }
 
+/**
+ * Prompt 2.4.1A3 (Checkpoint K): controlled negative mutations. scripts/policy/mutation-run.ts sets PLANADAY_MUTANT to
+ * a mutant description written from src/core/registry/behaviorContracts.ts; this transform applies its exact
+ * replacements to the real source, in memory, only while Vitest runs. A build refuses to start with a mutant set, so a
+ * mutation can never reach a release.
+ */
+function planadayMutantPlugin(): Plugin | null {
+  const spec = process.env.PLANADAY_MUTANT;
+  if (!spec) return null;
+  if (!process.env.VITEST) throw new Error('PLANADAY_MUTANT is set: controlled mutations run only under Vitest, never in a build.');
+  const mutant = JSON.parse(fs.readFileSync(spec, 'utf8')) as { id: string; file: string; edits: { find: string; replace: string }[]; marker: string };
+  return {
+    name: 'planaday-controlled-mutant',
+    enforce: 'pre',
+    transform(code, id) {
+      const file = id.split('?')[0].replace(/\\/g, '/');
+      if (!file.endsWith(`/${mutant.file}`)) return null;
+      let text = code.replace(/\r\n/g, '\n');
+      for (const edit of mutant.edits) {
+        const count = text.split(edit.find).length - 1;
+        if (count !== 1) throw new Error(`Mutant ${mutant.id}: the replaced text occurs ${count} times in ${mutant.file}`);
+        text = text.replace(edit.find, () => edit.replace);
+      }
+      fs.writeFileSync(mutant.marker, `${mutant.id}\n`);
+      return { code: text, map: null };
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), planadayOfflineManifestPlugin()],
+  plugins: [react(), planadayOfflineManifestPlugin(), planadayMutantPlugin()],
   build: {
     // CONT-005: Downlevel optional chaining (?.) & nullish coalescing (??) so Android 10 WebView 74 boots cleanly!
     target: ['chrome74', 'firefox78', 'safari13.1', 'es2019'],

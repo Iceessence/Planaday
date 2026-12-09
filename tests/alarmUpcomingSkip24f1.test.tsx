@@ -180,7 +180,7 @@ describe('Prompt 2.4-F1 — Rolling upcoming alarms, per-occurrence Skip this on
     expect(computeUpcomingAlarmsInWindow([valid], night, 12).map(x => x.localKey)).toEqual(['2026-12-07T10:00']);
   });
 
-  it('skips a LATER occurrence without skipping the nearest occurrence and keeps recurring alarms enabled', () => {
+  it('skips a LATER occurrence without skipping the nearest occurrence and keeps recurring alarms enabled [contract:alarms.skip.preservesSeries]', () => {
     const now = new Date(2026, 11, 6, 8, 0, 0, 0);
     const alarmA = makeAlarm('a1', 'Morning', { time: '09:00' });
     const alarmB = makeAlarm('a2', 'Noon', { time: '12:00' });
@@ -205,7 +205,7 @@ describe('Prompt 2.4-F1 — Rolling upcoming alarms, per-occurrence Skip this on
     expect(occs.map(o => o.local)).toEqual(['2026-12-06T09:00', '2026-12-08T09:00', '2026-12-09T09:00']);
   });
 
-  it('marks a skipped one-time alarm cleanly without disabling or misleadingly reporting scheduled', () => {
+  it('marks a skipped one-time alarm cleanly without disabling or misleadingly reporting scheduled [contract:alarms.skip.preservesSeries]', () => {
     const now = new Date(2026, 11, 6, 8, 0, 0, 0);
     const once = makeAlarm('once_1', 'Doctor', { time: '11:00', scheduleType: 'once', scheduleDate: '2026-12-06' });
     const atMs = new Date(2026, 11, 6, 11, 0, 0, 0).getTime();
@@ -225,7 +225,7 @@ describe('Prompt 2.4-F1 — Rolling upcoming alarms, per-occurrence Skip this on
     });
   });
 
-  it('enforces idempotency, refuses expired skips/undos, and preserves alarmScheduleRevision when skipping', () => {
+  it('enforces idempotency, refuses expired skips/undos, and preserves alarmScheduleRevision when skipping [contract:alarms.skip.preservesSeries:validation]', () => {
     const nowMs = new Date(2026, 11, 6, 8, 0, 0, 0).getTime();
     const atMs = new Date(2026, 11, 6, 10, 0, 0, 0).getTime();
     const base = makeAlarm('a_idem', 'Standup', { time: '10:00' }).payload;
@@ -282,7 +282,7 @@ describe('Prompt 2.4-F1 — Rolling upcoming alarms, per-occurrence Skip this on
     expect(oldPruned.skippedOccurrences).toBeUndefined();
   });
 
-  it('merges alarm skip state deterministically across offline replicas (late sync never resurrects skipped occurrence)', () => {
+  it('merges alarm skip state deterministically across offline replicas (late sync never resurrects skipped occurrence) [contract:alarms.skip.preservesSeries:sync,offline]', () => {
     const nowMs = Date.now();
     const tomorrow = new Date(nowMs + 86_400_000);
     const tomorrowIso = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
@@ -319,7 +319,7 @@ describe('Prompt 2.4-F1 — Rolling upcoming alarms, per-occurrence Skip this on
     expect(restored.skippedOccurrences).toBeUndefined();
   });
 
-  it('ingests closed-app native pendingSkips, passes upcomingConfig to Android, and refuses skip when currently ringing', async () => {
+  it('ingests closed-app native pendingSkips, passes upcomingConfig to Android, and refuses skip when currently ringing [contract:alarms.skip.preservesSeries:native]', async () => {
     const rec = await createRecord('alarm', 'Commute', {
       time: '09:00',
       profile: 'Workday',
@@ -399,7 +399,7 @@ describe('Prompt 2.4-F1 — Rolling upcoming alarms, per-occurrence Skip this on
     expect(await ingestNativePendingSkips([{ alarmId: rec.id, localKey: '2099-05-02T09:00', atMs: Date.now() + 999999, skippedAtMs: Date.now() }])).toBe(0);
   });
 
-  it('validates malformed skippedOccurrences & registers independent upcoming/advance settings and time.upcomingAlarms action', async () => {
+  it('validates malformed skippedOccurrences & registers independent upcoming/advance settings and time.upcomingAlarms action [contract:alarms.skip.preservesSeries:validation]', async () => {
     const bad = makeAlarm('a_bad', 'Bad', { skippedOccurrences: [{ key: 'not-a-key', skippedAtMs: 123 }] });
     expect(recordRenderIssue(bad)).toBeTruthy();
     const good = makeAlarm('a_good', 'Good', { skippedOccurrences: [{ key: '2026-12-06T08:00', skippedAtMs: 123 }] });
@@ -425,7 +425,7 @@ describe('Prompt 2.4-F1 — Rolling upcoming alarms, per-occurrence Skip this on
     expect(navigated).toBe('alarms');
   });
 
-  it('renders dedicated Upcoming Alarms view, skips a later alarm, undoes skip, respects privacy, and scales to 500 alarms', async () => {
+  it('renders dedicated Upcoming Alarms view, skips a later alarm, undoes skip, respects privacy, and scales to 500 alarms [contract:alarms.skip.preservesSeries:presentation,accessibility]', async () => {
     const now = new Date();
     const in1h = new Date(now.getTime() + 60 * 60_000);
     const in3h = new Date(now.getTime() + 3 * 60 * 60_000);

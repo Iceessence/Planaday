@@ -95,6 +95,12 @@ jobs:
       - name: Check the feature registry and its generated documents
         run: npm run features -- check
 
+      # Prompt 2.4.1A3 (Checkpoint K): every controlled mutant of every behavioral contract must make a tagged test fail,
+      # against a clean run in which every tagged test passes. A surviving mutant means a contract's tests would not
+      # notice that behavior being removed. A Vitest-only transform (vite.config.ts) applies the mutants; a build refuses it.
+      - name: Kill every controlled mutant of the behavioral contracts
+        run: npm run features -- mutate --jobs 4
+
   # Prompt 2.4.1A1 (OWNER-FIX-11): scrolls every routed view in every presentation mode with dense synthetic data and
   # checks pinned headers, overlays and bottom clearance by hit testing in headless Chrome. Fails on any finding.
   # OWNER-FIX-08 widened it (26 configurations, Settings pages and an interaction workflow per view), so it runs as three

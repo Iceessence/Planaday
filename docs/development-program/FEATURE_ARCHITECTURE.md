@@ -13,14 +13,14 @@ its ID with the status `removed`.
 
 The registry ([featureRegistry.ts](../../src/core/registry/featureRegistry.ts)) holds what only a person can state:
 
-- purpose and capabilities;
+- purpose and capabilities, each a keyed statement (`{ key, text }`, permanent like the ID; see below);
 - owner module and affected modules;
 - parent feature and dependencies;
 - the release that introduced it, the last release that changed it, and its revision;
 - status;
 - platforms, permissions and context;
 - offline and sync behavior, and default visibility;
-- accessibility notes;
+- accessibility guarantees, also keyed;
 - the plan for each presentation;
 - verification evidence, documents and source files.
 
@@ -33,6 +33,12 @@ It does not copy anything another registry holds. Actions, settings, widgets and
 | Widgets | [widgetRegistry.ts](../../src/core/registry/widgetRegistry.ts) | Hosts, size |
 | Module surfaces | [moduleSurfaces.ts](../../src/core/registry/moduleSurfaces.ts) | Section, statistic or action of a module screen |
 | Availability per mode | [presentationRegistry.ts](../../src/core/registry/presentationRegistry.ts) | Delivered, frame, hidden in Simple, planned |
+
+Since Prompt 2.4.1A3 (5.1.11), each capability and accessibility statement has a key, such as
+`chores.snooze#individualInterval`. The capability manifest lists every key, so the gate fails a release that loses one
+even when the feature stays. A statement is covered by a behavioral contract or states `unverified` with the stage that
+will verify it, never both. Contracts live in
+[behaviorContracts.ts](../../src/core/registry/behaviorContracts.ts); see [Behavior preservation](BEHAVIOR_PRESERVATION.md).
 
 A registered identity does not establish functional completion. The status says what is true, and the evidence says
 how it was shown. Physical-device acceptance stays `pending` until the owner has tested it. A developer never sets it.
@@ -200,7 +206,12 @@ Every developer follows the same permanent workflow whenever they add or modify 
    A contextual menu in Simple, a focused sheet in Phone and a master and detail pane in Computer can all be right.
 6. **Implement actual functionality** once, in the owning module. Every placement calls `executeAction` or the
    setting's writer.
-7. **Preserve existing features:** run `npm run features -- impact`, the affected tests and the policy gate.
+7. **Preserve existing features:** run `npm run features -- impact`, the affected tests and the policy gate. Give a
+   delivered feature a behavioral contract with tagged tests (`[contract:<id>:<categories>]`) and at least one
+   controlled mutant, and run `npm run features -- mutate --contract <id>`. Before a release, run
+   `npm run features -- preserve` and `npm run features -- classify` against the last baseline, and classify every
+   change in the phase record. A removal or degradation needs an authorized retirement record
+   ([Behavior preservation §4](BEHAVIOR_PRESERVATION.md#4-authorized-removal-degradation-and-replacement-checkpoint-i)).
 8. **Verify design integrity:** check the layout's design contract and accessibility, and run the interaction audit
    for new or changed views.
 9. **Update Layout Explorer:** change the presentation registry's comparison entries when the module's availability
@@ -215,10 +226,13 @@ Every developer follows the same permanent workflow whenever they add or modify 
   registries and does not duplicate them.
 - **Adoption ratchet.** The registry started with the features this assignment names.
   [unregistered-baseline.json](../../scripts/features/unregistered-baseline.json) lists every older action, setting and
-  widget not yet claimed by a feature: 46, 105 and 17 at 5.1.10. `check` refuses a new one that is not in the baseline
+  widget not yet claimed by a feature: 46, 105 and 17 at 5.1.10, and 45, 103 and 15 at 5.1.11. The
+  [adoption plan](FEATURE_ADOPTION_PLAN.md) assigns every module with remaining IDs to one stage from 2.4.2 to 2.4.8,
+  with completion criteria; `check` fails a module without a stage. `check` refuses a new one that is not in the baseline
   and that no feature claims, because that is new work without an integration plan. Registering an old one shrinks the
   baseline (`npm run features -- adoption --write`), and the command refuses to grow it.
-- **Deterministic generation.** `FEATURE_REGISTRY.md` and `SETTINGS_REFERENCE.md` are generated, sorted and free of
+- **Deterministic generation.** `FEATURE_REGISTRY.md`, `SETTINGS_REFERENCE.md`, `BEHAVIOR_CONTRACTS.md` and
+  `FEATURE_ADOPTION_PLAN.md` are generated, sorted and free of
   timestamps. CI runs `npm run features -- check` on Linux, which fails when they are stale. The test suite checks the
   same on both platforms.
 - **Build-time only.** The application never imports the feature registry, and a test checks that no source file does.
@@ -231,9 +245,22 @@ Every developer follows the same permanent workflow whenever they add or modify 
 
 ## 7. Limits
 
-- At 5.1.10, the registry holds 14 features, and most of the application is not registered yet (section 6). Later
-  batches register what they touch.
+- At 5.1.10, the registry held 14 features; at 5.1.11 it holds 20, with 21 behavioral contracts. Most of the
+  application is not registered yet (section 6). The adoption plan assigns the rest to stages 2.4.2 to 2.4.8.
 - The presentation evidence for most features is the shared screen plus the audit reaching that view. A per-mode click
   path into every nested control is not automated.
 - Handler detection is a source scan, line by line. It finds the recognized patterns, not every possible way to take a
   request.
+
+## 8. Commands added in 5.1.11
+
+| Command | What it does |
+| --- | --- |
+| `npm run features -- contracts` | Lists every contract with its tagged tests, assertions, mutants and categories. |
+| `npm run features -- mutate [--contract <id>] [--mutant <id>] [--jobs <n>] [--json <file>]` | Runs the clean baseline, then every controlled mutant; fails on a surviving or unapplied mutant. CI runs it. |
+| `npm run features -- preserve [--base <tag>]` | Compares this tree with a recorded baseline using the gate's rules and lists every failure. |
+| `npm run features -- classify [--base <tag>]` | Lists additions, expansions, relocations, degradations and removals against a baseline, and other changes for review. |
+| `npm run features -- plan [--write]` | Prints or writes the [feature adoption plan](FEATURE_ADOPTION_PLAN.md). |
+
+`preserve` and `classify` use the candidate's own copy of the gate. The policy gate always uses the trusted copy from the
+last Verified release.

@@ -204,7 +204,13 @@ describe('negative control: forged approval', () => {
   });
 
   it('never accepts an exception for the unwaivable categories, and needs every field and a real approval', () => {
-    const exception = { category: 'data-loss', requirements: ['A1-S5'], rationale: 'r', scope: 's', compensatingControls: 'c', expires: '2027-01-01T00:00:00Z', approval: review };
+    // Prompt 2.4.1A3 (Checkpoint I) added the classified removal record fields; this fixture carries them, so the
+    // complete record below still passes and the missing ones are tested in tests/behaviorGate241A3.test.ts.
+    const removalRecord = {
+      classification: 'removal', features: ['fixture.feature'], reason: 'r', modules: ['m'], consequences: 'c', alternatives: 'a', migration: 'm',
+      compatibility: 'c', documentation: 'd', verification: 'v', authorization: 'FIXTURE-AUTH', implementedBy: ['planaday-ai-developer'],
+    };
+    const exception = { category: 'data-loss', requirements: ['A1-S5'], rationale: 'r', scope: 's', compensatingControls: 'c', expires: '2027-01-01T00:00:00Z', approval: review, ...removalRecord };
     expect(gate.verifyException(exception, context).join('\n')).toMatch(/data-loss can never be waived/);
     expect(gate.verifyException({ ...exception, category: 'capability', requirements: [], approval: { note: 'ok' } }, context).join('\n')).toMatch(/no requirement IDs[\s\S]*not a review recorded by GitHub/);
     expect(gate.verifyException({ ...exception, category: 'capability' }, context)).toEqual([]);

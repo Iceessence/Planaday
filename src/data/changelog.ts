@@ -14,6 +14,30 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.11',
+    date: '2026-12-08',
+    title: 'Reliable automatic installation and protected feature behavior',
+    highlights: [
+      'Every delivered feature in the feature registry now has behavioral contracts: tests that check what it actually does, such as the due date a snooze sets or that skipping one alarm keeps the rest of the series. Deliberately broken copies of the code must make those tests fail. Nothing changes in how the app looks or works.',
+      'A release that removes or weakens a feature, a setting, an action, a safeguard or one of these tests is now refused unless the change is classified and independently approved.',
+    ],
+    bugFixes: [
+      'On Windows, with automatic installation switched on, opening Settings → Software Updates soon after start-up no longer stops a verified, downloaded update from installing. The 30-second warning, cancelling, installing at most once per version and waiting while an alarm, timer, music, unsaved text or a sync is active all work as before.',
+    ],
+    performanceAndSync: [
+      'The contracts and preservation checks are used only when building and testing the app and are not part of the installed app.',
+    ],
+    mobileAndUx: [],
+    storageAndData: [
+      'No database, sync or storage change: IndexedDB dayplana-v2 v30, the SQLite schemas and sync protocol 2 are unchanged.',
+    ],
+    knownLimitations: [
+      '20 features are registered so far; later updates register the remaining modules on the schedule in the feature adoption plan.',
+      'Automatic installation is available on Windows only; Android always asks in its own installer.',
+      'Physical-device testing is pending after publication.',
+    ],
+  },
+  {
     version: '5.1.10',
     date: '2026-12-08',
     title: 'Feature architecture, daylight-saving alarms and a time-independent interaction audit',

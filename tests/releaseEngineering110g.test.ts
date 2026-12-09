@@ -239,6 +239,10 @@ describe('Prompt 1.10G release preflight', () => {
     ['an invalid channel input', (d: string) => edit(d, 'release/channel/inputs/5.0.29.json', s => s.replace('"version": "5.0.29"', '"version": "5.0.28"')), /inputs\/5\.0\.29\.json/],
     ['a baseline manifest with a mutable reference', (d: string) => edit(d, 'release/docker-baselines.json', s => s.replace(/"digest": "sha256:[0-9a-f]{64}"/, '"digest": "5.0.2"')), /immutable sha256 digest/],
     ['an Android script with its own SDK constant', (d: string) => edit(d, 'scripts/configure-android.mjs', s => `${s}\nconst targetSdk = 36;\n`), /configure-android\.mjs must take its SDK levels/],
+    // Prompt 2.4.1A3: the required Linux job must keep the features check and the controlled mutations.
+    ['a Linux job without the features check (Prompt 2.4.1A3)', (d: string) => edit(d, '.github/workflows/build-apps.yml', s => s.replace('run: npm run features -- check', 'run: echo skipped')), /must run npm run features -- check/],
+    ['a Linux job without the controlled mutations (Prompt 2.4.1A3)', (d: string) => edit(d, '.github/workflows/build-apps.yml', s => s.replace('run: npm run features -- mutate --jobs 4', '# run: npm run features -- mutate --jobs 4')), /must run npm run features -- mutate/],
+    ['the mutations moved out of the Linux job (Prompt 2.4.1A3)', (d: string) => edit(d, '.github/workflows/build-apps.yml', s => s.replace(/\n {6}- name: Kill every controlled mutant[^\n]*\n {8}run: npm run features -- mutate --jobs 4\r?\n/, '\n').replace(/\n {2}capability-gate:\r?\n/, '\n  extra-mutations:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm run features -- mutate --jobs 4\n  capability-gate:\n')), /must run npm run features -- mutate/],
   ])('refuses %s', (_what, mutate, message) => {
     const dir = copy();
     try {

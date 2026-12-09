@@ -4,6 +4,28 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.11] — December 8, 2026 — Reliable automatic installation and protected feature behavior (Prompt 2.4.1A3)
+
+Prompt 2.4.1A3 fixes automatic installation when Software Updates is opened early, and protects what features actually do, not just their names, so a later release cannot quietly lose a behavior, a safeguard or the tests that prove it.
+
+- **Software Updates (Windows, opt-in):**
+  - Opening Settings → Software Updates soon after start-up no longer stops a verified, downloaded update from installing automatically ([D-A2-003](docs/development-program/DEFECT_INVENTORY.md#d-a2-003-automatic-installation-is-skipped-when-software-updates-opens-during-start-up)). The decision is made once per start, as soon as the saved update state is loaded and the app is ready, in whichever order they happen. No delay was added.
+  - Unchanged: at most one attempt per version, the 30-second warning, Cancel (final until the next start), verified downloads only, the second check when the warning ends, the opt-in, and waiting for alarms, timers, stopwatches, music, unsaved text, synchronization, offline downloads, a backup restore and data-upgrading releases. Turning the preference off during the warning now stops it at once.
+- **Behavior preservation (for developers; nothing changes in the app):**
+  - Every delivered feature in the feature registry has behavioral contracts: what it must keep doing, with tagged tests whose expected values come from independent calculations, never from the code under test. 21 contracts cover 20 features, among them snooze due dates, calendar-month recurrence, alarm skips that keep the series, offline music, setting effects, independent layout overrides and saved layout placements.
+  - 43 deliberately broken copies of the code (controlled mutants) must each make a tagged test fail; CI runs them all.
+  - The release gate now also fails a release that keeps every ID but loses a platform, a layout, offline or sync ability, a stored field, a confirmation or permission, a setting's range or choices, an accepted file type, a notification action, or contract tests and their assertions, and it refuses newly skipped, focused or conditional tests and a narrowed test configuration. These rules judge releases from 5.1.12 on, once 5.1.11 is the Verified release.
+  - A removal, degradation or replacement needs a classified record approved by someone other than its implementer; a less capable replacement is never accepted as equivalent.
+  - Six more features are registered, and every remaining module has an assigned stage in the [feature adoption plan](docs/development-program/FEATURE_ADOPTION_PLAN.md).
+- **Platform notes & limits:**
+  - No database, sync or storage change. IndexedDB `dayplana-v2` v30, the SQLite schemas and sync protocol 2 are unchanged.
+  - 45 actions, 103 settings and 15 widgets are not yet part of a registered feature; they are protected by ID until their stage adopts them. Mutation testing shows that the listed faults are caught, not every fault ([limitations](docs/development-program/BEHAVIOR_PRESERVATION.md#limitations)).
+  - Performance, measured in headless Chrome on the development PC: no start-up difference from 5.1.10 or 5.1.9 in any layout; JavaScript +2,779 B. Computer still starts a few milliseconds later than 5.1.7, a gap earlier releases already had. Physical devices were not measured ([performance record](docs/development-program/PERFORMANCE_BASELINE.md#prompt-241a3-comparison-with-5110-519-and-517-5111)).
+  - An alarm still rings until it is dismissed or snoozed. A configurable maximum ringing time with missed-alarm handling is planned for Prompt 2.4.1A8 (5.1.16).
+  - Physical-device testing remains pending.
+
+---
+
 ## [5.1.10] — December 8, 2026 — Feature architecture, daylight-saving alarms and a time-independent interaction audit (Prompt 2.4.1A2)
 
 Prompt 2.4.1A2 gives every feature a permanent identity and a plan for each layout, makes alarms ring correctly on the day the clocks change, and makes the automated interaction audit independent of the time of day.

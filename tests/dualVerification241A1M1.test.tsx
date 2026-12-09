@@ -124,7 +124,7 @@ describe('the AI Verified report in the signed manifest', () => {
     expect(extensionsFromVerifiedDocument(plain, b.manifest.release)).toEqual({ verification: null, releaseNotes: null });
   });
 
-  it('negative control: an overstated or malformed report is dropped and never shown', () => {
+  it('negative control: an overstated or malformed report is dropped and never shown [contract:updates.report.honest:validation]', () => {
     const rel = { version: '5.0.23', sourceCommit: SOURCE };
     const withSection = (patch: Record<string, unknown>) => report({ sections: [...report().sections.slice(0, 4), { id: 'physical', title: 'Owner testing', level: 'physical', result: 'pending', facts: ['x'], ...patch }] });
     expect(parseVerificationReport(withSection({ result: 'passed' }), rel)).toBeNull();
@@ -141,7 +141,7 @@ describe('the AI Verified report in the signed manifest', () => {
     expect(parseManifestExtensions('not an object', rel)).toEqual({ verification: null, releaseNotes: null });
   });
 
-  it('negative control: a malformed report never makes a valid update unavailable', async () => {
+  it('negative control: a malformed report never makes a valid update unavailable [contract:updates.report.honest:validation]', async () => {
     const manager = managerFor(ANDROID, { body: signed({ verification: { format: 1, status: 'ai-verified', sections: 'broken' }, releaseNotes: 42 }) });
     await manager.start();
     await manager.check({ manual: true });
@@ -363,7 +363,7 @@ describe('update preferences', () => {
     manager.stop();
   });
 
-  it('installs automatically on Windows at start-up only when chosen, and at most once per version', async () => {
+  it('installs automatically on Windows at start-up only when chosen, and at most once per version [contract:updates.autoInstall.lifecycle]', async () => {
     const staged: StagedUpdate = { version: '5.0.23', versionCode: null, tag: 'v5.0.23-rc.1', sha256: 'd'.repeat(64), size: 96_000_000, verifiedAt: iso(FIXED_NOW) };
     const body = signed({ verification: report(), releaseNotes: NOTES });
     const ready: AutoInstallGuard = () => null;
@@ -391,7 +391,7 @@ describe('update preferences', () => {
     expect((await run(ANDROID, { automaticDownloads: true, automaticInstall: true })).install).not.toHaveBeenCalled();
   });
 
-  it('negative control: automatic installation waits for alarms, unsaved text and running work, and never starts without that check', async () => {
+  it('negative control: automatic installation waits for alarms, unsaved text and running work, and never starts without that check [contract:updates.autoInstall.safety]', async () => {
     const staged: StagedUpdate = { version: '5.0.23', versionCode: null, tag: 'v5.0.23-rc.1', sha256: 'd'.repeat(64), size: 96_000_000, verifiedAt: iso(FIXED_NOW) };
     const body = signed({ verification: report(), releaseNotes: NOTES });
     const prefs = { ...DEFAULT_UPDATE_PREFERENCES, automaticChecks: false, automaticDownloads: true, automaticInstall: true };
@@ -484,9 +484,11 @@ describe('update preferences', () => {
 });
 
 describe('the release history data', () => {
-  // 5.1.10 (Prompt 2.4.1A2) records the promotion of 5.1.9 at sequence 16.
-  it('names each Verified channel sequence once, in order, ending with 5.1.9 at 16', () => {
-    expect(VERIFIED_CHANNEL_HISTORY.map((e) => e.sequence)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+  // 5.1.10 (Prompt 2.4.1A2) records the promotion of 5.1.9 at sequence 16, and 5.1.11 (Prompt 2.4.1A3) that of 5.1.10
+  // at sequence 17.
+  it('names each Verified channel sequence once, in order, ending with 5.1.10 at 17', () => {
+    expect(VERIFIED_CHANNEL_HISTORY.map((e) => e.sequence)).toEqual(Array.from({ length: 17 }, (_, i) => i + 1));
+    expect(verifiedSequenceOf('5.1.10')).toBe(17);
     expect(verifiedSequenceOf('5.1.9')).toBe(16);
     expect(verifiedSequenceOf('5.1.8')).toBe(15);
     expect(verifiedSequenceOf('5.1.7')).toBe(13);
@@ -538,7 +540,7 @@ const press = async (el: HTMLElement, label: string) => {
 };
 
 describe('Settings → Software Updates (2.4.1A1-M1)', () => {
-  it('shows AI Verified, the evidence summary, grouped notes and the report by how each part was tested', async () => {
+  it('shows AI Verified, the evidence summary, grouped notes and the report by how each part was tested [contract:updates.report.honest:presentation]', async () => {
     const el = await render(managerFor(ANDROID));
     expect(el.textContent).toContain('Channel: AI Verified');
     expect(el.textContent).toContain('AI Verified: 5.0.23 (build 5105), sequence 3');
@@ -639,8 +641,9 @@ describe('Settings → Software Updates (2.4.1A1-M1)', () => {
     // A release newer than this build's recorded channel history is never called "not on the channel": promotions after
     // the build are unknown to it unless the signed channel names them.
     expect(history().querySelector('[data-version="5.1.9"]')?.textContent).toContain('AI Verified channel, sequence 16');
-    expect(history().querySelector('[data-version="5.1.10"]')?.textContent).toContain('AI Verified channel status not recorded in this version');
-    expect(history().querySelector('[data-version="5.1.10"]')?.textContent).not.toContain('not on the AI Verified channel');
+    expect(history().querySelector('[data-version="5.1.10"]')?.textContent).toContain('AI Verified channel, sequence 17');
+    expect(history().querySelector('[data-version="5.1.11"]')?.textContent).toContain('AI Verified channel status not recorded in this version');
+    expect(history().querySelector('[data-version="5.1.11"]')?.textContent).not.toContain('not on the AI Verified channel');
     expect(history().textContent).toContain('Going back to an earlier version safely');
   });
 

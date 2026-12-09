@@ -113,7 +113,7 @@ describe('Prompt 2.1 Back precedence', () => {
     expect(handleBack()).toBe(false); // Android's own root behavior
   });
 
-  it('closes the most recently opened layer first and never dismisses a protected one', () => {
+  it('closes the most recently opened layer first and never dismisses a protected one [contract:alarms.ringing.back]', () => {
     const lower = openDialog();
     const closeMenu = vi.fn();
     const removeMenu = registerBackLayer(closeMenu);
@@ -195,7 +195,7 @@ describe('Prompt 2.1 shared sheets and Back', () => {
   });
   afterEach(() => act(() => root.unmount()));
 
-  it('closes a sheet with Back, keeps a ringing alarm, and shows every action with its full label', async () => {
+  it('closes a sheet with Back, keeps a ringing alarm, and shows every action with its full label [contract:alarms.ringing.back:presentation]', async () => {
     const closeSheet = vi.fn();
     const select = vi.fn();
     const dismissAlarm = vi.fn();

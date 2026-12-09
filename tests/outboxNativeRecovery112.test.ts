@@ -87,7 +87,7 @@ describe('Prompt 1.12 portable outbox', () => {
     expect(section.operations[2]).toMatchObject({ operation: 'delete', baseRev: 4, attempts: 2 });
   });
 
-  it('restores pending work on a replacement device with the original operation ids, once', async () => {
+  it('restores pending work on a replacement device with the original operation ids, once [contract:sync.outbox.queued:recovery,sync]', async () => {
     await seedProtectedSettings(device());
     const a = rec('rec_a', { rev: 2, title: 'Offline edit' });
     await db.records.put(a);
@@ -113,7 +113,7 @@ describe('Prompt 1.12 portable outbox', () => {
     expect(await db.outbox.count()).toBe(1);
   });
 
-  it('never resurrects a record deleted on this device and records a conflict for a newer offline edit', async () => {
+  it('never resurrects a record deleted on this device and records a conflict for a newer offline edit [contract:sync.outbox.queued:sync,offline]', async () => {
     await seedProtectedSettings(device());
     const older = rec('rec_old', { rev: 2, updatedAt: '2026-11-01T08:00:00.000Z', title: 'Old edit' });
     const newer = rec('rec_new', { rev: 2, updatedAt: '2026-11-03T08:00:00.000Z', title: 'Newer edit' });
@@ -149,7 +149,7 @@ describe('Prompt 1.12 portable outbox', () => {
     expect((await db.records.get('rec_x'))?.title).toBe('Current');
   });
 
-  it('keeps account and workspace isolation for pending operations', async () => {
+  it('keeps account and workspace isolation for pending operations [contract:sync.outbox.queued]', async () => {
     await seedProtectedSettings(device());
     const other = rec('rec_other', { ownerUserId: 'usr_someone_else' });
     const foreignWs = rec('rec_ws', { workspaceId: 'ws_not_mine' });

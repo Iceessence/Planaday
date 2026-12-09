@@ -95,7 +95,7 @@ describe('Prompt 2.4-F1 — Chores multi-unit recurrence & global/per-chore snoo
     stopSyncDaemon();
   });
 
-  it('uses exact UTC calendar arithmetic for days, weeks, months, and years (never 30d/365d approximations)', () => {
+  it('uses exact UTC calendar arithmetic for days, weeks, months, and years (never 30d/365d approximations) [contract:chores.recurrence.calendarArithmetic]', () => {
     // Days & weeks
     expect(addCalendarIntervalIso('2026-01-10', 1, 'days')).toBe('2026-01-11');
     expect(addCalendarIntervalIso('2026-01-10', 10, 'days')).toBe('2026-01-20');
@@ -128,7 +128,7 @@ describe('Prompt 2.4-F1 — Chores multi-unit recurrence & global/per-chore snoo
     expect(legacyIntervalDaysFor(1, 'years')).toBe(0);
   });
 
-  it('preserves fixed anchor day (Jan 31 -> Feb 28 -> Mar 31) and completion-based anchoring', () => {
+  it('preserves fixed anchor day (Jan 31 -> Feb 28 -> Mar 31) and completion-based anchoring [contract:chores.recurrence.calendarArithmetic]', () => {
     const fixedMonthly = chorePayload({
       choreMode: 'fixed',
       nextDueDate: '2026-01-31',
@@ -155,7 +155,7 @@ describe('Prompt 2.4-F1 — Chores multi-unit recurrence & global/per-chore snoo
     expect(computeNextChoreDueDate(afterMonthly, '2026-01-20')).toBe('2026-03-20');
   });
 
-  it('keeps legacy pre-5.1.6 day-based chores in days (30 days stays 30 days, 365 days stays 365 days)', () => {
+  it('keeps legacy pre-5.1.6 day-based chores in days (30 days stays 30 days, 365 days stays 365 days) [contract:chores.recurrence.calendarArithmetic:migration]', () => {
     expect(normalizeChoreInterval({ intervalDays: 30 })).toEqual({ value: 30, unit: 'days', configured: true });
     expect(normalizeChoreInterval({ intervalDays: 365 })).toEqual({ value: 365, unit: 'days', configured: true });
     expect(formatChoreCadence({ intervalDays: 30 })).toBe('every 30 days');
@@ -175,7 +175,7 @@ describe('Prompt 2.4-F1 — Chores multi-unit recurrence & global/per-chore snoo
     expect(formatChoreQuickSnoozeLabel(1, 'years')).toBe('Snooze 1 year');
   });
 
-  it('handles global 2-day default, custom per-chore overrides, one-time custom snooze, exact date, idempotency, and permanent recurrence isolation', () => {
+  it('handles global 2-day default, custom per-chore overrides, one-time custom snooze, exact date, idempotency, and permanent recurrence isolation [contract:chores.snooze.dueDate]', () => {
     expect(DEFAULT_MODULE_PREFS.defaultChoreSnoozeValue).toBe(2);
     expect(DEFAULT_MODULE_PREFS.defaultChoreSnoozeUnit).toBe('days');
     expect(resolveGlobalChoreSnooze(undefined)).toEqual({ value: 2, unit: 'days' });
@@ -245,7 +245,7 @@ describe('Prompt 2.4-F1 — Chores multi-unit recurrence & global/per-chore snoo
     }
   });
 
-  it('rejects malformed units/values in recordValidation & server syncValidation and repairs safely', () => {
+  it('rejects malformed units/values in recordValidation & server syncValidation and repairs safely [contract:chores.recurrence.calendarArithmetic:validation,sync]', () => {
     const badUnit = choreRecord('c_bad1', 'Bad Unit', { intervalUnit: 'fortnights' as ChorePayload['intervalUnit'], intervalValue: 2 });
     expect(recordRenderIssue(badUnit)).toBeTruthy();
     const repaired = proposeRecordRepair(badUnit, '2026-12-06', '2026-12-06T12:00:00.000Z');
@@ -265,7 +265,7 @@ describe('Prompt 2.4-F1 — Chores multi-unit recurrence & global/per-chore snoo
     expect(serverReject.ok).toBe(false);
   });
 
-  it('preserves 5.1.6 intervalUnit & snoozeMode when merging against an older pre-5.1.6 client update', () => {
+  it('preserves 5.1.6 intervalUnit & snoozeMode when merging against an older pre-5.1.6 client update [contract:chores.recurrence.calendarArithmetic:sync] [contract:chores.snooze.dueDate:sync]', () => {
     const local516 = choreRecord('c_mix', 'Filter', {
       intervalDays: 0,
       intervalValue: 3,
@@ -313,7 +313,7 @@ describe('Prompt 2.4-F1 — Chores multi-unit recurrence & global/per-chore snoo
     expect(summary[0].overdueCount).toBe(5);
   });
 
-  it('wires centralized Settings Center entries, atomic snoozeChore action, and dynamic ChoresView UI', async () => {
+  it('wires centralized Settings Center entries, atomic snoozeChore action, and dynamic ChoresView UI [contract:chores.snooze.dueDate:persistence,presentation] [contract:chores.snooze.defaultSetting:presentation]', async () => {
     const settings = await getOrInitSettings();
     expect(resolveGlobalChoreDefaultInterval(settings.modulePrefs)).toEqual({ value: 7, unit: 'days' });
     const recUnitDef = settingDefinition('chores.defaults.recurrenceUnit')!;

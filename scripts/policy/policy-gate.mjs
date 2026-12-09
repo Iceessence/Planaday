@@ -145,6 +145,10 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
     if (problems.length) report.failures.push(...problems.map(p => `Retirement ${key}: ${p}`));
     else retired.add(key);
   }
+  // Prompt 2.4.1A3 (Checkpoint I): a feature retired as an equivalent replacement is checked against its replacement.
+  const replacements = [...trustedRetirements, ...candidateRetirements]
+    .filter(r => r.category === 'features' && r.classification === 'replacement' && retired.has(`features:${r.id}`))
+    .map(r => ({ feature: String(r.id), replacedBy: String(r.replacedBy ?? '') }));
   for (const entry of trustedRetirements) {
     if (!candidateRetirements.some(r => r.category === entry.category && r.id === entry.id)) report.failures.push(`The retirement record ${entry.category}:${entry.id} was removed`);
   }
@@ -154,7 +158,7 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
   const verified = manifests.find(m => m.entry.tag === trusted.tag || m.entry.version === trusted.version);
   if (!verified) report.failures.push(`No recorded baseline for the Verified release ${trusted.tag}`);
   else {
-    const result = gate.compareCapabilities(verified.manifest, manifest, { retired, label: `against ${verified.entry.version}` });
+    const result = gate.compareCapabilities(verified.manifest, manifest, { retired, replacements, label: `against ${verified.entry.version}` });
     report.failures.push(...result.failures);
     report.comparison = { baseline: verified.entry.version, removed: result.removed, changed: result.changed, added: result.added };
   }

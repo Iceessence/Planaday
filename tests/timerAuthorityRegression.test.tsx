@@ -144,7 +144,7 @@ describe('Prompt 1.2 audit: Android countdown timers follow the stored timer', {
     await waitUntil('armed again', () => android.isTimerArmed(id));
   });
 
-  it('plays one completion sound when Android delivers the timer first', async () => {
+  it('plays one completion sound when Android delivers the timer first [contract:time.timers.countdown:native]', async () => {
     await mountPlanner();
     const id = await startTimer('Egg', 2);
     await waitUntil('armed', () => android.isTimerArmed(id));
@@ -155,7 +155,7 @@ describe('Prompt 1.2 audit: Android countdown timers follow the stored timer', {
     expect(completionSounds).toHaveLength(0);
   });
 
-  it('plays one completion sound when the open planner reaches the timer first', async () => {
+  it('plays one completion sound when the open planner reaches the timer first [contract:time.timers.countdown]', async () => {
     await mountPlanner();
     const id = await startTimer('Rice', 2);
     await waitUntil('armed', () => android.isTimerArmed(id));
@@ -166,7 +166,7 @@ describe('Prompt 1.2 audit: Android countdown timers follow the stored timer', {
     expect(completionSounds).toHaveLength(1);
   });
 
-  it('starts the next auto-repeat round when the last one ended, not when the planner noticed', async () => {
+  it('starts the next auto-repeat round when the last one ended, not when the planner noticed [contract:time.timers.countdown]', async () => {
     const settings = await getOrInitSettings();
     await db.settings.put({ ...settings, modulePrefs: { ...settings.modulePrefs, defaultTimerAutoRepeat: true } as typeof settings.modulePrefs });
     await mountPlanner();
@@ -236,7 +236,7 @@ describe('Prompt 1.2 audit: Android countdown timers follow the stored timer', {
   });
 });
 
-describe('Prompt 1.2 audit: auto-repeat round boundaries', () => {
+describe('Prompt 1.2 audit: auto-repeat round boundaries [contract:time.timers.countdown]', () => {
   it('keeps rounds back to back and restarts a full round when the last one ended long ago', async () => {
     const { nextAutoRepeatEndMs } = await import('../src/core/alarmSchedule');
     expect(nextAutoRepeatEndMs(100_000, 15_000, 102_500)).toBe(115_000);
