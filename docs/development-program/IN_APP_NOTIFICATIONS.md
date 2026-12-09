@@ -35,9 +35,24 @@ The notification region itself takes no taps; only the notifications do (`pointe
 | Phone, round floating button | Beside the button |
 | Phone, labelled floating button | Above the button |
 | On-screen keyboard open | 8 px above the keyboard (`--dp-keyboard-inset`) |
+| On-screen keyboard open, and the notification would cover the field being typed in (5.1.12) | Below the top bar, or else 8 px above the keyboard, whichever leaves the field clear; unchanged when neither does |
 | Modal sheet or dialog open on a phone | At the top, so the sheet's own actions stay uncovered |
 
 There is no animation, so reduced motion is respected.
+
+**Over an open dialog or sheet (5.1.12, D-A4-003).**
+- **The constraint.** While a modal dialog is open, the browser makes everything outside it inert. That includes a
+  popover drawn above it, so a notification in the page body could be seen but not pressed.
+- **The fix.** `ToastStack` draws the notifications inside the topmost open modal dialog (`topModalDialog()`) for as
+  long as one is open, and moves them back to the page when it closes. It follows dialogs only while a notification
+  shows. From inside the dialog the stack is still a top-layer popover, placed against the window, so its placement
+  is unchanged and its Dismiss and Undo can be pressed, focused and reached with Tab.
+- **What does not change.** The dialog's own actions, backdrop, focus trap and Back handling. A pause held by focus on
+  the notification is released when it moves.
+
+**Keyboard (5.1.12, D-A4-004).** `placeClearOfField()` runs when a notification appears, when focus moves and when
+the keyboard opens or closes. It acts only while the keyboard is open (`data-keyboard-inset`) and an editable field
+has focus. The stack is shown before it is measured.
 
 ## Exact undo
 
@@ -66,6 +81,15 @@ A batch holds at most 20 completions, the size of the undo stack. The 21st start
 
 These sites use the shared wording: Tasks, Today (phone and desktop), Home, Record Inspector and Chores.
 
+Since 5.1.12 (D-A4-005), `completeWithFeedback()` in `src/core/planActions.ts` gives a completion control all of this
+in one call: a new operation, the completion, a reported failure and the standard notification. Today's Top 3 and
+check list, the Period Planner, the Calendar's linked-block check box and custom tabs use it. Before, they completed
+silently. Their undo entries, which no notification claimed, also broke the merge of the completions around them.
+
+A completion call either carries an operation or reports in its own words right after it. Four call sites report in
+their own words: the Calendar's Done button, the Tasks Log Done dialog, and Today's two linked-block check boxes. A
+source scan in `tests/notificationUsability241A4.test.tsx` enforces this for `src/modules` and `src/components`.
+
 ## Duplicate-write investigation
 
 The reported stack of identical "Updated …" toasts was not caused by duplicate writes.
@@ -82,11 +106,20 @@ All 762 `pushToast` calls go through the manager, so deduplication, limits and e
 
 | Source | Handling |
 | --- | --- |
-| Task, chore and event completion (Tasks, Today, Home, Inspector, Chores) | Group with exact batch undo |
+| Task, chore and event completion (Tasks, Today, Home, Inspector, Chores, Period Planner, Calendar, custom tabs) | Group with exact batch undo |
 | Music rating (Now Playing) | One notification per track (`music.rating:<id>`), updated as the rating changes |
-| In-app reminders, automation alerts | `alert` priority, never displaced by routine messages |
+| In-app reminders, automation alerts | `alert` priority, never displaced by routine messages; due reminders found by instant (below) |
 | Errors (`tone: 'danger'`) | `critical` priority, never merged with successes |
 | Habits, shopping, calendar edits, settings, playlists, files, notes, deletion, batch actions, sync status, Home Assistant | Identical repeats update one notification; distinct messages replace each other within the limit; undo binds by operation or fresh entry |
+
+### When a reminder is due (5.1.12, D-A4-006)
+
+The per-minute check finds the event reminders due in the current minute with `dueEventReminders()` in
+`src/core/eventReminders.ts`: the occurrence's start, less the lead, must fall in this minute. So a reminder reaching
+back past midnight comes on the evening before. A reminder at 00:00 comes. On the night the clocks skip an hour the
+reminder still comes, and in the repeated hour a time means its first occurrence and reminds once. Chore, medication
+and automation checks use the planner's day as of the check, not state that follows the clock every 15 seconds. Before
+5.1.12, reminders due at the first minute of a day never came.
 
 ## Verification
 
@@ -107,4 +140,24 @@ All 762 `pushToast` calls go through the manager, so deduplication, limits and e
   - an aborted nested write.
 - `tests/toastIntegration241A1.test.tsx` covers Phone Tasks end to end. Five taps give one "5 tasks completed" notification with a scoped Undo that restores exactly those five, and the earlier unrelated change stays undoable.
 - **Mutation check.** Disabling grouping fails 6 tests, and hiding Undo fails 3.
+- `tests/notificationUsability241A4.test.tsx` (9 tests, 5.1.12) covers:
+  - notifications inside an open dialog, and following the topmost dialog;
+  - the keyboard placement;
+  - three quick completions through `completeWithFeedback()` with an exact batch Undo, and the reopening wording;
+  - the completion source scan;
+  - the audit's notification ledger and cleanup.
+- `tests/eventReminders241A4.test.ts` (9 tests, 5.1.12) covers when reminders are due: in their minute only; at the
+  first minute of a day; across midnight, one-off and recurring; after midnight with a later day start; once in the
+  repeated hour and on the night of the skipped hour; several and long leads; recurrence exceptions; and that the
+  per-minute check uses neither the lagging day nor minutes of the day.
+
+  The dialog, keyboard and scan tests fail against the 5.1.11 sources.
+- **Interaction audit (5.1.12).** The notification stage generates each kind of notification in seven configurations
+  that cover all five presentations: reminders, the ringing alarm, chore and timer notifications, coalesced completions
+  with Undo, errors, and several at once. It checks that none covers a pinned control, a dialog action or the field
+  being typed in, and that each one's own buttons can be pressed. Every other audit step treats an unexpected
+  notification as a finding ([interaction coverage](INTERACTION_COVERAGE.md#notification-stage-prompt-241a4)).
+- **Operating-system notifications** (upcoming alarms, running timers, the stopwatch, pinned alarms) are drawn by
+  Android or Windows outside the page, so they cannot cover the app's controls. Their in-app counterpart, the Time
+  Suite bar, is a protected control in the stage. Testing them on the owner's physical devices remains pending.
 - **Browser check (dev server, synthetic tasks).** At 412 × 915 Phone, the browser showed one "5 tasks completed — Undo" toast above the "New task" button with the mini player visible, and Undo restored all five. The keyboard and dialog placements were measured exactly, and the desktop placement was checked at 1280 × 800. At 200% text the toast stays inside the viewport above the button, with no overflow and a 51 px tall Undo.

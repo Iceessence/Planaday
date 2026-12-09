@@ -195,7 +195,10 @@ export async function probeView(options = {}) {
     const hit = document.elementFromPoint(x, y);
     if (hit && !element.contains(hit) && !hit.contains(element)) {
       const path = [element.parentElement, element.parentElement?.parentElement].filter(Boolean).map(describe).join(' < ');
-      findings.push({ kind: 'bottom-obstructed', detail: `the lowest ${role} (${describe(element)} in ${path}, ${Math.round(box.width)}×${Math.round(box.height)} at ${Math.round(box.left)},${Math.round(box.top)}) is covered by ${describe(hit)} at ${x},${y} at the end of the scroll` });
+      // Prompt 2.4.1A4 (D-A4-001): a notification is reported like anything else, and named, so a finding says which.
+      const toast = hit.closest('.dp-toast');
+      const note = toast ? ` (the notification "${(toast.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80)}")` : '';
+      findings.push({ kind: 'bottom-obstructed', detail: `the lowest ${role} (${describe(element)} in ${path}, ${Math.round(box.width)}×${Math.round(box.height)} at ${Math.round(box.left)},${Math.round(box.top)}) is covered by ${describe(hit)}${note} at ${x},${y} at the end of the scroll` });
     }
   }
   // Space efficiency: at the end of a page that scrolls, the blank space between the last content and whatever floats

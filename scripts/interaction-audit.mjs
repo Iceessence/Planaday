@@ -21,6 +21,19 @@
 // minute on its controlled clock, waits for the ringing dialog in an unrelated view, checks that Back keeps the dialog
 // open and that Dismiss closes it, and removes the alarm again (runAlarmRing).
 //
+// Prompt 2.4.1A4 (D-A4-001, owner authorization of December 9, 2026): the audit no longer depends on the time it runs
+// at. Unless --clock says otherwise, the pages run on a controlled clock at a known test time (AUDIT_TEST_TIME on the
+// day of the run, in the pages' time zone), and the fixture places its time-sensitive sample records relative to that
+// clock (scripts/lib/auditSchedule.ts), so no sample reminder comes due during a run; the fixture records the quiet
+// window it was made for, and a run outside it is refused or reported. Every in-app notification is recorded
+// (scripts/lib/notificationProbe.mjs): one that appears while an ordinary view is probed is an unexpected-notification
+// finding, wherever it is on the screen, and the notifications an interaction workflow produced are dismissed and the
+// stack checked empty before the next one. Notifications are tested on purpose instead, in NOTIFICATION_CONFIGS
+// (runNotificationStage): a ringing alarm with reminders arriving over it, an event reminder, a chore reminder, a timer
+// finishing, completions in quick succession with their one Undo, an error, and a reminder over an editor with the
+// keyboard up, each checked where it shows, with a negative control that proves the checks still see a notification
+// placed over a control. The obstruction checks themselves are unchanged and still count a notification.
+//
 // It fails (exit code 1) when any probe reports a finding, and writes the full report as JSON. Nothing here touches a
 // real database or a server: the browser profile is temporary and the data is synthetic.
 //
@@ -28,12 +41,13 @@
 //   npm run build:client && npm run audit:interaction -- --out <report.json>   (generates its own fixture)
 //   node scripts/interaction-audit.mjs --dist dist [--fixture <fixture.json>] --out <report.json>
 //        [--configs phone@412x915:bottom,...] [--views a,b] [--settle 700] [--concurrency 3] [--shard <k>/<n>]
-//        [--timezone <IANA zone>] [--clock <ISO instant>]
+//        [--timezone <IANA zone>] [--clock <ISO instant> | now]
 // --timezone runs the pages and generates the fixture in that time zone instead of the computer's (CI runners use
 // UTC), so a local run can reproduce what a run elsewhere saw at the same moment.
 // --clock starts the pages' clock (and the fixture's) at that instant, for example 2026-12-08T06:59:30 (read in the
 // --timezone zone, or the computer's), and lets it run at the real rate: a run can cross 07:00, midnight or a
-// daylight-saving change on purpose, at any time of day. It covers Date; see auditClockScript for its limits.
+// daylight-saving change on purpose, at any time of day. It covers Date; see auditClockScript for its limits. Without
+// --clock the pages start at AUDIT_TEST_TIME on the day of the run; --clock now starts them at the real time.
 // --shard runs the k-th of n balanced, disjoint parts of the configurations (CI runs the parts in parallel jobs; together
 // they are exactly the full set).
 // Config syntax: <mode>@<width>[x<height>]:<player>[:<textScale>][:nobar][:mixed], player = bottom | topbar. "bottom"
@@ -53,6 +67,11 @@ import {
   KEYBOARD_EMULATION, adoptFocusedCreateField, countActiveRecords, fillAndSave, openCreateControl, pressBack, probeKeyboard, probeOpenOverlay, probeSearch, undoLatest,
   auditClockScript, auditSampleState, dismissRingingAlarm, plantRingingAlarm, ringingAlarmOpen, sweepAuditSamples, waitForRingingAlarm,
 } from './lib/workflowProbe.mjs';
+import {
+  NOTIFICATION_MARKER, NOTIFICATION_RECORDER, completeTasks, dismissNotification, holdNotification, importMalformedLayout, isTimedNotification,
+  notificationsOnScreen, placeNotificationOver, plantNotificationSources, probeNotifications, settleNotifications, takeNotifications, taskStates,
+  undoNotification, waitForNotification, waitForNotificationToLeave,
+} from './lib/notificationProbe.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, list) => {
   if (value.startsWith('--')) pairs.push([value.slice(2), list[index + 1] && !list[index + 1].startsWith('--') ? list[index + 1] : 'true']);
@@ -91,7 +110,8 @@ export function shardConfigs(labels, k, n) {
   if (!Number.isInteger(n) || n < 1 || !Number.isInteger(k) || k < 1 || k > n) throw new Error(`Bad shard ${k}/${n}.`);
   const loads = Array(n).fill(0);
   const parts = Array.from({ length: n }, () => []);
-  const weight = (label) => 1 + (SETTINGS_PAGE_CONFIGS.includes(label) ? 1 : 0) + (WORKFLOW_CONFIGS.includes(label) ? 2 : 0);
+  const weight = (label) => 1 + (SETTINGS_PAGE_CONFIGS.includes(label) ? 1 : 0) + (WORKFLOW_CONFIGS.includes(label) ? 2 : 0)
+    + (NOTIFICATION_CONFIGS.includes(label) ? 1 : 0);
   // Heaviest first, each to the lightest part; ties keep the listed order, so the split is deterministic.
   const ordered = labels.map((label, index) => ({ label, index, weight: weight(label) })).sort((a, b) => b.weight - a.weight || a.index - b.index);
   for (const item of ordered) {
@@ -552,6 +572,49 @@ const RINGING_ALARM = { id: 'audit-ringing-alarm', title: 'Audit ringing alarm' 
  */
 export const ALARM_RING_CONFIGS = ['phone@412x915:bottom', 'simple@412x915:bottom', 'advanced@768x1024:bottom', 'game_menu@1280x800:bottom', 'computer@1920x1080:topbar'];
 
+/**
+ * Configurations with the notification stage (Prompt 2.4.1A4): all five presentations, at a common and a narrow phone
+ * width (with neither persistent bar), a tablet, the Advanced 1024×768 window where D-A4-001 was found, and desktops.
+ */
+export const NOTIFICATION_CONFIGS = ['phone@412x915:bottom', 'phone@360x740:topbar:nobar', 'simple@412x915:bottom', 'advanced@768x1024:bottom',
+  'advanced@1024x768:topbar', 'game_menu@1280x800:bottom', 'computer@1920x1080:topbar'];
+
+/** The pages' clock without --clock: this time on the day of the run, in the pages' time zone. */
+export const AUDIT_TEST_TIME = '14:00:00';
+
+/**
+ * The fixture's quiet window must cover the run (D-A4-001): a fixture without one was made before 5.1.12 and can show
+ * sample reminders at any time; one made for another clock can too. Throws before anything starts.
+ */
+export function checkFixtureClock(fixture, startMs) {
+  const clock = fixture?.clock;
+  if (!clock || !Number.isFinite(clock.quietFromMs) || !Number.isFinite(clock.quietUntilMs)) {
+    throw new Error('The fixture has no quiet window (it was written before 5.1.12), so its sample reminders could come due during the run. Generate it again.');
+  }
+  if (startMs < clock.quietFromMs || startMs > clock.quietUntilMs - 30 * 60_000) {
+    throw new Error(`The fixture was made for a run from ${clock.quietFrom} to ${clock.quietUntil}, but this run starts at ${new Date(startMs).toISOString()}. Generate it for this clock.`);
+  }
+  return clock;
+}
+
+/**
+ * Turns the notifications recorded since the last look into findings. Outside a workflow or a stage none is expected:
+ * the sample data produces none during a run, so any is unexpected, wherever it shows. A workflow produces its own
+ * (saved, undone), never a reminder, alarm, timer or chore notification, so one of those is unexpected there too.
+ */
+async function noteNotifications(cdp, result, { workflow = false, allow = [] } = {}) {
+  const shown = await cdp.eval(`(${takeNotifications.toString()})()`);
+  if (!shown?.length) return;
+  result.notifications = [...(result.notifications ?? []), ...shown.map(entry => entry.text)];
+  for (const entry of shown) {
+    const timed = isTimedNotification(entry.text);
+    if (workflow && (!timed || allow.some(text => entry.text.includes(text)))) continue;
+    result.findings.push({ kind: 'unexpected-notification', detail: `"${entry.text}" (${entry.priority || 'routine'}) appeared at ${new Date(entry.at).toISOString()} on ${entry.hash || 'the start page'}${workflow ? ' during a workflow that creates no timed record' : ' while no workflow was running'}` });
+  }
+}
+
+const escapeRegExp = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** Loads the application again at a view, after the audit changed its database from a page where it was not running. */
 async function restartApp({ cdp, appOrigin, config, view, settleMs }) {
   await cdp.send('Page.navigate', { url: `${appOrigin}/#view/${view}` });
@@ -633,6 +696,238 @@ async function runAlarmRing({ cdp, appOrigin, fixture, config, settleMs, clockOf
   return { view: '@alarm-ring', stage: null, checks, ring, findings };
 }
 
+/**
+ * The notification stage (Prompt 2.4.1A4): notifications created on purpose, each checked where it shows
+ * (probeNotifications), in one view with a floating create button where the presentation has one.
+ *
+ * 1. Plants an alarm, an event and a chore whose reminders come due at the same minute T, a running timer that finishes
+ *    two seconds later, and a second event whose reminder comes due at T + 1 minute; moves this tab's clock to just
+ *    before T and starts the application on Tasks.
+ * 2. The alarm rings and the reminders arrive over its dialog: the dialog's actions must not be covered.
+ * 3. Each reminder (event, chore, timer) must show as an alert and is checked, then dismissed with its own ✕, which
+ *    lets the next one in (Phone shows one alert at a time).
+ * 4. Completes tasks in quick succession: one notification must say how many, and its Undo must reopen exactly those.
+ *    The notification must then leave by itself.
+ * 5. Imports a file that is not a layout profile: the error must show as one, announced as an alert, and is checked.
+ *    Negative controls: with the error held on screen, the notification is placed over a pinned control and then over
+ *    the whole window; probeNotifications and the view probe's end-of-page check must each report it.
+ * 6. Opens the create editor, raises the emulated keyboard over its field and waits for the second reminder: it must
+ *    not cover the editor's actions or the field.
+ * 7. Removes what it planted, restarts, and checks that nothing is left and no notification remains.
+ */
+/**
+ * Opens a view by its address and returns the title of the view shown (the first part of document.title). The app
+ * changes views with history.pushState, which leaves the address as it was, so the address can still name a view that
+ * is no longer shown (dismissing a ringing alarm opens Today). The address is cleared first, so setting it always
+ * changes it.
+ */
+async function openView(cdp, view, settleMs) {
+  await cdp.eval(`(() => { if (location.hash === '#view/${view}') location.hash = ''; })()`);
+  await delay(80);
+  await cdp.eval(`(() => { location.hash = '#view/${view}'; })()`);
+  await delay(settleMs);
+  await waitUntilNotBusy(cdp);
+  return cdp.eval("document.title.split(' | ')[0]");
+}
+
+// The titles the app gives these views (document.title, set in AppContext): the stage checks it is where it means to be.
+const STAGE_VIEW_TITLES = { tasks: 'Tasks', today: 'Daily Spread' };
+
+async function runNotificationStage({ cdp, appOrigin, fixture, config, settleMs, clockOffsetMs, clockInstalled }) {
+  const findings = [];
+  let checks = 0;
+  const stage = { steps: {} };
+  const view = 'tasks';
+  const probe = async (step) => {
+    const result = await cdp.eval(`(${probeNotifications.toString()})()`);
+    checks += result.checks;
+    for (const finding of result.findings) findings.push({ ...finding, detail: `${step}: ${finding.detail}` });
+    return { notifications: result.notifications.map(n => `${n.text} [${n.priority}${n.tone && n.tone !== 'info' ? `, ${n.tone}` : ''}]`), temporary: result.temporary, dialog: result.dialog, findings: result.findings.length };
+  };
+  if (!clockInstalled) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: auditClockScript(clockOffsetMs) });
+  try {
+    await cdp.eval(`(${takeNotifications.toString()})()`);
+    await leaveApp({ cdp, appOrigin, config });
+    stage.planted = await cdp.eval(`(${plantNotificationSources.toString()})(${JSON.stringify({ marker: NOTIFICATION_MARKER, leadMs: 8000 })})`);
+    const { titles, target } = stage.planted;
+    await restartApp({ cdp, appOrigin, config, view, settleMs: 0 });
+    // 2. The alarm rings; the reminders arrive over its dialog.
+    const ring = await cdp.eval(`(${waitForRingingAlarm.toString()})(${JSON.stringify({ title: titles.alarm, timeoutMs: 30_000, target })})`);
+    checks += 1;
+    stage.steps.ringing = { rang: ring.rang, lateMs: ring.lateMs ?? null };
+    if (!ring.rang) findings.push({ kind: 'notification-not-shown', detail: `the alarm planted for ${stage.planted.time} did not ring` });
+    else {
+      await cdp.eval(`(${waitForNotification.toString()})(${JSON.stringify({ pattern: escapeRegExp(NOTIFICATION_MARKER), timeoutMs: 8000 })})`);
+      await delay(400);
+      const overlay = await cdp.eval(`(${probeOpenOverlay.toString()})()`);
+      checks += overlay.overlay ? overlay.overlay.actions : 0;
+      for (const finding of overlay.findings.filter(item => item.kind === 'overlay-action-covered')) findings.push({ ...finding, detail: `ringing alarm: ${finding.detail}` });
+      stage.steps.ringing.over = await probe('ringing alarm');
+      const dismissed = await cdp.eval(`(${dismissRingingAlarm.toString()})(${JSON.stringify({ title: titles.alarm })})`);
+      checks += 1;
+      if (!dismissed.clicked || dismissed.stillOpen) findings.push({ kind: 'ringing-alarm-not-dismissed', detail: 'the notification stage could not dismiss its ringing alarm' });
+    }
+    // 3. Each reminder, checked where it shows and dismissed with its own ✕.
+    stage.steps.reminders = {};
+    for (const [label, text] of [['event reminder', `Upcoming Event: ${titles.event}`], ['chore reminder', `Chore Reminder: ${titles.chore}`], ['timer completion', `Timer Finished: ${titles.timer}`]]) {
+      const pattern = escapeRegExp(text);
+      const shown = await cdp.eval(`(${waitForNotification.toString()})(${JSON.stringify({ pattern, timeoutMs: 15_000 })})`);
+      checks += 1;
+      if (!shown.shown) { findings.push({ kind: 'notification-not-shown', detail: `the ${label} ("${text}") did not show` }); stage.steps.reminders[label] = { shown: false }; continue; }
+      if (shown.priority !== 'alert') findings.push({ kind: 'notification-priority', detail: `the ${label} showed as ${shown.priority || 'unknown'}, not as an alert` });
+      const where = await probe(label);
+      const dismissed = await cdp.eval(`(${dismissNotification.toString()})(${JSON.stringify({ pattern })})`);
+      checks += 1;
+      if (!dismissed.gone) findings.push({ kind: 'notification-not-dismissible', detail: `the ${label} stayed after its dismiss button was pressed` });
+      stage.steps.reminders[label] = { shown: true, waitedMs: shown.waitedMs, ...where, dismissed: Boolean(dismissed.gone) };
+    }
+    // 4. Completions in quick succession: one notification, one Undo for exactly those. In Tasks, and in Today, whose
+    // Top 3 and check list completed silently before 5.1.12 (D-A4-005).
+    await cdp.eval(`(${settleNotifications.toString()})({ timeoutMs: 6000 })`);
+    // Recorded: the view the app shows after the alarm and reminders, whatever the address says.
+    stage.steps.shownAfterReminders = await cdp.eval("document.title.split(' | ')[0]");
+    for (const [step, passView] of [['completion', view], ['todayCompletion', 'today']]) {
+      const shownView = await openView(cdp, passView, settleMs);
+      const completed = shownView === STAGE_VIEW_TITLES[passView] ? await cdp.eval(`(${completeTasks.toString()})({ count: 3 })`) : { titles: [] };
+      stage.steps[step] = { view: passView, shown: shownView, titles: completed.titles };
+      checks += 1;
+      if (shownView !== STAGE_VIEW_TITLES[passView]) {
+        findings.push({ kind: 'notification-stage-incomplete', detail: `the stage could not open ${passView} for the completions (it showed "${shownView}")` });
+        continue;
+      }
+      if (completed.titles.length < 2) {
+        findings.push({ kind: 'notification-stage-incomplete', detail: `only ${completed.titles.length} task(s) to complete were on screen in ${passView}` });
+        continue;
+      }
+      await delay(600);
+      const about = (await cdp.eval(`(${notificationsOnScreen.toString()})()`)).filter(item => /complet/i.test(item.text));
+      stage.steps[step].notifications = about.map(item => item.text);
+      checks += 1;
+      if (about.length !== 1 || !new RegExp(`\\b${completed.titles.length}\\b`).test(about[0].text)) {
+        findings.push({ kind: 'notification-not-coalesced', detail: `${passView}: ${completed.titles.length} completions in quick succession showed ${about.length} notification(s): ${about.map(item => `"${item.text}"`).join(', ') || 'none'}` });
+      }
+      stage.steps[step].where = await probe(`completed tasks in ${passView}`);
+      const undo = await cdp.eval(`(${undoNotification.toString()})(${JSON.stringify({ pattern: 'complet' })})`);
+      const states = await cdp.eval(`(${taskStates.toString()})(${JSON.stringify({ titles: completed.titles })})`);
+      stage.steps[step].undo = { offered: undo.offered, label: undo.label ?? null, reopened: states.filter(state => state.open).length };
+      checks += 1;
+      if (!undo.offered) findings.push({ kind: 'notification-no-undo', detail: `${passView}: the completion notification offered no Undo` });
+      else if (states.some(state => !state.open)) findings.push({ kind: 'notification-undo-incomplete', detail: `${passView}: Undo reopened ${states.filter(state => state.open).length} of ${states.length} completed tasks` });
+      const left = await cdp.eval(`(${waitForNotificationToLeave.toString()})({ pattern: '.', timeoutMs: 11000 })`);
+      stage.steps[step].leftAfterMs = left.afterMs;
+      checks += 1;
+      if (!left.left) findings.push({ kind: 'notification-did-not-expire', detail: `${passView}: a notification was still on screen 11 s after the last action, with nothing pointing at it` });
+    }
+    // 5. An error, and the checks' own negative controls.
+    await cdp.eval("(() => { location.hash = '#settings/layout_profiles'; })()");
+    await delay(settleMs);
+    await waitUntilNotBusy(cdp);
+    const imported = await cdp.eval(`(${importMalformedLayout.toString()})()`);
+    const errorPattern = 'not a Planaday layout profile';
+    const error = imported.found ? await cdp.eval(`(${waitForNotification.toString()})(${JSON.stringify({ pattern: errorPattern, timeoutMs: 6000 })})`) : { shown: false };
+    stage.steps.error = { importFound: imported.found, shown: error.shown, priority: error.priority ?? null, tone: error.tone ?? null };
+    checks += 1;
+    if (!imported.found) findings.push({ kind: 'notification-stage-incomplete', detail: 'the layout profile import was not found on #settings/layout_profiles' });
+    else if (!error.shown) findings.push({ kind: 'notification-not-shown', detail: 'importing a file that is not a layout profile showed no error notification' });
+    else {
+      if (error.tone !== 'danger' || error.priority !== 'critical') findings.push({ kind: 'notification-priority', detail: `the import error showed as ${error.tone}/${error.priority}, not as an error` });
+      stage.steps.error.where = await probe('error');
+      // The same error again updates the one shown; repeated notifications never stack.
+      await cdp.eval(`(${importMalformedLayout.toString()})()`);
+      await delay(400);
+      const repeats = (await cdp.eval(`(${notificationsOnScreen.toString()})()`)).filter(item => item.text.includes(errorPattern)).length;
+      stage.steps.error.repeatedShows = repeats;
+      checks += 1;
+      if (repeats !== 1) findings.push({ kind: 'notification-repeated', detail: `the same error twice showed ${repeats} notifications` });
+      // Held on screen (focus pauses its expiry, as for a keyboard user) and taken back to Tasks, where every
+      // presentation has pinned controls and an end of page to check.
+      await cdp.eval(`(${holdNotification.toString()})(${JSON.stringify({ pattern: errorPattern })})`);
+      await openView(cdp, view, settleMs);
+      const control = {};
+      const placed = await cdp.eval(`(${placeNotificationOver.toString()})({})`);
+      control.placedOver = placed.placed;
+      if (placed.placed) {
+        await delay(150);
+        const seen = await cdp.eval(`(${probeNotifications.toString()})()`);
+        control.detected = seen.findings.some(item => /^notification-covers/.test(item.kind));
+        checks += 1;
+        if (!control.detected) findings.push({ kind: 'notification-negative-control', detail: `a notification placed over ${placed.placed} was not reported` });
+      }
+      await cdp.eval(`(${placeNotificationOver.toString()})({ mode: 'cover' })`);
+      await delay(150);
+      control.onScreen = (await cdp.eval(`(${notificationsOnScreen.toString()})()`)).length;
+      const covered = await cdp.eval(`(${probeView.toString()})({ settleMs: 60 })`);
+      control.bottomCheck = covered.findings.filter(item => item.kind === 'bottom-obstructed').map(item => item.detail.slice(0, 200));
+      control.bottomTargets = (covered.bottom ?? []).filter(item => item.role !== 'blank').map(item => item.element);
+      checks += 1;
+      if (!control.bottomCheck.some(detail => /notification/.test(detail))) findings.push({ kind: 'notification-negative-control', detail: 'a notification covering the window was not reported by the end-of-page check' });
+      await cdp.eval(`(${placeNotificationOver.toString()})({ mode: 'clear' })`);
+      await cdp.eval(`(${holdNotification.toString()})(${JSON.stringify({ pattern: errorPattern, hold: false })})`);
+      const dismissed = await cdp.eval(`(${dismissNotification.toString()})(${JSON.stringify({ pattern: errorPattern })})`);
+      checks += 1;
+      if (!dismissed.gone) findings.push({ kind: 'notification-not-dismissible', detail: 'the error stayed after its dismiss button was pressed' });
+      stage.steps.error.negativeControl = control;
+    }
+    // 6. A reminder over the create editor with the keyboard up, at T + 1 minute.
+    stage.steps.editorView = await openView(cdp, view, settleMs);
+    checks += 1;
+    if (stage.steps.editorView !== STAGE_VIEW_TITLES[view]) findings.push({ kind: 'notification-stage-incomplete', detail: `the stage could not open ${view} for the editor (it showed "${stage.steps.editorView}")` });
+    await cdp.eval(`(${settleNotifications.toString()})({ timeoutMs: 4000 })`);
+    const untilSheet = target + 60_000 - await cdp.eval('Date.now()') - 6000;
+    if (untilSheet > 0) await delay(untilSheet);
+    const create = await cdp.eval(`(${openCreateControl.toString()})(${JSON.stringify(fixture.createActions ?? [])})`);
+    await delay(650);
+    stage.steps.editor = { create: create.found ? (create.label ?? true) : false };
+    const raised = await cdp.eval(`(() => {
+      const shown = el => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+      const dialogs = [...document.querySelectorAll('dialog[open], [role="dialog"]')].filter(shown);
+      const root = dialogs[dialogs.length - 1] || document.querySelector('[data-audit-create]')?.closest('form') || document.querySelector('[data-audit-create]');
+      const field = root && [...root.querySelectorAll('input:not([type]), input[type="text"], textarea')].find(el => shown(el) && !el.disabled && !el.readOnly);
+      if (!field) return { field: null, dialog: dialogs.length > 0 };
+      field.focus();
+      const keyboard = window.innerWidth <= 1024 && typeof window.__auditKeyboard === 'function';
+      if (keyboard) window.__auditKeyboard(Math.round(window.innerHeight * 0.42));
+      return { field: (field.getAttribute('aria-label') || field.name || field.tagName).slice(0, 40), dialog: dialogs.length > 0, keyboard };
+    })()`);
+    Object.assign(stage.steps.editor, raised);
+    const sheetText = `Upcoming Event: ${titles.sheet}`;
+    const sheet = await cdp.eval(`(${waitForNotification.toString()})(${JSON.stringify({ pattern: escapeRegExp(sheetText), timeoutMs: 25_000 })})`);
+    checks += 1;
+    if (!sheet.shown) findings.push({ kind: 'notification-not-shown', detail: `the reminder over the editor ("${sheetText}") did not show` });
+    else {
+      await delay(300);
+      stage.steps.editor.where = await probe('editor');
+      const overlay = await cdp.eval(`(${probeOpenOverlay.toString()})()`);
+      for (const finding of overlay.findings.filter(item => item.kind === 'overlay-action-covered')) findings.push({ ...finding, detail: `editor: ${finding.detail}` });
+    }
+    await cdp.eval("window.__auditKeyboard?.(0); document.activeElement?.blur?.();");
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const open = await cdp.eval(`[...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]')].filter(el => el.getBoundingClientRect().height > 0).length`);
+      if (!open) break;
+      const discarded = await cdp.eval(`(() => { const b = [...document.querySelectorAll('dialog[open] button, [role="alertdialog"] button')].find(el => /^discard\\b/i.test((el.textContent || '').trim()) && el.getBoundingClientRect().height > 0); if (b) b.click(); return Boolean(b); })()`);
+      if (discarded) { await delay(300); continue; }
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await delay(300);
+    }
+  } finally {
+    await cdp.eval("sessionStorage.removeItem('planaday-audit-clock-offset')").catch(() => undefined);
+  }
+  // 7. Nothing the stage planted may remain, and no notification may stay on screen.
+  stage.ledger = (await cdp.eval(`(${takeNotifications.toString()})()`)).map(entry => `${entry.text} [${entry.priority}]`);
+  stage.cleanup = await cleanUpAuditSamples({ cdp, appOrigin, fixture, config, view, settleMs, markers: [NOTIFICATION_MARKER] });
+  checks += 1;
+  if (!stage.cleanup.needed) findings.push({ kind: 'audit-cleanup-incomplete', detail: 'the notification stage\'s records were not found for removal' });
+  if (stage.cleanup.remaining.length) findings.push({ kind: 'audit-cleanup-incomplete', detail: `left after the notification stage: ${stage.cleanup.remaining.join(', ')}` });
+  const settled = await cdp.eval(`(${settleNotifications.toString()})({ timeoutMs: 12000 })`);
+  stage.settled = settled;
+  checks += 1;
+  if (settled.remaining.length) findings.push({ kind: 'notification-cleanup-incomplete', detail: `still on screen after the notification stage: ${settled.remaining.join(', ')}` });
+  const result = { view: '@notifications', stage: null, checks, notification: stage, findings };
+  await noteNotifications(cdp, result);
+  return result;
+}
+
 /** Runs one configuration in its own browser context, so its storage (data, settings, music queue) is isolated. */
 async function runConfig({ browser, appOrigin, fixture, config, views, settleMs, timezone, clockOffsetMs = null, log }) {
   const control = new Cdp(browser.wsUrl);
@@ -651,7 +946,10 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
     const errors = watchErrors(cdp);
     await cdp.send('Runtime.enable');
     const workflows = WORKFLOW_CONFIGS.includes(config.label);
-    if (workflows) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: KEYBOARD_EMULATION });
+    const notificationStage = NOTIFICATION_CONFIGS.includes(config.label);
+    if (workflows || notificationStage) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: KEYBOARD_EMULATION });
+    // Every notification shown, in every page of this configuration (D-A4-001).
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: NOTIFICATION_RECORDER });
     const mobile = config.width < 700 || config.height < 500;
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: config.width, height: config.height, deviceScaleFactor: 1, mobile });
     if (mobile) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -676,7 +974,9 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
     }
     // Exceptions while the application started with sample data belong to no single view.
     const startup = errors.take();
-    if (startup.exceptions.length) results.push({ view: '@startup', stage: null, checks: 1, findings: startup.exceptions.map(detail => ({ kind: 'runtime-exception', detail })), consoleErrors: startup.consoleErrors });
+    const started = { view: '@startup', stage: null, checks: 1, findings: startup.exceptions.map(detail => ({ kind: 'runtime-exception', detail })), ...(startup.consoleErrors.length ? { consoleErrors: startup.consoleErrors } : {}) };
+    await noteNotifications(cdp, started);
+    if (started.findings.length || started.notifications) results.push(started);
     for (const view of views) {
       await cdp.eval(`(() => { location.hash = '#view/${view}'; })()`);
       await delay(settleMs);
@@ -691,6 +991,7 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
       if (config.moduleOverrides) result.presentation = presentation;
       const seen = errors.take();
       for (const detail of seen.exceptions) result.findings.push({ kind: 'runtime-exception', detail });
+      await noteNotifications(cdp, result);
       results.push({ view, stage, ...result, ...(seen.consoleErrors.length ? { consoleErrors: seen.consoleErrors } : {}) });
       if (result.findings.length) log(`  ${config.label} ${view}: ${result.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
     }
@@ -707,6 +1008,7 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
       } catch (error) {
         result = { findings: [{ kind: 'probe-error', detail: String(error.message || error) }], checks: 0 };
       }
+      await noteNotifications(cdp, result);
       results.push({ view: surface.id, stage: null, ...result });
       if (result.findings.length) log(`  ${config.label} ${surface.id}: ${result.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
     }
@@ -724,6 +1026,7 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
       const id = `@settings-page:${page.id}`;
       const seen = errors.take();
       for (const detail of seen.exceptions) result.findings.push({ kind: 'runtime-exception', detail });
+      await noteNotifications(cdp, result);
       results.push({ view: id, stage: null, ...result, ...(seen.consoleErrors.length ? { consoleErrors: seen.consoleErrors } : {}) });
       if (result.findings.length) log(`  ${config.label} ${id}: ${result.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
       if (!page.sections) continue;
@@ -746,6 +1049,7 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
       }
       const seenOpen = errors.take();
       for (const detail of seenOpen.exceptions) opened.findings.push({ kind: 'runtime-exception', detail });
+      await noteNotifications(cdp, opened);
       results.push({ view: sectionsId, stage: null, ...opened, ...(seenOpen.consoleErrors.length ? { consoleErrors: seenOpen.consoleErrors } : {}) });
       if (opened.findings.length) log(`  ${config.label} ${sectionsId}: ${opened.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
     }
@@ -763,6 +1067,7 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
         const id = `@settings:${module}`;
         const seen = errors.take();
         for (const detail of seen.exceptions) result.findings.push({ kind: 'runtime-exception', detail });
+        await noteNotifications(cdp, result);
         results.push({ view: id, stage: null, ...result, ...(seen.consoleErrors.length ? { consoleErrors: seen.consoleErrors } : {}) });
         if (result.findings.length) log(`  ${config.label} ${id}: ${result.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
       }
@@ -784,6 +1089,18 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
         result.checks += 1;
         if (result.cleanup.error) result.findings.push({ kind: 'audit-cleanup-incomplete', detail: `the cleanup failed: ${result.cleanup.error}` });
         else if (result.cleanup.remaining.length) result.findings.push({ kind: 'audit-cleanup-incomplete', detail: `left after the workflow: ${result.cleanup.remaining.join(', ')}` });
+        // The workflow's own notifications (saved, undone) are dismissed, and the stack must then stay empty (D-A4-001).
+        try {
+          await noteNotifications(cdp, result, { workflow: true });
+          const settled = await cdp.eval(`(${settleNotifications.toString()})({ timeoutMs: 12000 })`);
+          result.notificationCleanup = settled;
+          result.checks += 1;
+          if (settled.stuck.length) result.findings.push({ kind: 'notification-not-dismissible', detail: `stayed after its dismiss button was pressed: ${settled.stuck.join(', ')}` });
+          if (settled.remaining.length) result.findings.push({ kind: 'notification-cleanup-incomplete', detail: `still on screen after the workflow: ${settled.remaining.join(', ')}` });
+          await noteNotifications(cdp, result, { workflow: true });
+        } catch (error) {
+          result.findings.push({ kind: 'probe-error', detail: `notification cleanup: ${String(error.message || error)}` });
+        }
         const seen = errors.take();
         for (const detail of seen.exceptions) result.findings.push({ kind: 'runtime-exception', detail });
         if (seen.consoleErrors.length) result.consoleErrors = seen.consoleErrors;
@@ -811,10 +1128,31 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
         }
         const seenRing = errors.take();
         for (const detail of seenRing.exceptions) ring.findings.push({ kind: 'runtime-exception', detail });
+        await noteNotifications(cdp, ring, { workflow: true, allow: [RINGING_ALARM.title] }).catch(() => undefined);
         if (seenRing.consoleErrors.length) ring.consoleErrors = seenRing.consoleErrors;
         results.push(ring);
         if (ring.findings.length) log(`  ${config.label} @alarm-ring: ${ring.findings.map(f => `${f.kind} ${f.detail}`).join(' | ')}`);
       }
+    }
+    if (notificationStage) {
+      let stageResult;
+      try {
+        stageResult = await runNotificationStage({ cdp, appOrigin, fixture, config, settleMs, clockOffsetMs: clockOffsetMs ?? 0, clockInstalled });
+      } catch (error) {
+        stageResult = { view: '@notifications', stage: null, checks: 0, findings: [{ kind: 'probe-error', detail: String(error.message || error) }] };
+      }
+      const seenStage = errors.take();
+      for (const detail of seenStage.exceptions) stageResult.findings.push({ kind: 'runtime-exception', detail });
+      if (seenStage.consoleErrors.length) stageResult.consoleErrors = seenStage.consoleErrors;
+      results.push(stageResult);
+      if (stageResult.findings.length) log(`  ${config.label} @notifications: ${stageResult.findings.map(f => `${f.kind} ${f.detail}`).join(' | ')}`);
+    }
+    // The fixture's sample reminders stay quiet only inside its window: a run that outlasts it is reported (D-A4-001).
+    if (fixture.clock) {
+      const pageNow = await cdp.eval('Date.now()').catch(() => null);
+      const quiet = { view: '@clock', stage: null, checks: 1, findings: [], pageClock: pageNow ? new Date(pageNow).toISOString() : null, quietUntil: fixture.clock.quietUntil };
+      if (pageNow && pageNow > fixture.clock.quietUntilMs) quiet.findings.push({ kind: 'audit-outside-quiet-window', detail: `the configuration ended at ${new Date(pageNow).toISOString()}, after the fixture's quiet window (until ${fixture.clock.quietUntil}): sample reminders could have come due` });
+      results.push(quiet);
     }
   } finally {
     await control.send('Target.disposeBrowserContext', { browserContextId }).catch(() => undefined);
@@ -827,12 +1165,14 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
 }
 
 export async function runAudit({ dist, url, fixture, configs, views, settleMs = 700, concurrency = 3, timezone, clockOffsetMs = null, log = console.log }) {
+  if (fixture.clock || clockOffsetMs !== null) checkFixtureClock(fixture, Date.now() + (clockOffsetMs ?? 0));
   const server = url ? null : await serve(path.resolve(dist));
   const appOrigin = url ?? `http://127.0.0.1:${server.address().port}`;
   const browser = await launch(await findBrowser());
   browser.wsUrl = (await (await fetch(`${browser.origin}/json/version`)).json()).webSocketDebuggerUrl;
   const report = { generatedAt: new Date().toISOString(), timeZone: timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     ...(clockOffsetMs !== null ? { clock: { offsetMs: clockOffsetMs, startedAt: new Date(Date.now() + clockOffsetMs).toISOString() } } : {}),
+    ...(fixture.clock ? { fixtureClock: { quietFrom: fixture.clock.quietFrom, quietUntil: fixture.clock.quietUntil, moves: fixture.clock.moves, lastDueBefore: fixture.clock.lastDueBefore, firstDueAfter: fixture.clock.firstDueAfter } } : {}),
     configs: [], totals: { views: 0, checks: 0, findings: 0 } };
   try {
     const queue = configs.map((config, index) => ({ config, index }));
@@ -866,9 +1206,12 @@ if (isMain) {
   const timezone = args.timezone || undefined;
   // An unknown zone throws here (RangeError), before anything starts.
   if (timezone) new Intl.DateTimeFormat('en', { timeZone: timezone });
-  // --clock: the instant the pages' clock starts at. A time without a zone is read in the --timezone zone.
-  const clockOffsetMs = args.clock ? clockInstant(args.clock, timezone) - Date.now() : null;
-  if (clockOffsetMs !== null) console.log(`Controlled clock: the pages start at ${new Date(Date.now() + clockOffsetMs).toISOString()} (offset ${Math.round(clockOffsetMs / 1000)} s).`);
+  // --clock: the instant the pages' clock starts at. A time without a zone is read in the --timezone zone. Without it,
+  // the known test time on the day of the run (D-A4-001); "now" is the real time, still with a quiet fixture.
+  const runDay = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const clockArg = !args.clock || args.clock === 'true' ? `${runDay}T${AUDIT_TEST_TIME}` : args.clock;
+  const clockOffsetMs = clockArg === 'now' ? 0 : clockInstant(clockArg, timezone) - Date.now();
+  console.log(`Controlled clock: the pages start at ${new Date(Date.now() + clockOffsetMs).toISOString()} (${args.clock ? `--clock ${args.clock}` : `the test time ${AUDIT_TEST_TIME}`}, offset ${Math.round(clockOffsetMs / 1000)} s).`);
   // Without --fixture, generate the dense synthetic fixture for today's date in a temporary folder.
   let fixturePath = args.fixture ? path.resolve(args.fixture) : null;
   let fixtureDir = null;
@@ -878,7 +1221,7 @@ if (isMain) {
     // Today and the fixture's alarm times in the pages' time zone (the generator reads TZ), on the pages' clock.
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + (clockOffsetMs ?? 0)));
     const tsx = fileURLToPath(new URL('../node_modules/tsx/dist/cli.mjs', import.meta.url));
-    const env = { ...process.env, ...(timezone ? { TZ: timezone } : {}), ...(clockOffsetMs !== null ? { PLANADAY_AUDIT_CLOCK_OFFSET_MS: String(clockOffsetMs) } : {}) };
+    const env = { ...process.env, ...(timezone ? { TZ: timezone } : {}), PLANADAY_AUDIT_CLOCK_OFFSET_MS: String(clockOffsetMs) };
     const made = spawnSync(process.execPath, [tsx, fileURLToPath(new URL('./interaction-audit-fixture.ts', import.meta.url)), fixturePath, today], { stdio: 'inherit', env });
     if (made.status !== 0) throw new Error('The interaction-audit fixture could not be generated.');
   }

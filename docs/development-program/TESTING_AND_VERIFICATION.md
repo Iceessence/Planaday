@@ -367,7 +367,22 @@ Inspect [package.json](../../package.json) first. Applicable commands are `npm r
 
 **Runtime usability audit.** For any change to a view, a shell, an overlay or a style, run `npm run build:client`, then `npm run audit:interaction -- --out <report.json>`. Use `--configs` and `--views` to narrow a run while working, `--timezone UTC` to match CI's time zone, `--clock <instant>` to start the pages' clock at a chosen moment (for example just before 07:00 or midnight), and `--concurrency` up to about a quarter of the logical processors. The full run (26 configurations, including the 12 workflow configurations) takes about 11 minutes locally at concurrency 8. CI runs it as three shards. It is browser evidence (headless Chrome with an emulated keyboard), not device evidence. What it covers and what it does not is in the [interaction coverage record](INTERACTION_COVERAGE.md). Record what it finds in the [defect inventory](DEFECT_INVENTORY.md). From 5.1.10 it removes every record it created after each workflow and verifies the removal, and its `@alarm-ring` stage makes an alarm ring on purpose in one configuration of each live mode ([cleanup, clock and ringing](INTERACTION_COVERAGE.md#cleanup-controlled-clock-and-deliberate-ringing-5110-prompt-241a2)).
 
-**Deterministic time.** Code that depends on the time of day, the date, the time zone or daylight saving is tested with a pinned `process.env.TZ` and fixed instants, never the wall clock (`tests/timeDeterminism241A2.test.ts`: 07:00, midnight, zone changes, spring forward and autumn repeat, timer expiry, recurrence). Add a case there for any new time rule. A complete virtual clock is a recorded [future dependency](FUTURE_DEPENDENCIES.md).
+From 5.1.12 the audit's result does not depend on the hour it starts. This was corrected under the owner's authorization of December 9, 2026 (D-A4-001).
+- **Test time.** The pages start at 14:00 on the run day. Use `--clock now` for the real time.
+- **Placement.** The fixture places every time-sensitive sample record relative to that clock, so no reminder, digest,
+  alarm, medication or timer comes due during a run. It refuses to be written otherwise.
+- **The ledger.** Any notification met during an ordinary check is a finding.
+- **Notification stage.** `@notifications` creates each kind of notification on purpose in seven configurations
+  covering all five presentations. It checks that none covers a pinned control, a dialog or sheet action, or the field
+  being typed in ([time-independent sample data and notifications](INTERACTION_COVERAGE.md#time-independent-sample-data-and-notifications-5112-prompt-241a4)).
+- **When a run fails.** Never rerun a failing audit to get a better time of day. Reproduce the failure with `--clock`
+  at the time of the failure and record it.
+- **Times to try when notification timing changes.** Run the seven notification configurations with `--views tasks`
+  and `--clock` just before midnight (for example `2026-12-09T23:58:30Z`), in the hour the clocks repeat
+  (`--timezone America/Los_Angeles --clock 2026-11-01T09:20:00Z`) and across the hour they skip
+  (`--timezone Europe/Berlin --clock 2027-03-28T00:59:30Z`). The stage run at 23:59 found D-A4-006.
+
+**Deterministic time.** Code that depends on the time of day, the date, the time zone or daylight saving is tested with a pinned `process.env.TZ` and fixed instants, never the wall clock (`tests/timeDeterminism241A2.test.ts`: 07:00, midnight, zone changes, spring forward and autumn repeat, timer expiry, recurrence). Add a case there for any new time rule. When reminders are due is tested by instant around midnight, a later day start and both clock changes (`tests/eventReminders241A4.test.ts`). A sample record that can show a notification is scheduled through `scripts/lib/auditSchedule.ts`, and `tests/interactionAuditSchedule241A4.test.ts` checks the audit's sample data at 18 instants (reminder times, 07:00, midnight and daylight saving in Los Angeles and Berlin). A complete virtual clock is a recorded [future dependency](FUTURE_DEPENDENCIES.md).
 
 **Feature registry.** From Prompt 2.4.1A2 (5.1.10), run `npm run features -- check` after changing a registry, and `npm run features -- impact` before a release to see which features, presentations, tests and audits a change touches. CI runs the check on Linux. See [feature architecture](FEATURE_ARCHITECTURE.md).
 

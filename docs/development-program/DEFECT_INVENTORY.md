@@ -1,6 +1,6 @@
 # Defect inventory
 
-This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08, OWNER-FIX-09, maintenance 2.4.1A1-M1, Prompt 2.4.1A2 and Prompt 2.4.1A3) and of
+This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08, OWNER-FIX-09, maintenance 2.4.1A1-M1, Prompt 2.4.1A2, Prompt 2.4.1A3 and Prompt 2.4.1A4) and of
 how each one was corrected. Add new audit findings here with the next free identifier. Never reuse or renumber an
 identifier.
 
@@ -62,8 +62,14 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-A2-002 | The push CI of every records commit after a promotion failed its capability gate | Release policy gate (CI) | Not applicable | S4 | Fixed; takes effect when 5.1.10 is the Verified baseline |
 | D-A2-003 | Automatic installation is skipped when Software Updates opens during start-up | Software Updates (Windows) | All | S3 | Fixed in 5.1.11 |
 | D-A3-001 | The Windows CI job failed a scale budget when other test files loaded the runner | CI test jobs | Not applicable | S4 | Fixed in the 5.1.11 release source |
-| D-A3-002 | Automatic downloads on Windows wait for Wi-Fi when the connection type is unknown | Software Updates (Windows) | All | S3 | Open; assigned to 2.4.1A4 (5.1.12) as A3-FIX-1 |
+| D-A3-002 | Automatic downloads on Windows wait for Wi-Fi when the connection type is unknown | Software Updates (Windows) | All | S3 | Fixed in the 5.1.12 source (A3-FIX-1) |
 | D-A3-003 | A pinned-alarm test compared a "past" snooze with a later clock reading | Tests (alarm pins) | Not applicable | S4 | Fixed in the 5.1.11 records commit `05c6ab6` (test only); its push CI passed |
+| D-A4-001 | The interaction audit's result depended on the time of day: sample reminders came due during the run | Interaction audit (CI gate) | Not applicable | S4 | Fixed in the 5.1.12 source, under the owner's authorization of December 9, 2026 |
+| D-A4-002 | A Windows connection query that did not answer left Wi-Fi-only transfers waiting until the next check | Software Updates, sync and Music (Windows) | All | S3 | Fixed in the 5.1.12 source; never published |
+| D-A4-003 | A notification shown over an open dialog or sheet could not be dismissed or undone | Every modal dialog and sheet | All | S3 | Fixed in the 5.1.12 source |
+| D-A4-004 | With the on-screen keyboard open, a notification could cover the field being typed in | In-page forms | Tablet and desktop widths with an on-screen keyboard | S3 | Fixed in the 5.1.12 source |
+| D-A4-005 | Some completion controls completed silently and broke the merged Undo of the completions around them | Today, Period Planner, Calendar, custom tabs | All | S3 | Fixed in the 5.1.12 source |
+| D-A4-006 | Event and chore reminders due at the first minute of a day never came, and event reminders around midnight and clock changes were missed | Notifications (event, chore and medication reminders) | All | S3 | Fixed in the 5.1.12 source |
 
 ## Entries
 
@@ -777,7 +783,12 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   A3-FIX-1, assigned to the next release, Prompt 2.4.1A4 (5.1.12), unless the owner authorizes an earlier maintenance
   release. A correction needs the connection type from a source that knows it, or a documented rule for an unknown
   type, plus a regression test and packaged acceptance.
-- **Status:** Open.
+- **Correction (5.1.12).** Prompt 2.4.1A4 (A3-FIX-1): Windows is asked for the connection type and cost through a fixed
+  WinRT query, on demand. Unknown and unavailable never count as Wi-Fi; they hold with the reason. A waiting download
+  decides again when the connection changes. See D-A4-002 for the follow-up.
+- **Regression tests:** `tests/networkDetection241A4.test.ts`, with controlled mutants that restore 5.1.11 behavior
+  (`network.restore5111.windowsNotAsked`, `network.restore5111.unknownAsWifi`).
+- **Status:** Fixed in the 5.1.12 source; packaged acceptance on Windows is recorded in the [phase record](phases/02.md).
 
 ### D-A3-003 A pinned-alarm test compared a "past" snooze with a later clock reading
 
@@ -793,3 +804,246 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Correction:** The 5.1.11 records commit builds the past snooze from the same reading (`now.getTime() - 1`). The
   assertion and its expected value are unchanged. The job was not rerun to get a pass.
 - **Status:** Fixed (test only; no application change) in `05c6ab6`. Both push runs of that commit passed, including the Docker test job ([Docker 48241630717](https://github.com/Iceessence/Planaday/actions/runs/48241630717)).
+
+### D-A4-001 The interaction audit's result depended on the time of day: sample reminders came due during the run
+
+- **Where:** `npm run audit:interaction`, a required check: the fixture written by
+  `scripts/interaction-audit-fixture.ts` and the bottom-obstruction check in `scripts/lib/interactionProbe.mjs`. The
+  application was not at fault: each notification was a correct reminder for a sample record.
+- **Found:** Prompt 2.4.1A4.
+  - The full local audit of the 5.1.12 build ran from about 11:10 to 11:17 UTC. It had 3 `bottom-obstructed` findings
+    in `advanced@1024x768:topbar` (Recipes, Pantry and Goals).
+  - The push CI of the source commit `2f4d148` then failed
+    ([run 48295975730](https://github.com/Iceessence/Planaday/actions/runs/48295975730), interaction-audit shard 3).
+    It had 6 `bottom-obstructed` findings between 12:00:01 and 12:00:07 UTC, in `phone@360x740:topbar:nobar` (Alarms,
+    Clock, Timers, Stopwatch and Chores) and `phone@430x932:bottom` (Software Updates). The other 9 jobs passed.
+- **Evidence:**
+  - The fixture places sample events at fixed times of day (08:30 and 10:00 and their copies at 45-minute steps) in
+    the pages' time zone, UTC in CI. Their 15-minute reminders therefore come due at 08:15, 09:00, 09:45, 10:30, 11:15
+    and 12:00. The daily chore digest (26 chores due) comes at 09:00.
+  - Each reminder is an alert notification shown for 8 seconds. In some layouts its stack sits over the lowest control
+    of the page, and the check counts whatever covers that control while it measures.
+  - With the audit's controlled clock at 11:14 UTC, the probe at 11:15:03 was covered by an "Upcoming Event" reminder
+    on both the 5.1.12 and the 5.1.11 builds. Thirteen runs at times with nothing due had no findings.
+  - The CI run never repeated to get a pass.
+- **Root cause:** The test data was scheduled at fixed times of day while the audit ran at the real time of day. A run
+  that crossed a reminder time measured a reminder toast in whichever view it was probing then, so the same commit
+  could pass or fail depending on the hour. The audit had no record of the notifications it met, so it could not tell
+  an unexpected sample reminder from an obstruction defect. The sample alarm at 07:00, corrected after 5.1.9, was the
+  same class.
+- **Severity and impact:** S4, test infrastructure. A required check could fail or pass depending on the time of day.
+  No release was affected.
+- **Correction:** Prompt 2.4.1A4, under the owner's explicit authorization of December 9, 2026 to correct the protected
+  interaction-audit infrastructure narrowly. The authorization does not allow weakening any check.
+  - The pages run on the audit's controlled clock at 14:00 on the run day (`AUDIT_TEST_TIME`), unless `--clock`
+    names another instant. `--clock now` keeps the real time.
+  - `scripts/lib/auditSchedule.ts` replays the application's per-minute notification check for every sample record:
+    event reminders (including recurring events), the chore digest, chore reminders, alarms, medications, timers and
+    automations. The generator moves the timed events as one block, and the digest and chore reminder times, by the
+    nearest quarter-hour that keeps every event on its day. Nothing then comes due from 2 minutes before the start to
+    3 hours after. At 14:00 nothing moves.
+  - The generator refuses to write a fixture if anything would still come due, naming the record. The fixture records
+    its quiet window, and the audit refuses a fixture whose window does not cover the run.
+  - The audit keeps a notification ledger in every page (`scripts/lib/notificationProbe.mjs`). An ordinary page check
+    that meets any notification is a finding (`unexpected-notification`). A workflow that meets a reminder, alarm,
+    chore or timer notification is a finding too; its own result notifications (saved, undone) are expected.
+  - After each workflow, the audit dismisses what is left with each notification's own ✕ and verifies that none
+    remains (`notification-not-dismissible`, `notification-cleanup-incomplete`).
+  - A dedicated notification stage now generates every kind of notification on purpose and checks them (D-A4-003 to
+    D-A4-005 were found there). See [interaction coverage](INTERACTION_COVERAGE.md#notification-stage-prompt-241a4).
+  - Unchanged: every obstruction, clearance and ringing-alarm check, every threshold, every configuration and view,
+    the shards and the CI job. A notification is never ignored. The bottom-obstruction finding now names the
+    notification that covers the control.
+- **Regression tests:** `tests/interactionAuditSchedule241A4.test.ts` (24 tests). They reproduce the defect from the
+  generator's real records (reminders at 08:15, 09:00, 09:45, 10:30, 11:15 and 12:00 and the 09:00 digest). They then
+  show an empty quiet window at 18 instants:
+  - just before, at and just after a reminder;
+  - each failing time;
+  - 06:59:30 and midnight;
+  - Los Angeles and Berlin on both daylight-saving days.
+
+  At 14:00 nothing moves. A medication, timer or automation that cannot be moved is refused, and so is a fixture
+  without a quiet window or made for another clock.
+- **Before and after.** On December 9, 2026, with the same four configurations
+  (`phone@412x915:bottom:mixed`, `phone@360x740:topbar:nobar`, `advanced@1024x768:topbar`, `computer@3840x2160:topbar`),
+  eight views and the Settings pages, in UTC, each run started 20 seconds before a reminder time:
+
+  | Start (UTC) | Audit before the correction (`2f4d148`) | Corrected audit |
+  | --- | --- | --- |
+  | 08:14:40, 08:59:40, 09:44:40, 10:29:40, 11:14:40, 11:59:40 | Each failed: 2 `bottom-obstructed` on Software Updates in the two Phone configurations, which the reminder reached as it came due. The old check does not name what covers; the corrected one names the same notification text at the same place in the forged-fixture control below (49 view runs, 355–361 checks) | Each passed: 0 findings (55 view runs, 797–804 checks) |
+  | 06:59:30, 00:00:30; Los Angeles 01:30 on November 1, 2026; Berlin 01:59:30 on March 28, 2027 | Not run | Each passed: 0 findings |
+  | 23:59:00 | Not run | 6 findings: reminders due at 00:00 never came, an application defect ([D-A4-006](#d-a4-006-event-and-chore-reminders-due-at-the-first-minute-of-a-day-never-came-and-event-reminders-around-midnight-and-clock-changes-were-missed)), fixed; then 0 |
+
+  The same pre-correction build was used for both columns. The corrected audit then gained its last stage steps
+  (navigation checked by title, Today completions, the repeated error, events planted across midnight); with them, the
+  seven notification configurations passed at 14:00, 23:58:30 and 23:59:00 UTC, in the Los Angeles repeated hour and
+  across the Berlin skipped hour.
+
+  Negative controls:
+  - A fixture made by the generator before the correction, given a forged quiet window and started at 11:59:50, failed
+    the corrected audit with 13 findings: `bottom-obstructed` naming the 12:00 "Upcoming Event" reminder in Calendar,
+    Today, Tasks, Settings and Software Updates, and `unexpected-notification`. An earlier attempt started at 11:59:40
+    with four views finished its ordinary checks at 11:59:50, before the reminder, so it showed nothing; it is recorded
+    as inconclusive, not as a pass.
+  - The pre-fix build under the corrected audit failed the notification stage with 25 findings (D-A4-003 in all seven
+    configurations, D-A4-004 and D-A4-005).
+  - In every configuration of every stage run, a notification placed over the lowest pinned control was reported, and
+    one covering the window was reported by name by the end-of-page check.
+- **Status:** Fixed in the 5.1.12 source.
+
+### D-A4-002 A Windows connection query that did not answer left Wi-Fi-only transfers waiting until the next check
+
+- **Where:** `desktop/network.cjs` (the Windows connection query) and `src/core/networkInfo.ts` (the shared Wi-Fi-only
+  rule), in the first 5.1.12 source commit `6889ef5`. Never published.
+- **Found:** Push CI of `6889ef5`
+  ([native run 48292768224](https://github.com/Iceessence/Planaday/actions/runs/48292768224)).
+  - A new test asked the hosted Windows runner's real Windows for its connection. It ended at the 5-second bound with
+    `unavailable` after 5,034 ms. The same query takes about 0.3 s on the development PC.
+  - On Linux the mutation run's clean baseline refused the same test, because a contract-tagged test was skipped there.
+  - 8 of 10 jobs passed, the Docker candidate passed, and nothing was published.
+- **Root cause:** Windows PowerShell can take several seconds to start on a busy computer, and the 5-second bound was
+  too tight for that. After an unanswered query, nothing asked again: a waiting automatic download, and Wi-Fi Only sync,
+  kept waiting until the connection changed or the next scheduled check, hours later. That is a milder form of
+  D-A3-002. The test also wrongly carried the contract tag, though it can run only on Windows.
+- **Severity and impact:** S3 if released: a Windows-only automatic download could wait for hours after a slow start.
+  It was found before release, so no user was affected.
+- **Correction:** Prompt 2.4.1A4, second source commit `2f4d148`.
+  - The bound is 15 s.
+  - When Windows does not answer, `networkInfo.ts` asks again after 1 and after 5 minutes (`UNAVAILABLE_RETRY_MS`),
+    no more until the connection changes. Once Windows answers, it tells subscribers, so a waiting download proceeds,
+    and Wi-Fi Only sync reads the new answer.
+  - No timer runs once Windows has answered or after the second attempt.
+  - The live check is now a Windows-only integration test outside the contract blocks. It waits up to a minute and
+    reports how long Windows took. The mutation runner's rule that every tagged test must pass is unchanged.
+- **Regression tests:** `tests/networkDetection241A4.test.ts` covers four cases:
+  - the bound: not ended at 14.999 s, ended at 15 s;
+  - a download that starts once Windows answers;
+  - exactly two re-checks, and three after a connection change;
+  - Wi-Fi Only sync with the new answer, and a known answer that starts no timer.
+
+  Mutants `network.unansweredNotAskedAgain` and `network.unansweredAskedForever` are killed.
+- **Status:** Fixed in the 5.1.12 source.
+
+### D-A4-003 A notification shown over an open dialog or sheet could not be dismissed or undone
+
+- **Where:** Every modal dialog and sheet (task and event editors, the ringing alarm, confirmations), with any in-app
+  notification on screen. All presentations. Present since notifications were moved into the top layer (Prompt 2.3).
+- **Found:** Prompt 2.4.1A4, the new notification stage of the interaction audit, in all seven of its configurations.
+  The ✕ of each reminder shown over the ringing alarm and over the task editor "is covered by dialog.dp-dialog".
+- **Evidence:** A minimal page in the same Chrome shows the platform rule. While a modal `<dialog>` is open, the browser
+  makes everything outside it inert, and that includes a popover drawn above it, even one shown again after the dialog
+  opened. Such a popover cannot be clicked or focused: a tap goes to the dialog underneath. A popover inside the
+  dialog's own subtree can be clicked and focused.
+- **Root cause:** The notification stack was a popover in the page body. Showing it again kept it visible above a dialog
+  (Prompt 2.3), but did not make it usable.
+- **Severity and impact:** S3. While a dialog or sheet was open, a notification could not be dismissed and its Undo
+  could not be pressed, by touch, mouse or keyboard. Undo of the action a dialog had just completed was lost when the
+  notification expired. Nothing was lost otherwise.
+- **Correction:** `src/components/Common/ToastStack.tsx` draws the notifications inside the topmost open modal dialog
+  (`topModalDialog()`) while one is open, and back in the page when it closes. It follows dialogs with a
+  `MutationObserver` only while a notification shows. Shown as a popover from there, they stay above the dialog, placed
+  against the window, and can be pressed. Moving them releases a pause held by focus on the old copy. The dialog's own
+  actions, focus trap, backdrop and Back handling are unchanged.
+- **Regression tests:** `tests/notificationUsability241A4.test.tsx`: a notification moves into an open dialog, its ✕
+  works there, and it moves back when the dialog closes. It follows the topmost of several modal dialogs, and a
+  non-modal one is ignored. Against the previous `ToastStack.tsx` the first test fails. The audit's notification stage
+  checks that each notification button can be pressed (`notification-control-covered`) over the ringing alarm and the
+  editor in all seven configurations.
+- **Status:** Fixed in the 5.1.12 source.
+
+### D-A4-004 With the on-screen keyboard open, a notification could cover the field being typed in
+
+- **Where:** In-page forms at tablet and desktop widths with an on-screen keyboard, for example the inline New task form
+  of Advanced at 1024×768. The phone sheet layout already moved notifications to the top.
+- **Found:** Prompt 2.4.1A4, the notification stage: with the keyboard emulated, a reminder covered "New task title" at
+  624,377 in `advanced@1024x768:topbar` (`notification-covers-input`).
+- **Root cause:** The stack sits just above the keyboard, which is also where the browser scrolls the field being typed
+  in (D-A1-023), so on a short window they overlap.
+- **Severity and impact:** S3. Typing continued underneath, but the field and what was typed in it were hidden for up
+  to 9 seconds, and tapping the field could hit the notification instead.
+- **Correction:** `placeClearOfField()` in `ToastStack.tsx`. While the keyboard is open and a notification would cover
+  the focused field, the stack moves below the top bar, or else just above the keyboard, whichever leaves the field
+  clear. When neither does, it stays where it is. It decides again on focus changes, keyboard changes and new
+  notifications, and never moves for a field that is not being typed in. The stack is now shown in a layout effect,
+  before it is measured. The CSS is in `src/styles/shell.css` (`.dp-toast-stack[data-placement]`).
+- **Regression tests:** `tests/notificationUsability241A4.test.tsx` checks:
+  - no move without the keyboard, or when the field is clear;
+  - below the top bar, or above the keyboard when that leaves the field clear;
+  - no move for focus on the notification's own button;
+  - a move at once when the field takes focus.
+
+  The test fails against the previous stack. The audit stage checks the focused field with the keyboard up in every
+  notification configuration.
+- **Status:** Fixed in the 5.1.12 source.
+
+### D-A4-005 Some completion controls completed silently and broke the merged Undo of the completions around them
+
+- **Where:**
+  - Today: the Top 3 check boxes, a Top 3 title set to complete on tap, and the "today" check list.
+  - Period Planner: the day check boxes and the selected-day list.
+  - Calendar: the check box of a linked block.
+  - Custom tabs: the task check boxes and the chore Done button.
+- **Found:** Prompt 2.4.1A4, the notification stage. In Advanced, Game Menu and Computer, three quick completions
+  showed one "Task completed", and its Undo reopened 1 of the 3 tasks (`notification-not-coalesced`,
+  `notification-undo-incomplete`). The undo stack showed why: two of the three completions carried no operation
+  identifier. They came from the Today Top 3 panel. Dismissing the ringing alarm opens Today
+  ("Alarm dismissed — ready for Today Spread!"), and the app changes views without changing the address, so the stage,
+  which still saw the address of Tasks, completed tasks in Today. The page title after the reminders is "Daily Spread"
+  in all seven configurations; the stage now opens each view by its address, checks the title, and runs the completions
+  in Tasks and in Today.
+- **Root cause:** Prompt 2.4.1A1 (OWNER-FIX-03) gave every completion "one wording and one undo binding". These call
+  sites still called `completeActionAtomically` without an operation and pushed no notification. Their undo entries,
+  which no notification claimed, also broke the contiguity that lets neighbouring completions merge with one exact
+  batch Undo. So a quick run of completions lost Undo for all but the last.
+- **Severity and impact:** S3. No notification and no Undo for those completions. The general Undo command still
+  reverted them one at a time. No data was lost.
+- **Correction:** `completeWithFeedback()` in `src/core/planActions.ts`. It gives a new operation, completes, reports a
+  failure, and pushes the standard completion notification bound to that operation. The eight silent call sites use it.
+  Four call sites that already report in their own words are unchanged (the Calendar Done button, the Tasks Log Done
+  dialog, and the linked calendar blocks of Today).
+- **Regression tests:** `tests/notificationUsability241A4.test.tsx`:
+  - three quick completions merge into "3 tasks completed", whose Undo reopens exactly those three and leaves a fourth
+    task alone;
+  - reopening reports "Task marked not done" with the undo entry's own operation;
+  - a source scan finds no completion call in `src/modules` or `src/components` that is neither bound to an operation
+    nor followed by its own notification.
+
+  Against the previous `TodaySpread.tsx` the scan names the three silent Today controls. The audit stage checks
+  coalescing and exact batch Undo in all seven configurations.
+- **Status:** Fixed in the 5.1.12 source.
+
+### D-A4-006 Event and chore reminders due at the first minute of a day never came, and event reminders around midnight and clock changes were missed
+
+- **Where:** the application's per-minute notification check in `src/core/AppContext.tsx` (event reminders, the chore
+  digest, chore reminders, medication reminders and scheduled automations), in every presentation while the app is
+  open.
+- **Found:** Prompt 2.4.1A4, the time matrix of the corrected audit. With the audit's clock at 23:59:00 UTC, the
+  notification stage planted an event reminder and a chore reminder for 00:00. Neither came in `advanced@1024x768:topbar`
+  or `phone@360x740:topbar:nobar` (`notification-not-shown`). The reminder planted for 00:01 came. The timer completion
+  was reported missing only because the stage waited out the two missing reminders first.
+- **Root cause:**
+  - The check read the planner's day from React state that follows the clock only every 15 seconds. At the first
+    minute of a day it still named the previous day, so the new day's reminders did not match. Its once-a-minute gate
+    then closed that minute, and the reminders never came.
+  - Event reminders were compared as minutes of the day on that day (`start − lead = now`). So a reminder whose lead
+    reaches back past midnight (an event at 00:05 with a 15-minute reminder) never came. On the night the clocks skip an
+    hour, a reminder that falls in the skipped hour never came. With a planner day that starts later than midnight,
+    events between midnight and that hour never reminded, and the previous day's events at those times reminded again.
+- **Severity and impact:** S3. Missed reminders around midnight and on the two clock-change days. Alarms were not
+  affected: they ring by their own schedule. No data was affected.
+- **Correction:** `dueEventReminders()` in `src/core/eventReminders.ts` finds the reminders due in the current minute by
+  instant: the occurrence's start, less the lead, must fall in this minute. It looks at the occurrences (recurring ones
+  included) from the day before to the longest lead ahead. A start the clocks skip moves forward with them, and in a
+  repeated hour a time means its first occurrence, so it reminds once. After the minute gate, the check uses the
+  planner's day as of that check for chores, medications and automations. The keys that keep a reminder from repeating
+  are unchanged for ordinary days.
+- **Regression tests:** `tests/eventReminders241A4.test.ts` (9 tests): an ordinary reminder only in its minute; the
+  first minute of a day; a lead reaching back past midnight, one-off and recurring; events after midnight, never the
+  previous day's again; once in the repeated hour (Los Angeles, November 1, 2026); the skipped hour (Berlin, March 28,
+  2027); several leads, leads longer than a day and unusable leads; recurrence exceptions and ends; and a source check
+  that the per-minute check uses neither the lagging day nor minutes of the day. Against the previous source the check
+  fails on all four counts. The audit stage now plants its event the way a person would, with the reminder on the
+  evening before when the event is after midnight; it used to avoid that case.
+- **Not changed here:** Android's scheduled notifications for reminders when the app is in the background are made
+  from the same day-by-day lists and were not examined in this assignment. See [known issues](KNOWN_ISSUES.md).
+- **Status:** Fixed in the 5.1.12 source.

@@ -29,6 +29,7 @@ import { filterRecordsByViewScope, isRecordVisibleForProfile } from './recordVis
 import { evaluateAutomations, registerAutomationRuntime } from './automations';
 import { applyStopwatchCommand } from './stopwatchService';
 import { computeLogicalDateIso, ensureTemporal, formatTimeDisplay } from './temporal';
+import { dueEventReminders } from './eventReminders';
 import { parseSettingsHash } from './settingsCategories';
 import { parseViewHash } from './phoneModeMatrix';
 import { computeGuardedTheme, THEME_PRESETS } from '../data/themes';
@@ -109,8 +110,6 @@ import {
   normalizeUpcomingAlarmWindowHours,
   snoozeOccurrenceKey,
 } from './alarmSchedule';
-import { timeToMinutes } from './planActions';
-import { expandRecurrenceDates } from './recurrence';
 import { isChoreDueForReminder } from './choreEngine';
 import { partitionRenderableRecords } from './recordValidation';
 import { installBackNavigation, setBackHistory } from './backNavigation';
@@ -1530,7 +1529,6 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       const nowMs = Date.now();
       const perfNow = nowPerf();
       const d = new Date(nowMs);
-      const nowMin = d.getHours() * 60 + d.getMinutes();
       const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
       // 1. Timers (monotonic in-session countdown tracking, honors per-timer customSound & customVolume + optional auto-repeat!)
@@ -1622,6 +1620,10 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       if (lastMinuteCheckedRef.current === minuteKey) return;
       if (nativeLeadActive && prefs.notifyAlarms && runnableAlarms.length > 0) return;
       lastMinuteCheckedRef.current = minuteKey;
+      // Prompt 2.4.1A4 (D-A4-006): the planner's day as of this check. The logicalToday state follows the clock only every
+      // 15 seconds, so at the first minute of a day it still named the previous day, and the minute gate above then
+      // closed that minute: its reminders never came.
+      const dayNow = computeLogicalDateIso(nowMs, settings.dayBoundaryHour, settings.defaultTimeZone);
 
       // 2. Smart Alarms (respects scheduled one-time dates, repeat days of week, & chosen ringtone!)
       if (prefs.notifyAlarms && runnableAlarms.length > 0) {
@@ -1655,51 +1657,42 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       }
 
       // 3. Upcoming Calendar Events (honors per-event notifyEnabled, lead time, sound, & volume!)
+      // Prompt 2.4.1A4 (D-A4-006): due reminders are found by instant (dueEventReminders), so reminders at midnight, leads
+      // that reach back past midnight, the days the clocks change and a later day start all remind once, on time.
       if (prefs.notifyEvents && activeEvents.length > 0) {
         for (const ev of activeEvents) {
           if (ev.payload.notifyEnabled === false) continue;
           if (ev.payload.allDay || !ev.payload.startTime) continue;
-          const isToday = ev.recurrence
-            ? expandRecurrenceDates(ev.payload.startDate, ev.recurrence, {
-              rangeStart: logicalToday,
-              rangeEnd: logicalToday,
-              maxCount: 1,
-            }).length > 0
-            : ev.payload.startDate === logicalToday;
-          if (!isToday) continue;
-
-          const startMin = timeToMinutes(ev.payload.startTime);
-          if (startMin === nowMin) {
-            const autoStartKey = `ev_auto_start:${ev.id}:${logicalToday}`;
+          const occurrence = { startDate: ev.payload.startDate, startTime: ev.payload.startTime, recurrence: ev.recurrence };
+          for (const started of dueEventReminders(occurrence, [0], nowMs)) {
+            const autoStartKey = `ev_auto_start:${ev.id}:${started.occurrenceDate}`;
             if (!firedAlertsRef.current.has(autoStartKey)) {
               firedAlertsRef.current.add(autoStartKey);
               void evaluateAutomations('calendar_event_started', {
                 subjectName: ev.title,
                 category: ev.category,
                 tags: ev.tags,
-                todayIso: logicalToday,
+                todayIso: dayNow,
                 timeHHMM: hhmm,
                 idempotencyKey: autoStartKey,
               }).catch(() => undefined);
             }
           }
           const leads = ev.payload.remindersMin?.length ? ev.payload.remindersMin : [prefs.eventLeadMinutes];
-          for (const lead of leads) {
-            if (startMin - lead === nowMin) {
-              const key = `ev:${ev.id}:${logicalToday}:${lead}`;
-              if (!firedAlertsRef.current.has(key)) {
-                firedAlertsRef.current.add(key);
-                const whenText = lead === 0 ? 'starting now' : `starts in ${lead}m (${ev.payload.startTime})`;
-                notifyUser(
-                  'event',
-                  `Upcoming Event: ${ev.title}`,
-                  `${whenText}${ev.payload.location ? ` · ${ev.payload.location}` : ''}`,
-                  {
-                    customSound: ev.payload.customSound,
-                    customVolume: ev.payload.customVolume ?? null,
-                  }
-                );
-              }
+          for (const { lead, occurrenceDate } of dueEventReminders(occurrence, leads, nowMs)) {
+            const key = `ev:${ev.id}:${occurrenceDate}:${lead}`;
+            if (!firedAlertsRef.current.has(key)) {
+              firedAlertsRef.current.add(key);
+              const whenText = lead === 0 ? 'starting now' : `starts in ${lead}m (${ev.payload.startTime})`;
+              notifyUser(
+                'event',
+                `Upcoming Event: ${ev.title}`,
+                `${whenText}${ev.payload.location ? ` · ${ev.payload.location}` : ''}`,
+                {
+                  customSound: ev.payload.customSound,
+                  customVolume: ev.payload.customVolume ?? null,
+                }
+              );
             }
           }
         }
@@ -1708,10 +1701,10 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       // 4. Daily Chore Reminder Digest + Per-Chore Specific Reminder Times!
       if (prefs.notifyChores && activeChores.length > 0) {
         if (hhmm === prefs.choreReminderTime) {
-          const key = `chores:${logicalToday}:${prefs.choreReminderTime}`;
+          const key = `chores:${dayNow}:${prefs.choreReminderTime}`;
           if (!firedAlertsRef.current.has(key)) {
             const due = activeChores.filter(
-              (c) => !c.payload.customReminderTime && isChoreDueForReminder(c.payload, logicalToday)
+              (c) => !c.payload.customReminderTime && isChoreDueForReminder(c.payload, dayNow)
             );
             if (due.length > 0) {
               firedAlertsRef.current.add(key);
@@ -1725,8 +1718,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }
         for (const c of activeChores) {
           if (c.payload.paused || c.payload.notifyEnabled === false) continue;
-          if (c.payload.customReminderTime && c.payload.customReminderTime === hhmm && isChoreDueForReminder(c.payload, logicalToday)) {
-            const key = `chore:${c.id}:${logicalToday}:${hhmm}`;
+          if (c.payload.customReminderTime && c.payload.customReminderTime === hhmm && isChoreDueForReminder(c.payload, dayNow)) {
+            const key = `chore:${c.id}:${dayNow}:${hhmm}`;
             if (!firedAlertsRef.current.has(key)) {
               firedAlertsRef.current.add(key);
               notifyUser('chore', `Chore Reminder: ${c.title}`, `Due today in ${c.payload.room}`, {
@@ -1741,7 +1734,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       void evaluateAutomations('scheduled_time', {
         weekday: d.getDay(),
         timeHHMM: hhmm,
-        todayIso: logicalToday,
+        todayIso: dayNow,
         idempotencyKey: `sched:${calDateIso}:${hhmm}`,
       }).catch(() => undefined);
 
@@ -1757,12 +1750,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             skippedLog?: Array<{ date: string }>;
           };
           if (mp.reminderEnabled === false) continue;
-          const skippedToday = (mp.skippedLog ?? []).some((s) => s.date === logicalToday);
+          const skippedToday = (mp.skippedLog ?? []).some((s) => s.date === dayNow);
           if (skippedToday) continue;
           const times = [mp.timeOfDay, mp.secondTimeOfDay].filter((t): t is string => Boolean(t));
           for (const medTime of times) {
             if (medTime === hhmm) {
-              const key = `med:${m.id}:${logicalToday}:${medTime}`;
+              const key = `med:${m.id}:${dayNow}:${medTime}`;
               if (!firedAlertsRef.current.has(key)) {
                 firedAlertsRef.current.add(key);
                 notifyUser(
@@ -1781,7 +1774,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     const id = window.setInterval(tick, intervalMs);
     document.addEventListener('visibilitychange', tick);
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', tick); };
-  }, [runningTimers, runnableAlarms, activeEvents, activeChores, activeMeds, logicalToday, settings.notificationsEnabled, settings.notificationPrefs, settings.modulePrefs?.defaultTimerAutoRepeat, notifyUser, ringAlarm]);
+  }, [runningTimers, runnableAlarms, activeEvents, activeChores, activeMeds, logicalToday, settings.dayBoundaryHour, settings.defaultTimeZone, settings.notificationsEnabled, settings.notificationPrefs, settings.modulePrefs?.defaultTimerAutoRepeat, notifyUser, ringAlarm]);
 
   useEffect(() => { startAlarmAuthority(); }, []);
 

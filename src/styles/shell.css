@@ -719,6 +719,18 @@ dialog.dp-dialog.sheet .dp-dialog-footer {
   cursor: pointer;
 }
 
+/* Prompt 2.4.1A4 (D-A4-004): while the on-screen keyboard is open, notifications that would cover the field being typed
+   in move below the top bar, or else just above the keyboard (ToastStack placeClearOfField). */
+.dp-toast-stack[data-placement='top'] {
+  top: var(--dp-toast-top, 8px) !important;
+  bottom: auto !important;
+}
+
+.dp-toast-stack[data-placement='above-keyboard'] {
+  top: auto !important;
+  bottom: calc(var(--dp-keyboard-inset, 0px) + 8px) !important;
+}
+
 .dp-toast .dp-toast-dismiss {
   background: transparent;
   color: inherit;

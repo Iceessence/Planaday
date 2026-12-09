@@ -4,6 +4,11 @@
 // deterministic copies, so every list, board and agenda is long enough to scroll. A view that cannot scroll cannot show
 // a sticky-header, bleed-through or bottom-clearance defect, so the audit needs more than the dozen sample records.
 // Contains only built-in sample content; never reads a real database.
+//
+// Prompt 2.4.1A4 (D-A4-001): the time-sensitive records (calendar events, the chore digest, chore reminders, alarms,
+// medications, running timers) are placed relative to the audit's controlled clock (scripts/lib/auditSchedule.ts), so
+// none of their notifications comes due while the audit runs, whatever time it runs at. The fixture records the quiet
+// window it was made for; the audit refuses a fixture whose window does not cover its run.
 // Usage: node node_modules/tsx/dist/cli.mjs scripts/interaction-audit-fixture.ts <out.json> [YYYY-MM-DD] [copies]
 
 import 'fake-indexeddb/auto';
@@ -45,6 +50,35 @@ function shiftDate(iso: string, days: number): string {
 function clock(minutes: number): string {
   const bounded = Math.max(0, Math.min(23 * 60 + 45, minutes));
   return `${String(Math.floor(bounded / 60)).padStart(2, '0')}:${String(bounded % 60).padStart(2, '0')}`;
+}
+
+/**
+ * The sample set has no alarms, so without these the Alarms list would be empty and the Time Suite bar (which shows the
+ * next alarm by default) would never appear. Their times are hours after `nowMs` (the audit clock), in the current time
+ * zone, so none rings during an audit run; auditSchedule.ts verifies that for the whole run.
+ */
+export function fixtureAlarms(nowMs: number, today: string): Array<[string, Record<string, unknown>]> {
+  const at = (hours: number) => {
+    const date = new Date(nowMs + hours * 3600_000);
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  };
+  const alarm = (time: string, extra: Record<string, unknown> = {}) => ({
+    time, profile: 'Workday', enabled: true, scheduleType: 'recurring', repeatDays: [0, 1, 2, 3, 4, 5, 6], scheduleDate: null,
+    ringtone: 'sunrise_harp', volume: 80, vibrate: true, challenge: 'none', volumeRampSec: 0, snoozeMin: 9, maxSnoozes: 3,
+    skipNext: false, ...extra,
+  });
+  return [
+    ['Wake up', alarm(at(4))],
+    ['Weekday start', alarm(at(5), { repeatDays: [1, 2, 3, 4, 5], notes: 'Leave by eight for the train' })],
+    ['Weekend lie-in', alarm(at(7), { repeatDays: [0, 6], profile: 'Weekend' })],
+    ['Medication', alarm(at(9), { challenge: 'math' })],
+    ['Pick up the children from school', alarm(at(11), { repeatDays: [1, 2, 3, 4, 5] })],
+    ['Evening walk', alarm(at(13))],
+    ['Bin day', alarm(at(15), { repeatDays: [2] })],
+    ['Old shift alarm', alarm(at(17), { enabled: false })],
+    ['Night shift', alarm(at(19), { enabled: false, repeatDays: [0, 3, 4] })],
+    ['Dentist', alarm(at(20), { scheduleType: 'once', repeatDays: [], scheduleDate: shiftDate(today, 1) })],
+  ];
 }
 
 export function densify(records: SampleRecord[], today: string, copies: number): SampleRecord[] {
@@ -94,40 +128,25 @@ async function main() {
   const settings = await getOrInitSettings();
   await db.settings.put({ ...settings, onboardingCompleted: true, weatherEnabled: false });
   await seedSampleData(today);
-  // The sample set has no alarms, so without these the Alarms list would be empty and the Time Suite bar (which shows
-  // the next alarm by default) would never appear. Times are hours away from now, so none rings during an audit run.
   const { createRecord } = await import('../src/core/repository');
-  const at = (hours: number) => {
-    const date = new Date(Date.now() + hours * 3600_000);
-    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-  };
-  const alarm = (time: string, extra: Record<string, unknown> = {}) => ({
-    time, profile: 'Workday', enabled: true, scheduleType: 'recurring', repeatDays: [0, 1, 2, 3, 4, 5, 6], scheduleDate: null,
-    ringtone: 'sunrise_harp', volume: 80, vibrate: true, challenge: 'none', volumeRampSec: 0, snoozeMin: 9, maxSnoozes: 3,
-    skipNext: false, ...extra,
-  });
-  const alarms: Array<[string, Record<string, unknown>]> = [
-    ['Wake up', alarm(at(4))],
-    ['Weekday start', alarm(at(5), { repeatDays: [1, 2, 3, 4, 5], notes: 'Leave by eight for the train' })],
-    ['Weekend lie-in', alarm(at(7), { repeatDays: [0, 6], profile: 'Weekend' })],
-    ['Medication', alarm(at(9), { challenge: 'math' })],
-    ['Pick up the children from school', alarm(at(11), { repeatDays: [1, 2, 3, 4, 5] })],
-    ['Evening walk', alarm(at(13))],
-    ['Bin day', alarm(at(15), { repeatDays: [2] })],
-    ['Old shift alarm', alarm(at(17), { enabled: false })],
-    ['Night shift', alarm(at(19), { enabled: false, repeatDays: [0, 3, 4] })],
-    ['Dentist', alarm(at(20), { scheduleType: 'once', repeatDays: [], scheduleDate: shiftDate(today, 1) })],
-  ];
-  for (const [title, payload] of alarms) await createRecord('alarm', title, payload);
-  const records = densify((await db.records.toArray()) as unknown as SampleRecord[], today, copies);
-  const storedSettings = await db.settings.get('app-settings');
+  for (const [title, payload] of fixtureAlarms(Date.now(), today)) await createRecord('alarm', title, payload);
+  const dense = densify((await db.records.toArray()) as unknown as SampleRecord[], today, copies);
+  // The audit's clock starts now (this process runs on the same controlled clock as the pages).
+  const { quietFixture } = await import('./lib/auditSchedule');
+  const quiet = quietFixture(dense, (await db.settings.get('app-settings')) as unknown as Record<string, unknown>, Date.now());
+  const records = quiet.records;
+  const storedSettings = quiet.settings;
   writeFileSync(out, JSON.stringify({
     today, views: Object.keys(PHONE_MODULE_MATRIX), settingsModules: LAYOUT_MODULES.map(module => module.id),
+    // The run's quiet window: no sample record's notification is due in it (verified by the generator, checked by the audit).
+    clock: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, startedAt: new Date().toISOString(), quietFromMs: quiet.window.fromMs,
+      quietUntilMs: quiet.window.untilMs, quietFrom: quiet.window.from, quietUntil: quiet.window.until, moves: quiet.moves,
+      lastDueBefore: quiet.lastBefore, firstDueAfter: quiet.firstAfter },
     // Create actions (their default placement is the floating button), for the audit's create workflow.
     createActions: ACTION_REGISTRY.filter(action => action.defaultPlacement === 'fab').map(action => action.id),
     settings: storedSettings, records,
   }, null, 1));
-  console.log(`Wrote ${records.length} synthetic records for ${today} to ${out}`);
+  console.log(`Wrote ${records.length} synthetic records for ${today} to ${out}; quiet from ${quiet.window.from} to ${quiet.window.until}${quiet.moves.length ? ` (moved: ${quiet.moves.map(move => `${move.what} ${move.from} → ${move.to}`).join(', ')})` : ''}`);
 }
 
 const invokedDirectly = Boolean(process.argv[1]) && /interaction-audit-fixture\.ts$/.test(process.argv[1].replace(/\\/g, '/'));

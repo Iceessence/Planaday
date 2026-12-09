@@ -19,7 +19,7 @@ import {
 import { useApp } from '../../core/AppContext';
 import { createId } from '../../core/db';
 import { createRecord, updateRecord } from '../../core/repository';
-import { completeActionAtomically, minutesToTime } from '../../core/planActions';
+import { completeWithFeedback, minutesToTime } from '../../core/planActions';
 import { formatTimeDisplay } from '../../core/temporal';
 import { ALARM_RINGTONES } from '../../core/audio';
 import { computeNextAlarmTrigger, normalizeAlarmPayload } from '../../core/alarmSchedule';
@@ -969,7 +969,7 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                             <input
                               type="checkbox"
                               checked={t.status === 'done'}
-                              onChange={() => void completeActionAtomically(t.id, { completedDateIso: logicalToday })}
+                              onChange={() => void completeWithFeedback(t, logicalToday, pushToast)}
                             />
                             <span>{t.title}</span>
                           </label>
@@ -999,7 +999,7 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                             <button
                               type="button"
                               className="dp-btn dp-btn-primary dp-btn-sm"
-                              onClick={() => void completeActionAtomically(c.id, { completedDateIso: logicalToday })}
+                              onClick={() => void completeWithFeedback(c, logicalToday, pushToast)}
                             >
                               <Check size={12} /> Done
                             </button>

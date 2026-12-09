@@ -4,6 +4,8 @@ import { evaluateAutomations } from './automations';
 import { completeChore, logicalTodayFor, type ChoreActionResult } from './choreActions';
 import { choreCompletionDateForView } from './choreEngine';
 import { addDaysIso } from './temporal';
+import { completionKindOf, completionToast, newOperationId } from './completionFeedback';
+import type { ToastOptions } from './toastManager';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -223,6 +225,26 @@ export async function completeActionAtomically(
       operationId: options.operationId,
     }).catch(() => undefined);
   }
+}
+
+/**
+ * Prompt 2.4.1A4 (D-A4-005): completes (or reopens) a task, chore or linked calendar block and reports it the way every
+ * completion does: "Task completed" with an Undo bound to exactly this action, merged with completions in quick
+ * succession ("3 tasks completed"). A control that only called completeActionAtomically said nothing, and its undo
+ * entry, which no notification claimed, broke the merged Undo of the completions around it.
+ */
+export async function completeWithFeedback(
+  record: { id: string; type?: string; status?: string },
+  completedDateIso: string,
+  pushToast: (message: string, options?: ToastOptions) => unknown,
+  describeFailure: (result: ChoreActionResult) => string = () => 'Could not complete this item. Try again.',
+): Promise<void> {
+  const operationId = newOperationId();
+  const completing = record.type === 'chore' || record.status !== 'done';
+  const result = await completeActionAtomically(record.id, { completedDateIso, operationId });
+  if (result && !result.ok) { pushToast(describeFailure(result), { tone: 'warn' }); return; }
+  const feedback = completionToast(completionKindOf(record.type), completing, operationId);
+  pushToast(feedback.message, feedback.options);
 }
 
 export type RecurringEditScope = 'this' | 'following' | 'series';

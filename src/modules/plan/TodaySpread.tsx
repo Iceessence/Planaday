@@ -40,6 +40,7 @@ import { availableTaskGaps, calendarDayAvailability, plannerClock, planningWindo
 import {
   calendarBlockDuration,
   completeActionAtomically,
+  completeWithFeedback,
   minutesToTime,
   timeToMinutes,
 } from '../../core/planActions';
@@ -761,7 +762,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                 <input
                   type="checkbox"
                   checked={t.status === 'done'}
-                  onChange={() => void completeActionAtomically(t.id, { completedDateIso: activeDate })}
+                  onChange={() => void completeWithFeedback(t, activeDate, pushToast, describeActionFailure)}
                 />
                 <span style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>{t.title}</span>
               </label>
@@ -2314,7 +2315,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                           type="checkbox"
                           aria-label={`Mark "${t.title}" ${t.status === 'done' ? 'incomplete' : 'complete'}`}
                           checked={t.status === 'done'}
-                          onChange={() => void completeActionAtomically(t.id, { completedDateIso: activeDate })}
+                          onChange={() => void completeWithFeedback(t, activeDate, pushToast, describeActionFailure)}
                         />
                         {editingTaskId === `top:${t.id}` ? (
                           <div className="dp-row" style={{ flex: 1, gap: 4 }}>
@@ -2363,7 +2364,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                               } else if (mp.taskTitleClickAction === 'open_details') {
                                 setInspectedRecordId(t.id);
                               } else {
-                                void completeActionAtomically(t.id, { completedDateIso: activeDate });
+                                void completeWithFeedback(t, activeDate, pushToast, describeActionFailure);
                               }
                             }}
                           >

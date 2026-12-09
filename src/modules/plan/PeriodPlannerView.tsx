@@ -13,7 +13,7 @@ import {
   getMonthCalendarGrid,
   getWeekDateRange,
 } from '../../core/periodSpreads';
-import { completeActionAtomically, findFreeTimeGaps, minutesToTime } from '../../core/planActions';
+import { completeWithFeedback, findFreeTimeGaps, minutesToTime } from '../../core/planActions';
 import { formatCents } from '../../core/receiptMoney';
 import { createRecord, updateRecord } from '../../core/repository';
 import { addDaysIso, formatDateLocalized } from '../../core/temporal';
@@ -504,7 +504,7 @@ export const PeriodPlannerView: React.FC = () => {
                           type="checkbox"
                           aria-label={`Complete task ${t.title}`}
                           checked={t.status === 'done'}
-                          onChange={() => void completeActionAtomically(t.id, { completedDateIso: d })}
+                          onChange={() => void completeWithFeedback(t, d, pushToast)}
                         />
                         <button
                           type="button"
@@ -696,7 +696,7 @@ export const PeriodPlannerView: React.FC = () => {
                   {selectedDaySnapshot.tasksDo.map((t) => (
                     <div key={t.id} className="dp-between" style={{ fontSize: '0.82rem' }}>
                       <label className="dp-row" style={{ gap: 5 }}>
-                        <input type="checkbox" checked={t.status === 'done'} onChange={() => void completeActionAtomically(t.id, { completedDateIso: selectedDaySnapshot.dateIso })} />
+                        <input type="checkbox" checked={t.status === 'done'} onChange={() => void completeWithFeedback(t, selectedDaySnapshot.dateIso, pushToast)} />
                         <span style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>{t.title}</span>
                       </label>
                       <button type="button" className="dp-icon-btn" aria-label={`Inspect ${t.title}`} onClick={() => setInspectedRecordId(t.id)}><Eye size={12} /></button>

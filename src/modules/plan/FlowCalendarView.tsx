@@ -29,7 +29,7 @@ import { expandRecurrenceDates, previewNextOccurrences } from '../../core/recurr
 import {
   applyRecurringEventDelete,
   applyRecurringEventEdit,
-  completeActionAtomically,
+  completeWithFeedback,
   layoutDayEvents,
   minutesToTime,
   scheduleActionOnCalendar,
@@ -1685,7 +1685,7 @@ export const FlowCalendarView: React.FC = () => {
                                 type="checkbox"
                                 checked={pos.event.status === 'done'}
                                 onClick={(e) => e.stopPropagation()}
-                                onChange={() => void completeActionAtomically(pos.event.id, { completedDateIso: d })}
+                                onChange={() => void completeWithFeedback(pos.event, d, pushToast)}
                               />
                             )}
                           </div>

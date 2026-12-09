@@ -45,7 +45,9 @@ generates the fixture in that zone instead of the computer's; CI runners use UTC
 switched on, two off, set hours away so none rings during a run). The sample alarm the workflow saves is set 12 hours
 ahead for the same reason. Each record is copied twelve times, for 314
 records. The copies make every list long enough to scroll. The alarms make the Alarms list long and make the Time
-Suite bar show the next alarm. Modules without sample records show their empty states.
+Suite bar show the next alarm. Modules without sample records show their empty states. From 5.1.12 every
+time-sensitive record is placed relative to the audit's clock, so none of their notifications comes due during a run
+([time-independent sample data](#time-independent-sample-data-and-notifications-5112-prompt-241a4)).
 
 ### Page probes (every routed view, every configuration)
 
@@ -261,7 +263,8 @@ store layout in fake IndexedDB.
 `--clock <ISO instant>` shifts `Date` in every page and in the fixture generator. Without an offset, the time is
 resolved in the `--timezone` zone, with daylight-saving gaps and repeats handled. A run can then start at a chosen
 moment and run at the real rate. For example, `--clock 2026-12-08T06:58:30 --timezone America/Los_Angeles` crosses
-07:00 on purpose. The report records `clock: { offsetMs, startedAt }`.
+07:00 on purpose. The report records `clock: { offsetMs, startedAt }`. From 5.1.12, without `--clock` the pages start
+at 14:00 on the run day (`--clock now` keeps the real time), and the fixture is made for that start.
 
 The shift covers `Date` only (see [known issues](KNOWN_ISSUES.md)). The unit tests in
 `tests/timeDeterminism241A2.test.ts` (11 tests) cover these cases with a pinned time zone and no wall clock:
@@ -350,6 +353,161 @@ workflow configurations, and `@alarm-ring` rang a planted alarm in all five layo
 view runs and findings match the local run. The check total is 44 lower: as in earlier releases, check counts differ
 slightly between the Linux runner and the development computer. Per-configuration counts were not compared.
 
+## Time-independent sample data and notifications (5.1.12, Prompt 2.4.1A4)
+
+**Owner authorization.** On December 9, 2026 the owner authorized a narrow correction of the protected audit
+infrastructure for [D-A4-001](DEFECT_INVENTORY.md#d-a4-001-the-interaction-audits-result-depended-on-the-time-of-day-sample-reminders-came-due-during-the-run).
+The authorization covers the test-environment defect and stronger notification checks only. It does not allow
+weakening the audit, an obstruction check, a release gate, capability protection, a behavioral contract, a test or a
+notification requirement. Nothing was weakened:
+
+- Toasts are not ignored anywhere, and notifications stay on.
+- No control, configuration, view or shard was removed or skipped.
+- No threshold or timeout was changed.
+- Every obstruction, clearance and ringing-alarm check is unchanged.
+
+### Audit test time and quiet window
+
+- **Test time.** The pages start at **14:00 on the run day** in the `--timezone` zone (`AUDIT_TEST_TIME`, on the
+  controlled clock above). `--clock <instant>` chooses another start, and `--clock now` keeps the real time. A run gives
+  the same result whatever the hour it is started at.
+- **Placement relative to the clock.** The fixture generator places the time-sensitive sample records relative to the
+  clock ([`scripts/lib/auditSchedule.ts`](../../scripts/lib/auditSchedule.ts)). It replays the application's per-minute
+  notification check for every record: event reminders (recurring events included), the chore digest, chore reminders,
+  alarms, medications, timers and automations.
+  - The timed events move as one block, and the digest and each chore reminder time move, by the nearest quarter-hour
+    that keeps every event on its day.
+  - Nothing then comes due from 2 minutes before the start to 3 hours after (the quiet window). A shard takes about
+    10 minutes.
+  - At 14:00 nothing moves.
+- **Refusals.** The generator refuses to write a fixture with anything still due in the window, and names the record.
+  The fixture records its window. The audit refuses a fixture without one (made before 5.1.12), or one made for a
+  start outside it.
+- **The report.** It records `fixtureClock`: the window, what moved and by how much, and the nearest sample
+  notification before and after the run.
+
+**Time-dependent fixture records** (inventory, December 9, 2026):
+
+| Source | Times in the fixture | How it is kept out of a run |
+|---|---|---|
+| Calendar events (sample and copies) | 08:30, 10:00 and 45-minute steps; some on other days | Moved as one block by quarter-hours; reminders replayed per minute |
+| Chore digest | 09:00 (settings) | Moved by quarter-hours |
+| Chore reminder times | none in the sample set | Moved one by one when present |
+| Alarms | 4 to 20 hours after the start (`fixtureAlarms`) | Placed from the clock; verified |
+| Medications, timers, automations | none in the sample set | Refused when due in the window |
+| Workflow samples (alarm, timer) | 12 hours ahead; 25-minute timer | Created during the run; removed by cleanup |
+| Deliberate ringing and notification stages | the next whole minute | Planted on purpose; removed and verified |
+
+**Convention for new sample records.** A sample record that can show a notification must be scheduled through the
+generator, never at a fixed time of day without placement. Add its notification rule to
+`fixtureNotificationsBetween()` when it is a new kind. `tests/interactionAuditSchedule241A4.test.ts` fails when any
+sample record is due in the quiet window at one of 18 instants, which include reminder times, 07:00, midnight and four
+daylight-saving cases.
+
+### Notification ledger
+
+Every page records each in-app notification it shows, and each change of its text, in session storage
+(`NOTIFICATION_RECORDER` in [`scripts/lib/notificationProbe.mjs`](../../scripts/lib/notificationProbe.mjs)). The audit
+reads the ledger after each step:
+
+- After start-up, every view, shell surface, Settings page and section, and module settings page: **any** notification
+  is an `unexpected-notification` finding. The sample data produces none during a run, so whatever shows is either a
+  fixture that came due or a defect.
+- After each interaction workflow: a timed notification (a reminder, alarm, chore or timer, marked 🔔 or 🌙) is an
+  `unexpected-notification` finding. The workflow's own results (saved, undone, deleted) are expected. The audit then
+  dismisses what is left with each notification's own ✕, as a person would, and requires none to remain
+  (`notification-not-dismissible`, `notification-cleanup-incomplete`).
+- During `@alarm-ring`: only the planted alarm's own notification is expected.
+
+### Notification stage (Prompt 2.4.1A4)
+
+`@notifications` creates every kind of in-app notification on purpose and checks each one where people meet it. It
+runs in seven configurations that cover the five presentations at phone, tablet and desktop widths:
+
+- `phone@412x915:bottom`
+- `phone@360x740:topbar:nobar`
+- `simple@412x915:bottom`
+- `advanced@768x1024:bottom`
+- `advanced@1024x768:topbar`
+- `game_menu@1280x800:bottom`
+- `computer@1920x1080:topbar`
+
+Every probe (`probeNotifications`) checks:
+
+| Check | Finding |
+|---|---|
+| At most 1 routine and 1 alert notification on Phone; at most 2 elsewhere | `notifications-unbounded` |
+| Announced by a status or alert region; danger by an alert | `notification-not-announced` |
+| A labelled dismiss button | `notification-no-dismiss` |
+| On screen | `notification-offscreen` |
+| Each of its own buttons can be pressed | `notification-control-covered` |
+| It covers no pinned control: the floating button, navigation, mini player, Time Suite bar, top bar | `notification-covers-control` |
+| It covers no action of an open dialog or sheet (Save, Cancel, Dismiss, Snooze) | `notification-covers-dialog-action` |
+| It does not cover the field being typed in | `notification-covers-input` |
+
+Content scrolled under a notification is reported as temporary, not as a finding: a notification leaves by itself
+within 9 seconds and can be dismissed at once.
+
+The stage:
+
+1. **Plants** an alarm, an event reminder, a chore reminder and a running timer, all due at the next whole minute
+   (marked "Audit notification"). It also plants an event whose reminder comes a minute later. Each event starts 15
+   minutes after its reminder, on the next day when that is after midnight, as a person's would. If the audit's clock
+   is in the hour the clocks repeat, the minute moves past it, so every planted time names one instant. Then the stage
+   sets the page clock just before that minute and restarts the app on Tasks.
+2. **Ringing alarm.** Checks that the ringing dialog's Dismiss and Snooze are not covered by the notifications above
+   it, probes, and dismisses the alarm.
+3. **Event, chore and timer notifications.** Each must be an alert. Each is probed and dismissed with its own ✕.
+4. **Completions in quick succession**, in Tasks and then in Today. The stage opens each view by its address and checks
+   by the page title that it shows; the app changes views without changing the address, and dismissing the alarm opens
+   Today. It completes three tasks 150 ms apart. There must be one notification with the count, and its Undo must
+   reopen exactly those three. The notification must leave by itself within 11 seconds.
+5. **An error.** Imports a file that is not a layout profile: a critical danger notification, probed. Importing it
+   again must update that notification, not add a second (`notification-repeated`).
+6. **Negative controls** (the checks must still fail):
+   - the notification is placed over the lowest pinned control, and the probe must report it;
+   - it is made to cover the window, and the bottom-obstruction check must report the notification by name.
+7. **The editor.** Opens the task editor with the on-screen keyboard emulated, and waits there for the second reminder.
+   The probe checks the focused field and the sheet actions, and the overlay check checks the sheet's actions.
+8. **Cleanup.** Resets the clock, removes every planted record, and dismisses every notification. Nothing may remain.
+
+Missing steps are findings too (`notification-stage-incomplete`, `notification-not-shown`, `notification-no-undo`,
+`notification-undo-incomplete`, `notification-not-coalesced`, `notification-did-not-expire`,
+`notification-negative-control`, `notification-repeated`).
+
+The stage found four application defects, all fixed in 5.1.12:
+
+- [D-A4-003](DEFECT_INVENTORY.md#d-a4-003-a-notification-shown-over-an-open-dialog-or-sheet-could-not-be-dismissed-or-undone):
+  a notification over an open dialog could not be dismissed or undone;
+- [D-A4-004](DEFECT_INVENTORY.md#d-a4-004-with-the-on-screen-keyboard-open-a-notification-could-cover-the-field-being-typed-in):
+  with the keyboard open, a notification could cover the field being typed in;
+- [D-A4-005](DEFECT_INVENTORY.md#d-a4-005-some-completion-controls-completed-silently-and-broke-the-merged-undo-of-the-completions-around-them):
+  some completion controls completed silently and broke the merged Undo of the completions around them;
+- [D-A4-006](DEFECT_INVENTORY.md#d-a4-006-event-and-chore-reminders-due-at-the-first-minute-of-a-day-never-came-and-event-reminders-around-midnight-and-clock-changes-were-missed):
+  run with its clock at 23:59, reminders due at 00:00 never came.
+
+### Verification
+
+- **Unit tests.** `tests/interactionAuditSchedule241A4.test.ts` (24) covers the schedule, the quiet window and the
+  refusals at 18 instants. `tests/notificationUsability241A4.test.tsx` (9) covers D-A4-003 to D-A4-005, the ledger
+  and the cleanup. `tests/eventReminders241A4.test.ts` (9) covers D-A4-006.
+- **Before and after.** At the six reminder times from 08:14:40 to 11:59:40 UTC, the audit before the correction failed
+  every run and the corrected audit passed every run. It also passed at 06:59:30, at 00:00:30 and on both clock-change
+  days. At 23:59 it found D-A4-006. The table is in
+  [D-A4-001](DEFECT_INVENTORY.md#d-a4-001-the-interaction-audits-result-depended-on-the-time-of-day-sample-reminders-came-due-during-the-run).
+- **The stage on the 5.1.12 source.** The seven notification configurations, with `--views tasks`, passed with 0
+  findings (110 view runs, 1,966–1,968 checks each) at:
+  - 14:00 UTC;
+  - 23:58:30 and 23:59:00 UTC (reminders at 23:59 for an event after midnight, and at 00:00);
+  - Los Angeles 01:20 in the repeated hour (the stage moved its minute to 02:00);
+  - Berlin 01:59:30 across the skipped hour.
+
+  In each: the alarm rang; the event, chore and timer notifications came and were dismissed. Three completions gave
+  "3 tasks completed" in Tasks and in Today, and Undo reopened exactly those three. The repeated error showed once.
+  Both negative controls fired. The editor reminder came with the keyboard up, and cleanup left nothing.
+- **Negative controls.** A fixture made the old way with a forged quiet window failed with 13 findings. The pre-fix
+  build failed the stage with 25. Each is described in D-A4-001.
+
 ## Not exercised
 
 - Native Android keyboard, IME composition, predictive Back animation, notification permissions and app lifecycle
@@ -364,6 +522,14 @@ slightly between the Linux runner and the development computer. Per-configuratio
   tests for the shared repository and for the modules listed above, not for every module.
 - Integrations with a live service. The audit runs offline.
 - Every combination of presentation, size, bar and state. The matrix is risk-based and Phone-first.
+- A warning-tone notification generated in the browser. A warning is a routine notification with a status role; only
+  its colour differs. It uses the same stack, limit and placement as the routine notifications the stage generates and
+  probes ("Alarm dismissed…", "Undone: …"). No warning can be triggered reliably offline. A toast manager test checks
+  that a warning is not merged into a success count.
+- Medication reminders and scheduled automations in the stage. The sample data has none; the schedule tests refuse a
+  fixture with one due during a run, and D-A4-006 covers their day as of the check.
+- Operating-system notifications drawn by Android or Windows. They cannot cover the page; the Time Suite bar, their
+  in-app counterpart, is protected in the stage. Physical-device testing is pending.
 
 ## Results
 
