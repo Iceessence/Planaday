@@ -60,6 +60,8 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-M1-002 | Software Updates rendered a third time after opening | Settings → Software Updates | All | S4 | Fixed |
 | D-A2-001 | An alarm set inside the hour skipped by a daylight-saving change did not ring in the app that day | Alarms (in-app ringing check) | All | S3 | Fixed |
 | D-A2-002 | The push CI of every records commit after a promotion failed its capability gate | Release policy gate (CI) | Not applicable | S4 | Fixed; takes effect when 5.1.10 is the Verified baseline |
+| D-A2-003 | Automatic installation is skipped when Software Updates opens during start-up | Software Updates (Windows) | All | S3 | Fixed in 5.1.11 |
+| D-A3-001 | The Windows CI job failed a scale budget when other test files loaded the runner | CI test jobs | Not applicable | S4 | Fixed in the 5.1.11 release source |
 
 ## Entries
 
@@ -721,3 +723,27 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   The fixed sources pass all 21.
 - **Status:** Fixed in 5.1.11. Packaged Windows acceptance on isolated profiles is recorded in
   [testing](TESTING_AND_VERIFICATION.md#prompt-241a3-verification).
+
+### D-A3-001 The Windows CI job failed a scale budget when other test files loaded the runner
+
+- **Where:** CI, `windows-tests` job of `build-apps.yml`; test `tests/chorePerformance.test.ts` (10,000 chores, 6 s
+  wall-clock budget). The application is not affected.
+- **Found:** Push CI of the 5.1.11 source commit `00ca845`
+  ([run 48213698389](https://github.com/Iceessence/Planaday/actions/runs/48213698389)): the timed section measured
+  6,133.6 ms. The other 9 jobs passed.
+- **Evidence:**
+  - None of the code under test changed. Locally the same case takes 1.8–2.3 s.
+  - In the 11 earlier Windows runs, the whole case (generation and timed section) took 2,200–7,542 ms.
+  - In this run every unchanged file took a median of 1.42 times as long as in the 5.1.10 run. The suite now has five more files.
+  - None of the new A3 tests ran at the same time: the last finished 40 seconds before the chore test started. Other jsdom files did run beside it.
+- **Root cause:** The budget measures wall-clock time while Vitest runs other test files in parallel on a shared
+  4-processor runner, so the result depends on the runner's load as much as on the code.
+- **Severity and impact:** S4. The release candidate failed a required job; nothing was published.
+- **Correction:** Prompt 2.4.1A3. CI now runs the complete suite in two parts
+  ([`scripts/ci/run-test-suite.mjs`](../../scripts/ci/run-test-suite.mjs)):
+  - every file except the six scale budgets, in parallel;
+  - then those six alone, one file at a time.
+
+  Together they are exactly the suite of `npm test`. No budget, assertion, timeout or Vitest setting changed. The job was not rerun to get a pass.
+- **Regression test:** `tests/ciSuiteSplit241A3.test.ts` checks that both CI test jobs use the runner. It also checks that part 1 excludes exactly the listed files, part 2 runs exactly them, and each file measures a wall-clock budget. The release preflight refuses a test job that no longer runs the complete suite, with a negative control in `tests/releaseEngineering110g.test.ts`.
+- **Status:** Fixed in the 5.1.11 release source.

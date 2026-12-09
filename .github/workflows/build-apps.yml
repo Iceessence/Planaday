@@ -84,11 +84,13 @@ jobs:
           node-version: "24"
           cache: npm
 
+      # Prompt 2.4.1A3 (D-A3-001): the complete suite runs in two parts, the scale budgets alone after the rest, so a
+      # wall-clock budget measures the code and not other test files on the runner (scripts/ci/run-test-suite.mjs).
       - name: Typecheck and run the complete suite on Linux
         run: |
           npm ci
           npm run typecheck
-          npm test
+          node scripts/ci/run-test-suite.mjs
 
       # Prompt 2.4.1A2 (safeguards): the feature registry validates, its generated documents are not stale, and no new
       # action, setting or widget arrives without a registered feature (scripts/features/feature-tools.ts).
@@ -428,7 +430,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run typecheck
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm test
+          # Prompt 2.4.1A3 (D-A3-001): the complete suite in two parts, the scale budgets alone after the rest.
+          node scripts/ci/run-test-suite.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   windows-helper-tests:

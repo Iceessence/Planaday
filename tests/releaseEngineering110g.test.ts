@@ -243,6 +243,7 @@ describe('Prompt 1.10G release preflight', () => {
     ['a Linux job without the features check (Prompt 2.4.1A3)', (d: string) => edit(d, '.github/workflows/build-apps.yml', s => s.replace('run: npm run features -- check', 'run: echo skipped')), /must run npm run features -- check/],
     ['a Linux job without the controlled mutations (Prompt 2.4.1A3)', (d: string) => edit(d, '.github/workflows/build-apps.yml', s => s.replace('run: npm run features -- mutate --jobs 4', '# run: npm run features -- mutate --jobs 4')), /must run npm run features -- mutate/],
     ['the mutations moved out of the Linux job (Prompt 2.4.1A3)', (d: string) => edit(d, '.github/workflows/build-apps.yml', s => s.replace(/\n {6}- name: Kill every controlled mutant[^\n]*\n {8}run: npm run features -- mutate --jobs 4\r?\n/, '\n').replace(/\n {2}capability-gate:\r?\n/, '\n  extra-mutations:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm run features -- mutate --jobs 4\n  capability-gate:\n')), /must run npm run features -- mutate/],
+    ['a Windows job that no longer runs the complete suite (Prompt 2.4.1A3)', (d: string) => edit(d, '.github/workflows/build-apps.yml', s => s.replace(/\n {10}node scripts\/ci\/run-test-suite\.mjs\r?\n {10}if \(\$LASTEXITCODE/, '\n          npx vitest run tests/choreEngine.test.ts\n          if ($LASTEXITCODE')), /windows-tests job of build-apps\.yml must run the complete suite/],
   ])('refuses %s', (_what, mutate, message) => {
     const dir = copy();
     try {

@@ -75,6 +75,15 @@ export function checkRepository(root = ROOT) {
   for (const step of ['npm run features -- check', 'npm run features -- mutate']) {
     if (!runs.some(run => run.startsWith(step))) problems.push(`The linux-tests job of build-apps.yml must run ${step}.`);
   }
+  // Prompt 2.4.1A3 (D-A3-001): both test jobs run the complete suite, directly or through the two-part runner.
+  const appsWorkflow = read('.github/workflows/build-apps.yml').replace(/\r\n/g, '\n');
+  for (const job of ['linux-tests', 'windows-tests']) {
+    const body = new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][\\w-]*:\\n)`, 'm').exec(appsWorkflow)?.[1] ?? '';
+    const lines = body.split('\n').map(line => line.trim().replace(/^run:\s*/, ''));
+    if (!lines.some(line => line === 'node scripts/ci/run-test-suite.mjs' || line === 'npm test')) {
+      problems.push(`The ${job} job of build-apps.yml must run the complete suite (node scripts/ci/run-test-suite.mjs or npm test).`);
+    }
+  }
   const docker = read('.github/workflows/docker-publish.yml');
   for (const label of config.server?.labels ?? []) if (!docker.includes(label)) problems.push(`The Docker workflow does not set the ${label} label.`);
   const dockerfile = read('Dockerfile');
