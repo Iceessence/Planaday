@@ -1,0 +1,33 @@
+{
+ "format": 1,
+ "environment": {
+  "platform": "linux",
+  "browser": "Chrome/159.0.8154.6"
+ },
+ "commit": "6eda1c7925d0340b8a7cf0f6f00389403ea811f4",
+ "run": "48451859845",
+ "capturedAt": "2026-12-10T01:57:01.225Z",
+ "configs": [
+  "phone@390x844:bottom",
+  "phone@360x740:bottom:150",
+  "phone@320x640:topbar:200",
+  "phone@844x390:bottom",
+  "simple@1280x800:bottom",
+  "advanced@1280x800:bottom",
+  "advanced@768x1024:bottom",
+  "game_menu@1920x1080:bottom",
+  "computer@1440x900:bottom",
+  "computer@2560x1440:bottom",
+  "phone@390x844:bottom:dark",
+  "computer@1440x900:bottom:dark",
+  "phone@390x844:bottom:empty",
+  "computer@1440x900:bottom:empty",
+  "phone@412x457:bottom",
+  "computer@960x1080:bottom",
+  "phone@390x844:bottom:long",
+  "computer@1440x900:bottom:long"
+ ],
+ "fingerprint": {
+  "columns": 32
+ }
+}

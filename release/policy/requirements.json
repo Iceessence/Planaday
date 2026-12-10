@@ -441,33 +441,57 @@
       "title": "Checkpoint AD — Module-specific UI/UX design contracts",
       "source": "Original 2.4.1A, checkpoint AD",
       "stage": "2.4.1A5",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.12: the design system records per-presentation contracts and compositions; no view has its own design contract, and nothing records a view’s purpose, workflows or primary action.",
+      "acceptance": "As assigned in Prompt 2.4.1A5 (a versioned contract for every routed view: purpose, users, workflows, hierarchy, navigation, density, composition, primary action, specialized surfaces and states; resolved for all seven presentations with honest status; Minimalist and Custom planned).",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/moduleDesignContracts.ts",
+        "src/core/registry/moduleDesign.ts",
+        "scripts/policy/capability-gate.mjs",
+        "tests/designContracts241A5.test.ts",
+        "docs/development-program/DESIGN_INTEGRITY.md"
+      ],
+      "notes": "62 contracts, version 1 each. Live statuses come only from the redesign ledger; Minimalist and Custom resolve as planned for 2.5 and 2.6. The capability manifest records each contract’s digest and the gate refuses an unversioned change, a lower version or a removal. Rules contract.complete, contract.versioned and presentation.status-honest with negative controls."
     },
     {
       "id": "CP-AE",
       "title": "Checkpoint AE — Mandatory feature integration design review",
       "source": "Original 2.4.1A, checkpoint AE",
       "stage": "2.4.1A5",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.12: features carry presentation plans; nothing requires inspecting the screens a new element joins, alternatives or owner review before placement.",
+      "acceptance": "As assigned in Prompt 2.4.1A5 (inspection before placement, the twelve classifications, a per-presentation plan with every field, multiple alternatives, owner review of material deviations).",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/featureRegistry.ts",
+        "scripts/features/integration-review.ts",
+        "scripts/features/feature-tools.ts",
+        "tests/integrationReview241A5.test.ts",
+        "docs/development-program/DESIGN_INTEGRITY.md",
+        "docs/development-program/FEATURE_ARCHITECTURE.md"
+      ],
+      "notes": "25 features classified. npm run features -- check requires a complete integration review for every feature new or changed since the Verified baseline (0 in 5.1.13), and refuses visible persistent configuration without approved owner review, essential actions in Settings or the background, and material changes without owner approval. Rule feature.integration-review."
     },
     {
       "id": "CP-AF",
       "title": "Checkpoint AF — Permanent UI design-system enforcement",
       "source": "Original 2.4.1A, checkpoint AF",
       "stage": "2.4.1A5",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.12: the interaction audit checks clearance, overlays and obstruction; nothing checks names, handlers, focus, targets, contrast, clipping, duplicates, headings, empty states, configuration on module screens or raw colours.",
+      "acceptance": "As assigned in Prompt 2.4.1A5 (anti-pattern detection, documented exceptions for specialized surfaces, density reviewed not scored, configuration clutter, theme and state consistency, tokens).",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/designRules.ts",
+        "scripts/design-audit.mjs",
+        "scripts/lib/designProbe.mjs",
+        "scripts/lib/auditHarness.mjs",
+        "scripts/design/design-lint.mjs",
+        "release/design/token-ledger.json",
+        "release/design/exceptions.json",
+        "tests/designProbe241A5.test.ts",
+        "tests/designLint241A5.test.ts",
+        "docs/development-program/DESIGN_INTEGRITY.md"
+      ],
+      "notes": "26 rules (16 gate, 9 ratchet, 1 review); the capability gate refuses a weakened or removed rule. The design audit runs every routed view in 18 configurations in CI and injects one fault per runtime and reference rule (40 in two configurations), failing unless each is detected. Known ratchet findings are recorded with their redesign batch. Raw colours are held at 399 in 45 files and allowed only in tokens.css."
     },
     {
       "id": "CP-AG",
@@ -485,11 +509,22 @@
       "title": "Checkpoint AH — Permanent visual design baselines and regression review",
       "source": "Original 2.4.1A, checkpoint AH",
       "stage": "2.4.1A5",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.12: the 5.1.6 and 5.1.7 captures exist as evidence only; nothing compares screens with a reference or protects references.",
+      "acceptance": "As assigned in Prompt 2.4.1A5 (reference categories, representative states, structural and perceptual comparison in a controlled environment with documented tolerances, intentional versus accidental change, no automatic regeneration, change records with candidate identity, owner approval of material departures, preserved evidence; detection of overflow, obscured actions, unexpected screenshot changes, invalid tokens and placements and unauthorized baseline replacement).",
+      "status": "verified",
+      "evidence": [
+        "scripts/design/visual-gate.mjs",
+        "scripts/design/merge-capture.mjs",
+        "scripts/policy/policy-gate.mjs",
+        "release/visual/policy.json",
+        "release/visual/changes/5.1.13.json",
+        "release/visual/discrepancies.json",
+        "release/visual/references/index.json",
+        "release/release-config.json",
+        "tests/visualGate241A5.test.ts",
+        "docs/development-program/DESIGN_INTEGRITY.md"
+      ],
+      "notes": "References (structure, perceptual fingerprint and metrics) for 62 views in 18 configurations, captured in CI in a renderer pinned by digest; the visual gate runs from the Verified release in the policy gate and refuses unrecorded reference changes, loosened tolerances, dropped configurations, new exclusions, removed or altered evidence, ledger growth and initial-baseline misuse; material changes need an owner approval comment by a trusted approver. The 5.1.13 references record the screens as they are, not an approved target. Localization is not claimed."
     },
     {
       "id": "CP-AI",
