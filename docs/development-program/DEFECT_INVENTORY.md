@@ -1107,3 +1107,15 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   the list layout.
 - **Verification:** the design audit passes Kanban in both long-text configurations and the split-pane widths.
 - **Status:** Fixed in 5.1.13.
+
+### D-A5-005 The requirements test treated A5 like an unauthorized future stage
+
+- **Found:** Linux, Windows and Docker application tests in runs `48453535090` and `48453534775` on `13500a9`.
+- **Root cause:** the test recognized completed stages only through A4. It expected `deferred-to-authorized-stage` for every later checkpoint, including the four explicitly authorized A5 checkpoints.
+- **Correction:** the test checks checkpoint ownership and expected disposition against independently listed evidence milestones. It still rejects missing evidence, an incomplete checkpoint claiming verification, and future checkpoints claiming completion even if assigned to a different stage.
+
+### D-A5-006 Random fixture IDs changed History review candidates and rendering
+
+- **Found:** comparisons in native run `48453535090` against the references captured in `48451859845`. Four configurations changed accessible Review button names, and three changed visual fingerprints. Both runs used the pinned Linux Chrome renderer.
+- **Root cause:** the sample generator assigned random record IDs. IndexedDB returned the source rows in primary-key order, so the generated copies inherited the unpredictable relative order of their source events and chores. History sorts review candidates by start date and takes the first six. When copies from both event series shared a start date, the fixture order decided which series appeared.
+- **Correction:** design fixture generation supplies stable IDs at creation, preserving linked records and leaving production record creation and History ordering intact. The regression generates the fixture in two independent subprocesses and checks record identities and the order of six review candidates. Reference enforcement remains active while the pinned capture is reviewed.

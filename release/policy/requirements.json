@@ -511,7 +511,7 @@
       "stage": "2.4.1A5",
       "baseline": "5.1.12: the 5.1.6 and 5.1.7 captures exist as evidence only; nothing compares screens with a reference or protects references.",
       "acceptance": "As assigned in Prompt 2.4.1A5 (reference categories, representative states, structural and perceptual comparison in a controlled environment with documented tolerances, intentional versus accidental change, no automatic regeneration, change records with candidate identity, owner approval of material departures, preserved evidence; detection of overflow, obscured actions, unexpected screenshot changes, invalid tokens and placements and unauthorized baseline replacement).",
-      "status": "verified",
+      "status": "implemented",
       "evidence": [
         "scripts/design/visual-gate.mjs",
         "scripts/design/merge-capture.mjs",
@@ -524,7 +524,7 @@
         "tests/visualGate241A5.test.ts",
         "docs/development-program/DESIGN_INTEGRITY.md"
       ],
-      "notes": "References (structure, perceptual fingerprint and metrics) for 62 views in 18 configurations, captured in CI in a renderer pinned by digest; the visual gate runs from the Verified release in the policy gate and refuses unrecorded reference changes, loosened tolerances, dropped configurations, new exclusions, removed or altered evidence, ledger growth and initial-baseline misuse; material changes need an owner approval comment by a trusted approver. The 5.1.13 references record the screens as they are, not an approved target. Localization is not claimed."
+      "notes": "References (structure, perceptual fingerprint and metrics) for 61 views in 18 configurations; custom_tab needs a user-created tab. Initial pinned CI capture succeeded. Enforced comparisons found nondeterministic History fixture order (D-A5-006); verification requires a passing comparison with the corrected fixture. The visual gate refuses unrecorded reference changes, loosened tolerances, dropped configurations, new exclusions, removed or altered evidence, ledger growth and initial-baseline misuse. Material changes need an owner approval comment by a trusted approver."
     },
     {
       "id": "CP-AI",

@@ -24,7 +24,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Cdp, findBrowser, launch, seed, serve, textScaleScript, waitForApp, watchErrors } from './lib/auditHarness.mjs';
 import { compareFingerprint, compareStructure, decodePng, designProbe, fingerprint } from './lib/designProbe.mjs';
 import { notificationsOnScreen } from './lib/notificationProbe.mjs';
@@ -421,6 +421,26 @@ export function captureFrom({ run, state, policy, environment, commit }) {
   return { files, index: { format: 1, environment, commit, capturedAt: new Date().toISOString(), configs: run.configs.map(config => config.label), fingerprint: { columns: policy.fingerprint.columns } }, ledger: [...entries.values()].sort((a, b) => `${a.rule}|${a.view}|${a.selector}`.localeCompare(`${b.rule}|${b.view}|${b.selector}`)), digest };
 }
 
+export async function makeDesignFixture(clock, clockOffsetMs) {
+  const fixtureDir = await mkdtemp(path.join(os.tmpdir(), 'planaday-design-fixture-'));
+  try {
+    const fixturePath = path.join(fixtureDir, 'fixture.json');
+    const fixtureIds = pathToFileURL(path.join(ROOT, 'scripts/design/fixture-ids.mjs')).href;
+    const fixtureScript = path.join(ROOT, 'scripts/interaction-audit-fixture.ts');
+    const made = spawnSync(process.execPath, ['--import', fixtureIds, '--import', 'tsx', fixtureScript, fixturePath, clock.instant.slice(0, 10)], {
+      cwd: ROOT,
+      stdio: 'inherit',
+      env: { ...process.env, TZ: clock.timeZone, PLANADAY_AUDIT_CLOCK_OFFSET_MS: String(clockOffsetMs) },
+    });
+    if (made.status !== 0) throw new Error('The audit fixture could not be generated.', { cause: made.error });
+    const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
+    checkFixtureClock(fixture, Date.now() + clockOffsetMs);
+    return fixture;
+  } finally {
+    await rm(fixtureDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 const isMain = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const argv = process.argv.slice(2);
@@ -431,14 +451,7 @@ if (isMain) {
   const timezone = policy.clock.timeZone;
   const clockOffsetMs = clockInstant(policy.clock.instant, timezone) - Date.now();
   console.log(`Design audit ${version}: pages start at ${policy.clock.instant} ${timezone}.`);
-  const fixtureDir = await mkdtemp(path.join(os.tmpdir(), 'planaday-design-fixture-'));
-  const fixturePath = path.join(fixtureDir, 'fixture.json');
-  const tsx = path.join(ROOT, 'node_modules/tsx/dist/cli.mjs');
-  const made = spawnSync(process.execPath, [tsx, path.join(ROOT, 'scripts/interaction-audit-fixture.ts'), fixturePath, policy.clock.instant.slice(0, 10)], { stdio: 'inherit', env: { ...process.env, TZ: timezone, PLANADAY_AUDIT_CLOCK_OFFSET_MS: String(clockOffsetMs) } });
-  if (made.status !== 0) throw new Error('The audit fixture could not be generated.');
-  const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
-  await rm(fixtureDir, { recursive: true, force: true }).catch(() => undefined);
-  checkFixtureClock(fixture, Date.now() + clockOffsetMs);
+  const fixture = await makeDesignFixture(policy.clock, clockOffsetMs);
   // Views the visual policy leaves out, each with its reason (release/visual/policy.json excludedViews).
   const excludedViews = new Set((policy.excludedViews ?? []).map(entry => entry.view));
   const views = (option('views') ? option('views').split(',') : fixture.views).map(view => view.trim()).filter(view => /^[a-z_]+$/.test(view) && !excludedViews.has(view));
