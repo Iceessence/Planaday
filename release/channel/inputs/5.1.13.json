@@ -1,0 +1,233 @@
+{
+  "version": "5.1.13",
+  "summary": [
+    "Prompt 2.4.1A5 adds protected design checks and fixes accessibility and narrow-window issues in Countdowns, Occasions, Digital Planner and Kanban.",
+    "The narrow Digital Planner keeps room for the title, ink and decoration controls. Phones open one page at a time and both pages stay available through the spread option."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.12"
+      ],
+      "windows": [
+        "5.1.12"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5",
+        "5.1.6",
+        "5.1.7",
+        "5.1.8",
+        "5.1.9",
+        "5.1.10",
+        "5.1.11",
+        "5.1.12"
+      ]
+    },
+    "notes": [
+      "The signed Android 17 emulator upgrade and isolated Windows 11 packaged upgrade from 5.1.12 preserved fixture data, layout, sign-in, timers, stopwatch, attachments and downloads.",
+      "Windows 5.1.12 reopened the upgraded profile and 5.1.13 reopened it again.",
+      "Docker verification includes rollback to 5.1.12."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "The Android and Windows storage origins, IndexedDB schema 30, update database schema 2, layout format 2, SQLite and sync protocol 2 remain compatible."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "The protected design references cover 61 routed views. Testing a populated user-created Custom Tab needs a separate fixture.",
+    "Long record text is exercised. Application label translation and full qualitative design and accessibility review remain distinct.",
+    "The ledger carries 712 known discrepancy entries assigned to redesign batches. Minimalist and Custom remain planned.",
+    "There are 45 actions, 103 settings and 15 widgets still assigned to later feature adoption work.",
+    "Android background reminders for a later day and some notification types remain outside the dedicated notification audit.",
+    "A configurable alarm ringing limit and missed-alarm handling remain assigned to Prompt 2.4.1A8.",
+    "Startup timing was measured on a test host with Chrome."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "Owner testing on physical Android 17 and Windows 11 is pending, including a real update, saved layouts, narrow planner and TalkBack or Narrator."
+    ]
+  },
+  "releaseNotes": {
+    "added": [
+      "Every routed view has a versioned design contract. New features require a placement and integration review.",
+      "Protected visual checks cover light and dark, small and large windows, large text, empty data and long record text."
+    ],
+    "improved": [
+      "On phones the Digital Planner opens one page at a time. Both pages remain available through the spread option."
+    ],
+    "fixed": [
+      "Countdown and Occasion entry fields have explicit screen-reader names.",
+      "The Digital Planner title has its own room below the Decor and Ink tools on narrow screens.",
+      "Keyboard focus is visible on the current Digital Planner tab, which is announced as current.",
+      "Long Kanban titles wrap and leave Delete accessible in Board and List."
+    ],
+    "knownIssues": [
+      "Application label translation and populated Custom Tabs need separate visual verification.",
+      "Owner physical-device testing is pending."
+    ]
+  },
+  "verification": {
+    "format": 1,
+    "status": "ai-verified",
+    "version": "5.1.13",
+    "sourceCommit": "bb95c77125fe8c84e678ef4abb50d07bfb142766",
+    "verifiedAt": "2026-12-10T19:00:08.683Z",
+    "sections": [
+      {
+        "id": "tests",
+        "title": "Automated tests",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Both typechecks, production builds and 44 bundle chunks passed.",
+          "175 files and 1,878 tests passed on Windows, with six opt-in helper scenarios exercised in a separate 31-test job. Linux passed 1,877 tests and skipped the helper scenarios plus a Windows-only connection case.",
+          "All 73 controlled behavioral mutations were detected."
+        ]
+      },
+      {
+        "id": "ci",
+        "title": "Continuous integration",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "All 13 native jobs passed on the exact accepted source. The acceptance commit also passed its native and Docker workflows.",
+          "The three pinned visual shards ran 264,287 checks over 61 views and 18 configurations, with zero gate failures and 40 out of 40 controlled faults detected."
+        ]
+      },
+      {
+        "id": "interaction-audit",
+        "title": "Interaction audit",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "26 configurations, 2,658 view runs and 14,809 checks passed with zero findings. All seven notification configurations passed."
+        ]
+      },
+      {
+        "id": "capabilities",
+        "title": "Capability preservation",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The gate found zero removals against 5.1.12 and historical capability baselines. All six historical manifests reproduced from their tags.",
+          "This release records 62 design contracts and 26 design rules for future candidates."
+        ]
+      },
+      {
+        "id": "android",
+        "title": "Android 17 packaged acceptance",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "The exact signed build 5286 installed over build 5276 and retained the Android origin, signer and first-install time. Records, grants, native alarms, sign-in, layout, attachment, downloaded music, timer and stopwatch fixture matched.",
+          "AX names, narrow title clearance, visible tab focus, usable Kanban Delete and Native Back dismissing the keyboard passed."
+        ]
+      },
+      {
+        "id": "windows",
+        "title": "Windows 11 packaged acceptance",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The exact x64 portable upgraded, rolled back and re-upgraded on an isolated Windows 11 profile. Records, pending operations, layout and history, a sign-in, attachment, download, timer and stopwatch were preserved.",
+          "AX names, narrow title clearance and spread, keyboard focus and Kanban Delete in Board and List passed."
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Docker server",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The fail-closed gate passed 3,590 of 3,590 executions across 44 historical baselines, including rollback to 5.1.12. The publication run reused the accepted image and verified the published digest anonymously."
+        ]
+      },
+      {
+        "id": "upgrade",
+        "title": "Upgrade and data compatibility",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "The packaged 5.1.12 baseline upgraded on Android and Windows. Layout format 2, IndexedDB and SQLite schemas, sync protocol and the app storage origins remain compatible. Windows rollback and re-upgrade also passed."
+        ]
+      },
+      {
+        "id": "performance",
+        "title": "Performance",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "72 interleaved startup blocks tested Phone, Advanced and Computer. No difference from 5.1.12 was detected at the 0.05 level in this run. The longest 5.1.13 startup was 409 ms.",
+          "Computer was about 5.8 ms slower than 5.1.7 on this host. No performance improvement is claimed."
+        ]
+      },
+      {
+        "id": "artifacts",
+        "title": "Release files and identity",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The Android 5286 APK, Windows executable and Docker server were assembled from one accepted source. SHA-256 and provenance identify the exact assets."
+        ]
+      },
+      {
+        "id": "physical",
+        "title": "Owner physical-device testing",
+        "level": "physical",
+        "result": "pending",
+        "facts": [
+          "Owner testing on actual devices remains pending."
+        ]
+      }
+    ],
+    "metrics": {
+      "testFiles": 175,
+      "testsPassed": 1878,
+      "testsFailed": 0,
+      "testsSkipped": 6,
+      "ciJobs": 13,
+      "ciJobsPassed": 13,
+      "interactionConfigurations": 26,
+      "interactionViewRuns": 2658,
+      "interactionChecks": 14809,
+      "interactionFindings": 0,
+      "capabilitiesRemoved": 0,
+      "capabilitiesAdded": 6,
+      "capabilitiesChanged": 29,
+      "dockerAssertionsPassed": 3590,
+      "dockerAssertionsTotal": 3590,
+      "dockerBaselines": 44
+    },
+    "runs": {
+      "native": "48567527388",
+      "dockerCandidate": "48567527475",
+      "dockerPublication": "48570077084"
+    }
+  }
+}
