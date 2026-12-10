@@ -163,7 +163,7 @@ export const DigitalPlannerView: React.FC = () => {
   const { settings, records, activeDate, logicalToday, pushToast } = useApp();
   const [viewSurface, setViewSurface] = useState<'front_cover' | 'pages' | 'back_cover'>('pages');
   const [spreadMode, setSpreadMode] = useState<'single' | 'spread'>(() =>
-    window.matchMedia('(max-width: 560px)').matches ? 'single' : 'spread'
+    window.innerWidth <= 560 ? 'single' : 'spread'
   );
   const [pageIdx, setPageIdx] = useState(0);
   const [zoomPct, setZoomPct] = useState(100);

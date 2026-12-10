@@ -1,5 +1,7 @@
 # Implementation progress
 
+**Active stage:** Prompt `2.4.1A5` (5.1.13). The initial pinned comparison failures were diagnosed and the stable-fixture references passed enforcement. A packaged follow-up exposed unreadable Digital Planner titles in narrow windows. The source correction is in `9b3a210`. Its pinned comparison, releases and live update acceptance are tracked in the [A5 release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113). The current signed offer remains 5.1.12 at sequence 19.
+
 | Checkpoint | Status | Application source |
 | --- | --- | --- |
 | Phase 01 sub-prompt 1.13 | Independent review reconciled 39 audit and 54 total requirements. Version policy, Windows version reporting and accepted candidate publication implemented. | [5.0.33 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.33-rc.1), Verified sequence 5, source `bb631a8`. [Phase record](phases/01.md#prompt-113-independent-audit-and-corrective-hardening) |

@@ -4,6 +4,16 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 2.4.1A5 — 5.1.13
+
+| Gate | Evidence |
+| --- | --- |
+| Source | `6eda1c7` implemented the stage. `13500a9` added the first pinned references. `63f8c3d` stabilized fixture IDs and corrected requirement ownership. `b121771` adopted the scoped fixture captures, protected design-contract history and corrected an update test race. `7fe4972` fixed the Windows helper test's result-file race. `9b3a210` corrected the remaining unreadable titles in the narrow Digital Planner. |
+| Visual verification | Initial pinned capture [48451859845](https://github.com/Iceessence/Planaday/actions/runs/48451859845), original comparison failure [48453535090](https://github.com/Iceessence/Planaday/actions/runs/48453535090), stable fixture capture [48561784015](https://github.com/Iceessence/Planaday/actions/runs/48561784015), and strict enforcement on all three design shards [48563374598](https://github.com/Iceessence/Planaday/actions/runs/48563374598). The latter detected all 40 injected faults. The narrower planner refinement needs its own scoped reference record and a clean comparison. |
+| Predecessor | 5.1.12, Android 5276, Verified sequence 19. Copies of the published packages and synthetic Android 17 and Windows 11 profiles were prepared for testing. |
+| Planner reference change | Pinned capture [48566191050](https://github.com/Iceessence/Planaday/actions/runs/48566191050) changed only nine Digital Planner references (`VC-5.1.13-05`), with 40/40 controlled faults detected and no new discrepancy allowance. The same run exposed the test environment's missing `matchMedia`. The planner now reads the viewport width directly for its initial page choice. |
+| Next step | Pass exact-candidate Native and Docker gates and finish the release procedure. |
+
 ## Prompt 2.4.1A4 — 5.1.12
 
 | Gate | Evidence |

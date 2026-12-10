@@ -71,6 +71,26 @@
    ],
    "reason": "Stable seed IDs settle the ordering of sample tasks with equal priority and dates. The first task checklist now displays the same synthetic records on every run.",
    "evidence": "Initial pinned capture 48451859845 (6eda1c7); enforcement failure 48453535090 (13500a9); stable fixture capture 48561784015 (63f8c3d), with 40/40 controlled faults detected. See D-A5-006 and the Phase 02 verification record."
+  },
+  {
+   "id": "VC-5.1.13-05",
+   "classification": "defect-fix",
+   "configs": [
+    "advanced@768x1024:bottom",
+    "computer@960x1080:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom:dark",
+    "phone@390x844:bottom:empty",
+    "phone@390x844:bottom:long",
+    "phone@390x844:bottom",
+    "phone@412x457:bottom"
+   ],
+   "views": [
+    "digital_planner"
+   ],
+   "reason": "D-A5-010: on narrow screens put the toolbar into the page flow, leave room for the title, and open one page at phone widths while retaining the spread option. Preserve keyboard focus, both pages, zoom and all page actions.",
+   "evidence": "Pinned source 9b3a210 native run 48566191050, 40/40 injected faults detected. Only the nine Digital Planner view/configuration references listed in this record changed. No comparison threshold or discrepancy allowance was increased."
   }
  ]
 }

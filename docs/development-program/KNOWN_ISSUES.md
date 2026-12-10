@@ -1,5 +1,11 @@
 # Known issues and verification gaps
 
+Prompt 2.4.1A5 (5.1.13, design integrity):
+
+- The visual ledger records 712 discrepancy entries across its fixture configurations. The corresponding 22,121 observations can include repetitions of one issue. Redesign batches `2.4.2`–`2.4.8` own the entries assigned to them.
+- Automated structure and fingerprint comparisons detect changes. Functional contracts and usability checks establish behavior and quality separately. The long-text fixture covers user record text. Application label translation and a populated user-created Custom Tab need separate verification.
+- Minimalist and Custom remain planned. Physical-device testing remains pending. Earlier alarm, notification, feature adoption and documentation gaps remain tracked below.
+
 Prompt 2.4.1A4 (5.1.12, layout migration, customization and responsive safety, the D-A3-002 correction and the D-A4-001 audit correction, published as a prerelease and AI Verified at sequence 19 without human approval):
 
 - **An update from 5.1.11 is not downloaded automatically on Windows while "Only on Wi-Fi or Ethernet" is on:** D-A3-002 is in the installed 5.1.11, which decides whether to download. Press Download Update once (with automatic installation on, Planaday installs it at the next start), or turn the preference off. From 5.1.12 on, Windows reports the connection and automatic downloads start on Wi-Fi or Ethernet.

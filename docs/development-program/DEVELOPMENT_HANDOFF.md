@@ -2,6 +2,10 @@
 
 ## Active handoff
 
+**Prompt 2.4.1A5 (module design contracts and protected visual integrity, 5.1.13) is in verification.** `main` carries the 62 design contracts, 26 design rules, 18 visual configurations, and the four initial interface fixes. Stable fixture identities and records `VC-5.1.13-02` through `-04` corrected the first enforced reference run. Packaged follow-up found one more narrow planner issue, corrected in `9b3a210` with nine scoped references recorded in `VC-5.1.13-05`. The candidate still needs passing reference enforcement on the exact release source, packaged acceptance, publication, promotion, live updates and post-release checks. [Phase record](phases/02.md#prompt-241a5--module-design-contracts-and-protected-visual-integrity) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113)
+
+The current published version is 5.1.12 at Verified sequence 19. Prompt 2.4.1A6 (5.1.14) requires separate authorization.
+
 **Prompt 2.4.1A4 (layout migration, customization and responsive safety) is published as [5.1.12](https://github.com/Iceessence/Planaday/releases/tag/v5.1.12-rc.1) and is AI Verified on the Verified channel at sequence 19.**
 
 - **Builds.** All three come from `cdb2cc9` (`cdb2cc9bdbd4fa896761624274355856b383be01`):
