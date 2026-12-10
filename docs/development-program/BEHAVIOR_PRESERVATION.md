@@ -10,6 +10,10 @@ Related records:
 - [Capability baselines](CAPABILITY_BASELINES.md).
 - [ADR-030](ARCHITECTURE_DECISIONS.md).
 
+## Preservation in 5.1.13
+
+Prompt 2.4.1A5 carried forward 25 features, 31 behavioral contracts, 203 tagged tests and 73 controlled mutants. The exact candidate killed all 73 mutants and the cumulative comparison found zero removals. The new [design integrity checks](DESIGN_INTEGRITY.md) protect how screens are composed, named and reached. Behavioral contracts and their independent expectations still establish the result of an action. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a5-verification)
+
 ## Why IDs are not enough
 
 The 5.1.10 gate failed a release that removed a module, setting, action, widget, surface or feature ID. A feature could still lose its behavior while keeping its ID. For example, snoozing a chore could move the wrong date, or a monthly chore could become every 30 days. Neither change would have failed the gate.

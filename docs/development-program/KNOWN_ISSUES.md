@@ -5,6 +5,8 @@ Prompt 2.4.1A5 (5.1.13, design integrity):
 - The visual ledger records 712 discrepancy entries across its fixture configurations. The corresponding 22,121 observations can include repetitions of one issue. Redesign batches `2.4.2`–`2.4.8` own the entries assigned to them.
 - Automated structure and fingerprint comparisons detect changes. Functional contracts and usability checks establish behavior and quality separately. The long-text fixture covers user record text. Application label translation and a populated user-created Custom Tab need separate verification.
 - Minimalist and Custom remain planned. Physical-device testing remains pending. Earlier alarm, notification, feature adoption and documentation gaps remain tracked below.
+- The live Windows automatic update was exercised over known unmetered Ethernet. The automated suite covers the metered and indeterminate cases. The Android 17 emulator already permitted the app to request an install, and the native installer still required confirmation.
+- A paused timer can block automatic installation on Windows with a message that it is running. The download stays verified and staged, and Update & Restart remains available. [D-A5-012](DEFECT_INVENTORY.md#d-a5-012-the-windows-automatic-install-guard-calls-a-paused-timer-running)
 
 Prompt 2.4.1A4 (5.1.12, layout migration, customization and responsive safety, the D-A3-002 correction and the D-A4-001 audit correction, published as a prerelease and AI Verified at sequence 19 without human approval):
 

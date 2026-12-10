@@ -2,9 +2,9 @@
 
 ## Active handoff
 
-**Prompt 2.4.1A5 (module design contracts and protected visual integrity, 5.1.13) is in verification.** `main` carries the 62 design contracts, 26 design rules, 18 visual configurations, and the four initial interface fixes. Stable fixture identities and records `VC-5.1.13-02` through `-04` corrected the first enforced reference run. Packaged follow-up found one more narrow planner issue, corrected in `9b3a210` with nine scoped references recorded in `VC-5.1.13-05`. The candidate still needs passing reference enforcement on the exact release source, packaged acceptance, publication, promotion, live updates and post-release checks. [Phase record](phases/02.md#prompt-241a5--module-design-contracts-and-protected-visual-integrity) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113)
+**Prompt 2.4.1A5 (module design contracts and protected visual integrity) is published as [5.1.13](https://github.com/Iceessence/Planaday/releases/tag/v5.1.13-rc.1) and is AI Verified at sequence 20.** Android build 5286, Windows x64 and the Docker image come from `bb95c77125fe8c84e678ef4abb50d07bfb142766`. The exact candidate passed all 13 native jobs and 3,590 Docker checks on 44 historical baselines. `main` now holds 45 Docker baselines and the published 5.1.13 capability baseline with 62 design contracts, 26 rules and strict references for 61 views in 18 configurations. [Phase record](phases/02.md#prompt-241a5--module-design-contracts-and-protected-visual-integrity) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113)
 
-The current published version is 5.1.12 at Verified sequence 19. Prompt 2.4.1A6 (5.1.14) requires separate authorization.
+**Next assignment:** Prompt 2.4.1A6 (functional quality and independent acceptance), targeting `5.1.14`, requires separate owner authorization. On authorization, start from clean synchronized `main`, read the complete assigned prompt, confirm the live 5.1.13 sequence and the post-release checks, and use the trusted 5.1.13 visual and behavioral gates. Owner physical-device acceptance remains pending.
 
 **Prompt 2.4.1A4 (layout migration, customization and responsive safety) is published as [5.1.12](https://github.com/Iceessence/Planaday/releases/tag/v5.1.12-rc.1) and is AI Verified on the Verified channel at sequence 19.**
 
@@ -74,7 +74,7 @@ The current published version is 5.1.12 at Verified sequence 19. Prompt 2.4.1A6 
 
 [Phase record](phases/02.md#prompt-241a2--5110-release) · [Verification](TESTING_AND_VERIFICATION.md#prompt-241a2-verification) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a2--5110) · [Known issues](KNOWN_ISSUES.md)
 
-**Prompt 2.4.1A5 handoff.** Not started. It needs separate owner authorization. Target **`5.1.13`**: module design contracts and protected visual integrity (Checkpoints AD, AE, AF and AH), as the private assignment describes.
+**Historical handoff from A4 into A5.** The following records the starting state and constraints for the completed 5.1.13 scope (Checkpoints AD, AE, AF and AH).
 
 - **Versions.**
   - `5.1.8`–`5.1.12` are occupied. A5 releases **`5.1.13`**. Then `2.4.1A6`–`2.4.1A11` use `5.1.14`–`5.1.19`, `2.4.2`–`2.7.2` use `5.1.20`–`5.1.39`, and `2.8` completes Consolidated Prompt 02 at `5.2.0`.

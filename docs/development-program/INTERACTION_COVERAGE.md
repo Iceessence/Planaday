@@ -13,6 +13,10 @@ Related records:
 - [Testing and verification](TESTING_AND_VERIFICATION.md)
 - [Presentation coverage ledger](PRESENTATION_COVERAGE_LEDGER.md)
 
+## Prompt 2.4.1A5 preservation (5.1.13)
+
+The exact source `bb95c77` ran the protected interaction audit across 26 configurations. It completed 2,658 view runs and 14,809 checks with zero findings, including the `@notifications` workflow in all seven established configurations. A5 added three separate design-audit shards and did not change the protected interaction inventory, executable, notification coverage, or exclusions. [Native candidate 48567527388](https://github.com/Iceessence/Planaday/actions/runs/48567527388)
+
 ## Inventory, verified for 5.1.8
 
 The owner's reference counts were historical. These are the counts of the 5.1.8 source.

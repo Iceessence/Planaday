@@ -2,7 +2,7 @@
 
 ## Prompt 2.4.1A5 compatibility (5.1.13)
 
-Planaday 5.1.13 keeps the Android and Windows origins, IndexedDB schema 30, update database schema 2, layout format 2, SQLite schemas and sync protocol 2. The published 5.1.12 packages upgraded on disposable profiles with records, outbox entries, unknown layout fields, layout history, a remembered sign-in, attachment data, downloaded audio and paused time state. On Windows 5.1.12 reopened the upgraded profile and 5.1.13 reopened it again. The release records `schemaChanges: false`. [Packaged verification](TESTING_AND_VERIFICATION.md#prompt-241a5-verification)
+Planaday 5.1.13 keeps the Android and Windows origins, IndexedDB schema 30, update database schema 2, layout format 2, SQLite schemas and sync protocol 2. The published 5.1.12 packages upgraded on disposable profiles with records, outbox entries, unknown layout fields, layout history, a remembered sign-in, attachment data, downloaded audio and paused time state. On Windows 5.1.12 reopened the upgraded profile and 5.1.13 reopened it again. The production-channel updates confirmed preservation on Android and Windows, including unknown layout fields and paused time on the second Windows profile. The release records `schemaChanges: false`. [Packaged and live verification](TESTING_AND_VERIFICATION.md#prompt-241a5-verification)
 
 ## Prompt 2.4.1A4 compatibility (5.1.12)
 

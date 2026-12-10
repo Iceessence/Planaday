@@ -37,7 +37,7 @@ Every routed view has one contract, `design.<view>`. A contract records:
 - its primary action: a registered action, or `null` with a reason;
 - where they apply, its specialized surfaces, states and platform notes.
 
-A contract carries `version` and `history`. A change to its content must raise the version and add a history entry. The capability gate refuses three changes (`compareDesign` in [`capability-gate.mjs`](../../scripts/policy/capability-gate.mjs)):
+A contract carries `version` and `history`. A change to its content must raise the version and add a history entry. The capability gate refuses four changes (`compareDesign` in [`capability-gate.mjs`](../../scripts/policy/capability-gate.mjs)):
 
 - a changed digest with the same version;
 - a lower version;
@@ -177,7 +177,7 @@ Comparison uses the policy's tolerances:
    - a tolerance that was loosened, a configuration that was dropped, or a view that was newly excluded;
    - an earlier change record that was removed or altered;
    - erased references;
-   - `initial-baseline` once references exist;
+   - a new `initial-baseline` once references exist. The unchanged published bootstrap record remains evidence for 5.1.13 and cannot authorize a later difference;
    - a known discrepancy that grew without a `known-discrepancy` record naming its rules and batch, or a known discrepancy without a batch.
 
 So a changed screen needs new references, and new references need a recorded reason. A regression cannot pass silently, and no run regenerates references by itself.

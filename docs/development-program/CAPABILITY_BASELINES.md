@@ -148,6 +148,12 @@ The CI job `capability-gate` runs `verify` on every push.
 | Regeneration | Reproduced byte for byte from the tag (`baseline.mjs verify --regenerate`, together with 5.1.7 to 5.1.11) |
 | Records commit | Judged by the trusted 5.1.12 code |
 
+### The 5.1.13 baseline (recorded 2026-12-10, after AI Verified promotion)
+
+[v5.1.13-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.1.13-rc.1) binds the published [capability manifest](../../release/baselines/manifests/5.1.13.json) to source `bb95c77125fe8c84e678ef4abb50d07bfb142766` and SHA-256 `08419f7d4c92d4965415ac5c06490afd9a117621b2a946a6caadb0a4102edc75`. `baseline.mjs verify --regenerate` reproduced all seven manifests, 5.1.7 through 5.1.13, byte for byte from their tags.
+
+This is the first trusted baseline with 62 module design contracts and their versioned history digests, 26 design-rule IDs and enforcement levels, and the protected visual policy, reference index and discrepancy ledger. It carries forward 25 features, 31 behavioral contracts, 203 tagged tests and 73 controlled mutants. Later candidates are compared using the gate from the AI Verified release. The [post-release job](https://github.com/Iceessence/Planaday/actions/runs/48626612163/job/149439152372) used that gate and found zero visual problems or cumulative removals. See [design integrity](DESIGN_INTEGRITY.md) and the [release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113).
+
 ## 3. Integrity: a candidate cannot redefine its own baseline
 
 - **Append-only, judged by the trusted copy.** The policy gate reads `index.json` from the last Verified release's tag and from the candidate. Every trusted entry must be present and byte-identical in the candidate. A candidate may add entries only for versions before its own, so a release never records its own baseline. **One exception (from 5.1.10, D-A2-002):** the records commit of the Verified release may add that release's own entry, and only when the candidate keeps that version and the entry names its tag, its source commit and the SHA-256 of the manifest the gate regenerates from the Verified tag itself. Anything else is refused as before; there is no records-only path that skips a check. Every manifest must match its hash and name its own release.

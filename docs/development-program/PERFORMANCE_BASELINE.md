@@ -4,6 +4,8 @@
 
 The December 10, 2026 follow-up measured the build with the narrow Digital Planner correction in headless Chrome on Windows 11 x64. It uses the established 16-record fixture, isolated profiles and loopback HTTP. All 72 startup blocks completed, with 24 interleaved blocks per presentation, eight per build, and five cold starts per block. The final viewport check changed 25 bytes in the lazy planner module. The entry stayed the same size and its changed asset names refer to the rebuilt files. The original full benchmark of `6eda1c7` also completed and remains evidence for the earlier build.
 
+The recovered original medians for 5.1.7, 5.1.12 and the earlier 5.1.13 build were 105.45, 106.05 and 105.90 ms in Phone, 111.90, 117.65 and 113.05 ms in Advanced, and 121.75, 125.65 and 123.65 ms in Computer. Its JavaScript, CSS and HTML matched the rebuild of that source. The table below records the startup-only rerun after the narrow planner fix.
+
 | First usable screen, median of 40 cold loads per build | 5.1.7 | 5.1.12 | 5.1.13 | Mann–Whitney p versus 5.1.12 / 5.1.7 | p with first sample of each block omitted |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Phone | 91.6 ms | 92.3 ms | 99.3 ms | 0.513 / 0.160 | 0.167 / 0.029 |
@@ -19,6 +21,25 @@ No comparison against 5.1.12 detected a start-up difference at the 0.05 level. C
 | Entry and eagerly loaded files | 3,825,814 B | 3,955,706 B | 3,957,846 B | +2,140 B |
 
 The production bundle check evaluated all 44 JavaScript chunks, including the entry, and found the design contract and rule sentinels absent. The benchmark tool counts 43 additional chunks for both 5.1.12 and 5.1.13.
+
+### CI and release timings (5.1.13)
+
+Measured with `npm run ci:timings` against the recorded workflow IDs. The native candidate includes three additional design shards. The Docker workflow reused the immutable verified candidate at publication.
+
+| Run | Wall time | Runner time |
+| --- | ---: | ---: |
+| [Exact native candidate 48567527388](https://github.com/Iceessence/Planaday/actions/runs/48567527388) | 663 s | 70 min |
+| [Exact Docker candidate 48567527475](https://github.com/Iceessence/Planaday/actions/runs/48567527475) | 307 s | 34 min |
+| [Native engineering acceptance 48570015903](https://github.com/Iceessence/Planaday/actions/runs/48570015903) | 636 s | 67 min |
+| [Docker engineering acceptance 48570016083](https://github.com/Iceessence/Planaday/actions/runs/48570016083) | 288 s | 32 min |
+| [Docker publication 48570077084](https://github.com/Iceessence/Planaday/actions/runs/48570077084) | 80 s | 4 min |
+| [Promotion dry run 48623131105](https://github.com/Iceessence/Planaday/actions/runs/48623131105) | 72 s | 2 min |
+| [Promotion 48623454767](https://github.com/Iceessence/Planaday/actions/runs/48623454767) | 82 s | 2 min |
+| [First post-release Docker 48624880173](https://github.com/Iceessence/Planaday/actions/runs/48624880173) | 301 s | 32 min |
+| [Corrected post-release Native 48626612163](https://github.com/Iceessence/Planaday/actions/runs/48626612163) | 638 s | 70 min |
+| [Corrected post-release Docker 48626612279](https://github.com/Iceessence/Planaday/actions/runs/48626612279) | 284 s | 33 min |
+
+The predecessor upgrade scenario took 12.42 s on the exact Docker candidate. The 5.1.13 baseline uses that measurement as its initial scheduling weight. The first two runs including the 5.1.13 image measured its own scenario at 12.51 and 12.00 s.
 
 ## Prompt 2.4.1A4 comparison with 5.1.11 and 5.1.7 (5.1.12)
 
