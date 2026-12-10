@@ -20,6 +20,7 @@ import { DecorCanvasOverlay } from '../../components/Decor/DecorCanvas';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import { IntegerInput } from '../../components/Common/Fields';
 import type { CalendarEventPayload, ChorePayload, LifeRecord, TaskPayload } from '../../core/types';
+import './DigitalPlannerView.css';
 
 export type PlannerPageTemplate =
   | 'daily'
@@ -161,7 +162,9 @@ function createDefaultBookPayload(todayIso: string): PlannerBookPayload {
 export const DigitalPlannerView: React.FC = () => {
   const { settings, records, activeDate, logicalToday, pushToast } = useApp();
   const [viewSurface, setViewSurface] = useState<'front_cover' | 'pages' | 'back_cover'>('pages');
-  const [spreadMode, setSpreadMode] = useState<'single' | 'spread'>('spread');
+  const [spreadMode, setSpreadMode] = useState<'single' | 'spread'>(() =>
+    window.matchMedia('(max-width: 560px)').matches ? 'single' : 'spread'
+  );
   const [pageIdx, setPageIdx] = useState(0);
   const [zoomPct, setZoomPct] = useState(100);
   const [designerOpen, setDesignerOpen] = useState(false);
@@ -270,11 +273,11 @@ export const DigitalPlannerView: React.FC = () => {
       {/* Full Handwriting Ink, Highlighter, Shapes & Sticker Layer on EVERY Planner Page */}
       <DecorCanvasOverlay spreadKey={`digiplanner:${activeBook?.id ?? 'default'}:${pg.id}`} />
 
-      <div className="dp-between" style={{ paddingInlineEnd: 110, flexWrap: 'wrap', gap: 6 }}>
+      <div className="dp-between" data-planner-page-title>
         <SafeInput
           recordKey={`digipg:${scopeKey(settings)}:${pg.id}:title`}
           className="dp-input"
-          style={{ fontWeight: 700, fontSize: '1.02rem', background: 'transparent', border: 'none', borderBottom: '1px dashed var(--dp-border)', borderRadius: 0, padding: '2px 4px', flex: 1 }}
+          style={{ fontWeight: 700, fontSize: '1.02rem', background: 'transparent', border: 'none', borderBottom: '1px dashed var(--dp-border)', borderRadius: 0, padding: '2px 4px' }}
           externalValue={pg.title}
           onCommit={val => updatePage(pg.id, { title: val }, true)}
           aria-label="Planner page title"
@@ -303,7 +306,7 @@ export const DigitalPlannerView: React.FC = () => {
           onChange={(e) => updatePage(pg.id, { paperColor: e.target.value })}
           style={{ width: 20, height: 20, border: 'none', padding: 0 }}
         />
-        <label className="dp-row" style={{ gap: 4, cursor: 'pointer' }}>
+        <label className="dp-row" data-planner-live-sync style={{ gap: 4, cursor: 'pointer' }}>
           <input
             type="checkbox"
             checked={pg.syncLiveData}
@@ -773,12 +776,13 @@ export const DigitalPlannerView: React.FC = () => {
 
                 {/* Open Book Pages + Center Binding */}
                 <div
+                  data-planner-open-pages
                   style={{
                     flex: 1,
                     display: 'grid',
                     gridTemplateColumns:
                       spreadMode === 'spread' && visiblePages.length === 2
-                        ? `minmax(0, 1fr) ${bookPayload.bindingStyle === 'none' ? '8px' : `${bookPayload.bindingWidthPx}px`} minmax(0, 1fr)`
+                        ? `var(--dp-planner-spread-columns, minmax(0, 1fr) ${bookPayload.bindingStyle === 'none' ? '8px' : `${bookPayload.bindingWidthPx}px`} minmax(0, 1fr))`
                         : 'minmax(0, 1fr)',
                     gap: 4,
                     padding: 8,
@@ -791,12 +795,11 @@ export const DigitalPlannerView: React.FC = () => {
                   {spreadMode === 'spread' && visiblePages.length === 2 && (
                     <div
                       aria-label={`Binding: ${bookPayload.bindingStyle}`}
+                      data-planner-binding
                       style={{
                         display: 'flex',
-                        flexDirection: 'column',
                         justifyContent: 'space-around',
                         alignItems: 'center',
-                        paddingBlock: 22,
                         background:
                           bookPayload.bindingStyle === 'book'
                             ? `linear-gradient(to right, rgba(0,0,0,0.28), ${bookPayload.bindingColor}, rgba(0,0,0,0.28))`

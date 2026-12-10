@@ -4,7 +4,7 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
-## [5.1.13] — December 9, 2026 — Design checks that protect every screen, and accessibility fixes (Prompt 2.4.1A5)
+## [5.1.13] — December 10, 2026 — Design checks and accessibility fixes (Prompt 2.4.1A5)
 
 Prompt 2.4.1A5 lays the foundation for the screen redesigns: a recorded design for every screen, checks that every control works and stays usable in every layout, and protected references that stop an unintended visual change from being released.
 
@@ -14,7 +14,7 @@ Prompt 2.4.1A5 lays the foundation for the screen redesigns: a recorded design f
   - Screens are compared with protected references of their structure and appearance. An unintended change stops the update until it is recorded with its reason; a material change in design needs the owner's approval.
 - **Fixes:**
   - Countdowns and Occasions: the add-form fields have proper names for screen readers, including the countdown date ([D-A5-001](docs/development-program/DEFECT_INVENTORY.md#d-a5-001-countdown-and-occasion-fields-had-no-accessible-name-or-only-a-placeholder)).
-  - Digital Planner: on phones, the Decor and Ink buttons no longer cover the page title ([D-A5-002](docs/development-program/DEFECT_INVENTORY.md#d-a5-002-on-phones-the-decor-and-ink-buttons-covered-the-digital-planner-page-title)).
+  - Digital Planner: narrow pages give the title and the Decor and Ink buttons separate space. On phones, the planner opens one page at a time. The spread option keeps both pages available ([D-A5-002 and D-A5-010](docs/development-program/DEFECT_INVENTORY.md#d-a5-010-narrow-digital-planner-pages-left-no-usable-width-for-their-titles)).
   - Digital Planner: keyboard focus is visible on the tab of the current page, which is announced as the current page ([D-A5-003](docs/development-program/DEFECT_INVENTORY.md#d-a5-003-keyboard-focus-was-invisible-on-the-digital-planner-tab-of-the-current-page)).
   - Kanban: a long card title wraps inside its column instead of pushing Delete under the next column ([D-A5-004](docs/development-program/DEFECT_INVENTORY.md#d-a5-004-a-long-card-title-pushed-its-delete-button-under-the-next-kanban-column)).
 - **Platform notes & limits:**

@@ -1,0 +1,51 @@
+[data-planner-page-title] {
+  padding-inline-end: 110px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+[data-planner-page-title] > input {
+  flex: 1;
+}
+
+[data-planner-binding] {
+  flex-direction: column;
+  padding-block: 22px;
+}
+
+@media (max-width: 1050px) {
+  .dp-planner-page:has(> .dp-decor-toolbar) {
+    padding-top: 18px !important;
+  }
+
+  .dp-planner-page > .dp-decor-toolbar {
+    position: static !important;
+    align-self: flex-end;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  [data-planner-page-title] {
+    padding-inline-end: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  [data-planner-open-pages] {
+    --dp-planner-spread-columns: minmax(0, 1fr);
+  }
+
+  [data-planner-page-title] > input {
+    flex-basis: 100%;
+  }
+
+  [data-planner-live-sync] {
+    min-height: 44px;
+  }
+
+  [data-planner-binding] {
+    flex-direction: row;
+    padding: 4px;
+    overflow: hidden;
+  }
+}

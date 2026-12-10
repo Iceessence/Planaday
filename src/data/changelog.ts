@@ -15,7 +15,7 @@ export interface ChangelogRelease {
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
     version: '5.1.13',
-    date: '2026-12-09',
+    date: '2026-12-10',
     title: 'Design checks that protect every screen, and accessibility fixes',
     highlights: [
       'Every screen has a recorded design: its purpose, main tasks and main action. Before each update is released, every screen is checked in every layout, in light and dark, with large text, with no data and with long text: each control must have a name, work, be reachable by keyboard, and stay uncovered and on screen.',
@@ -23,12 +23,12 @@ export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
     ],
     bugFixes: [
       'Countdowns and Occasions: the fields of the add forms now have proper names for screen readers, including the countdown date.',
-      'Digital Planner: on phones, the Decor and Ink buttons no longer cover the page title.',
+      'Digital Planner: on narrow screens, the Decor and Ink buttons sit above the title. Phones open one page at a time, and both pages remain available through the spread option.',
       'Digital Planner: keyboard focus is visible on the tab of the page you are on, and that tab is announced as the current page.',
       'Kanban: a card with a long title wraps inside its column, and its Delete button is no longer pushed under the next column.',
     ],
     performanceAndSync: [
-      'No change at start-up: the design checks run only while Planaday is built.',
+      'The design checks run during verification and stay out of the installed app.',
     ],
     mobileAndUx: [
       'The checks cover narrow, landscape and split-screen phones, tablets, half-screen windows and ultrawide displays.',

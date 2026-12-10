@@ -1138,3 +1138,9 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Found:** `windows-helper-tests` in native run `48563374598`. Thirty tests passed. The helper-survives-parent-exit test saw `EBUSY` opening `result.json` as soon as the path appeared.
 - **Root cause:** `Set-Content` creates the result path before completing and closing its write. The test treated existence as completion. The helper writes its result and then removes its plan in its final cleanup.
 - **Correction:** wait for the result and the helper's completion signal within the same 45-second deadline. Keep checks for successful relaunch, both executable hashes and cleanup. Production helper behavior is unchanged.
+
+### D-A5-010 Narrow Digital Planner pages left no usable width for their titles
+
+- **Found:** during the packaged D-A5-002 follow-up. At 390 px the title measured 8 px with zero usable text width. At 320 px and 200% text the toolbar still overlapped it. At 960 px the sampled titles allowed just 22 px and 10 px of text.
+- **Root cause:** the two-column spread and the fixed 110 px end reservation still constrained the title after the toolbar moved above it. At large text sizes, the toolbar exceeded the fixed vertical clearance too.
+- **Correction:** the toolbar takes its own space above the title on narrow windows, and the title uses the released width. At phone widths the planner opens one page at a time. The existing spread option still presents both pages, vertically when the window is too narrow for facing pages. The wider ring-bound spread and all editing, paging, zoom and selection behavior remain available.
