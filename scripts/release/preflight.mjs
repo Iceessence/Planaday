@@ -32,6 +32,9 @@ export function checkRepository(root = ROOT) {
   if (a.platform !== `android-${a.compileSdk}.0`) problems.push(`android.platform must be android-${a.compileSdk}.0.`);
   if (!a.requiredPermissions?.includes('android.permission.ACCESS_LOCAL_NETWORK') && a.targetSdk >= 37) problems.push('Target SDK 37 needs ACCESS_LOCAL_NETWORK in requiredPermissions.');
   if (config.windows?.storageOrigin !== 'http://127.0.0.1:41932') problems.push('The Windows storage origin must stay http://127.0.0.1:41932.');
+  // Prompt 2.4.1A5: the design audit's renderer is pinned by digest; a tag alone could change the browser and fonts.
+  if (!/^[a-z0-9.\/-]+:[\w.-]+@sha256:[0-9a-f]{64}$/.test(config.design?.renderer?.image ?? '')) problems.push('design.renderer.image must name an image tag pinned by its sha256 digest.');
+  if (!Number.isInteger(config.design?.auditShards) || config.design.auditShards < 1) problems.push('design.auditShards must be a whole number of at least 1.');
   if (config.windows?.architecture !== 'x64') problems.push('The Windows architecture must be x64.');
 
   const version = json('package.json').version;
@@ -166,6 +169,7 @@ export function githubOutputs(config, version) {
     build_tools: a.buildTools, android_platform: a.platform, java_version: a.javaVersion, version_code_base: a.versionCodeBase,
     required_permissions: a.requiredPermissions.join(' '), forbidden_permissions: a.forbiddenPermissions.join(' '),
     windows_baseline_tag: config.windows.upgradeBaseline.tag, windows_baseline_version: config.windows.upgradeBaseline.version,
+    design_image: config.design.renderer.image, design_browser: config.design.renderer.browser,
   };
 }
 

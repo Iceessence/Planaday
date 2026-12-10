@@ -20,6 +20,8 @@ export const ID_CATEGORIES = [
   // Prompt 2.4.1A3 (Checkpoint H): a feature's keyed sub-capabilities and accessibility guarantees, and its behavioral
   // contracts, cannot disappear either, even when the feature ID stays.
   'featureCapabilities', 'featureAccessibility', 'contracts',
+  // Prompt 2.4.1A5 (Checkpoints AD and AF): a module design contract and a design-integrity rule cannot disappear either.
+  'designContracts', 'designRules',
 ];
 
 /**
@@ -27,7 +29,7 @@ export const ID_CATEGORIES = [
  * such key (the generator omits it, so historical baselines regenerate byte-identically). A candidate must carry the
  * category whenever the baseline it is compared with has it, so a candidate that drops the feature registry fails.
  */
-export const INTRODUCED_CATEGORIES = new Set(['features', 'featureCapabilities', 'featureAccessibility', 'contracts']);
+export const INTRODUCED_CATEGORIES = new Set(['features', 'featureCapabilities', 'featureAccessibility', 'contracts', 'designContracts', 'designRules']);
 
 /** Prompt 2.4.1A3: behavioral categories compared by the reduction rules of compareBehavior (not by ID alone). */
 export const BEHAVIORAL_CATEGORIES = ['featureDetail', 'contracts', 'testProtection', 'safeguards'];
@@ -119,10 +121,50 @@ export function compareCapabilities(baseline, candidate, { retired = new Set(), 
   removed.length = 0;
   removed.push(...kept);
   const behavior = compareBehavior(baseline, candidate, { retired, label, replacements });
+  const design = compareDesign(baseline, candidate, { retired, label });
   for (const entry of removed) failures.push(`${label}: ${entry.category} ${entry.id} was removed without an authorized retirement`);
-  failures.push(...behavior.failures);
-  changed.push(...behavior.changed);
+  failures.push(...behavior.failures, ...design.failures);
+  changed.push(...behavior.changed, ...design.changed);
   return { failures, removed, changed, added, reductions: behavior.reductions };
+}
+
+// ── Prompt 2.4.1A5 (Checkpoints AD, AF and AH): design contracts and design-integrity rules ─────────────────────────
+
+/** A rule's enforcement may only stay or grow stronger: gate > ratchet > review. */
+export const ENFORCEMENT_RANK = { review: 1, ratchet: 2, gate: 3 };
+
+/**
+ * A design contract whose content changed needs a higher version (and its history says why); a lower version, or a
+ * changed contract with the same version, fails. A design rule may not lose strength or change how it detects without
+ * a retirement. Removal of either is already a removed ID (ID_CATEGORIES).
+ */
+export function compareDesign(baseline, candidate, { retired = new Set(), label = 'baseline' } = {}) {
+  const failures = [];
+  const changed = [];
+  if (Array.isArray(baseline?.designContracts) && Array.isArray(candidate?.designContracts)) {
+    const now = new Map(candidate.designContracts.map(entry => [entry.id, entry]));
+    for (const was of baseline.designContracts) {
+      const is = now.get(was.id);
+      // A cumulative inventory keeps only identities; their presence is judged by compareCapabilities.
+      if (!is || (was.version === undefined && was.digest === undefined)) continue;
+      if (Number(is.version) < Number(was.version)) failures.push(`${label}: the design contract ${was.id} went from version ${was.version} back to ${is.version}`);
+      else if (is.digest !== was.digest) {
+        if (Number(is.version) === Number(was.version)) failures.push(`${label}: the design contract ${was.id} changed without a new version`);
+        else changed.push({ category: 'designContracts', id: `${was.id} (version ${was.version} → ${is.version})` });
+      }
+    }
+  }
+  if (Array.isArray(baseline?.designRules) && Array.isArray(candidate?.designRules)) {
+    const now = new Map(candidate.designRules.map(entry => [entry.id, entry]));
+    for (const was of baseline.designRules) {
+      const is = now.get(was.id);
+      if (!is || retired.has(`designRules:${was.id}`) || (was.method === undefined && was.enforcement === undefined)) continue;
+      if ((ENFORCEMENT_RANK[is.enforcement] ?? 0) < (ENFORCEMENT_RANK[was.enforcement] ?? 0)) failures.push(`${label}: the design rule ${was.id} was weakened from ${was.enforcement} to ${is.enforcement}`);
+      if (is.method !== was.method) failures.push(`${label}: the design rule ${was.id} changed its method from ${was.method} to ${is.method}`);
+      if (is.digest !== was.digest) changed.push({ category: 'designRules', id: was.id });
+    }
+  }
+  return { failures, changed };
 }
 
 // ── Prompt 2.4.1A3 (Checkpoints H, I and K): behavioral reductions ──────────────────────────────────────────────────

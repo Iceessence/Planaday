@@ -53,6 +53,8 @@ jobs:
       forbidden_permissions: ${{ steps.config.outputs.forbidden_permissions }}
       windows_baseline_tag: ${{ steps.config.outputs.windows_baseline_tag }}
       windows_baseline_version: ${{ steps.config.outputs.windows_baseline_version }}
+      design_image: ${{ steps.config.outputs.design_image }}
+      design_browser: ${{ steps.config.outputs.design_browser }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -140,6 +142,58 @@ jobs:
           path: interaction-audit-report.json
           if-no-files-found: ignore
           retention-days: 14
+
+  # Prompt 2.4.1A5 (Checkpoints AF and AH): judges every routed view in the 14 configurations of release/visual/policy.json
+  # against the protected design rules (src/core/registry/designRules.ts) and the committed visual references, in the
+  # renderer pinned by digest in release/release-config.json, so the browser and fonts are the references' own. Shard 1
+  # first injects one controlled fault per runtime rule and fails unless every one is detected. The token lint refuses new
+  # raw colours. The captures are uploaded for review only: references change through a commit with a change record,
+  # which the visual gate checks, never by a run replacing them.
+  design-audit:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: ${{ needs.preflight.outputs.design_image }}
+      options: --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Lint design tokens, build the web bundle and run the design audit
+        env:
+          DESIGN_BROWSER: ${{ needs.preflight.outputs.design_browser }}
+        run: |
+          npm ci
+          npm run design:lint
+          npm run build:client
+          CHROME_PATH="$(ls -d $DESIGN_BROWSER | head -n 1)"
+          test -x "$CHROME_PATH"
+          export CHROME_PATH
+          npm run audit:design -- --concurrency 4 --shard ${{ matrix.shard }}/3 --out design-audit-report.json --capture design-capture
+
+      - name: Upload the design audit report and capture
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Planaday-Design-Audit-${{ matrix.shard }}
+          path: |
+            design-audit-report.json
+            design-capture/
+          if-no-files-found: ignore
+          retention-days: 30
 
   # Prompt 2.4.1A1 (Checkpoint G, safeguard 3): judges this exact commit with the policy gate, capability generator and
   # policy files of the last Verified release (scripts/policy/policy-gate.mjs), not with the candidate's own copies. No

@@ -173,6 +173,31 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
   const changed = git('diff', '--name-only', trustedSha, sha).split('\n').filter(Boolean);
   report.protectedChanges = gate.protectedChanges(changed, protectedPolicy);
 
+  // Prompt 2.4.1A5 (Checkpoint AH, rule visual.baseline-integrity): visual references, tolerances, change records and
+  // known discrepancies, judged by the Verified release's copy of the visual gate (the candidate's own only while the
+  // Verified release has none). Publication and promotion require references; a push may precede their capture.
+  const visualFile = chain('scripts/design/visual-gate.mjs');
+  if (!visualFile) report.notes.push('No revision has the visual integrity gate yet.');
+  else {
+    const visual = await import(pathToFileURL(cached(visualFile.ref, 'visual-gate.mjs', visualFile.bytes)).href);
+    if (visualFile.label !== 'trusted') report.notes.push(`Visual integrity gate loaded from the ${visualFile.label} revision ${visualFile.ref.slice(0, 12)} (the trusted revision has none yet).`);
+    const listAt = (ref, dir) => { try { return git('ls-tree', '--name-only', `${ref}:${dir}`).split('\n').filter(Boolean); } catch { return []; } };
+    const result = visual.verifyRevisions({ read: (ref, file) => show(ref, file)?.toString('utf8') ?? null, list: listAt, trustedRef: trustedSha, candidateRef: sha, requireReferences: mode !== 'report' });
+    report.failures.push(...result.problems.map(problem => `visual integrity: ${problem}`));
+    report.notes.push(...result.notes.map(note => `visual integrity: ${note}`));
+    report.visual = { gate: `${visualFile.label} ${visualFile.ref.slice(0, 12)}`, views: result.views.length, problems: result.problems.length, material: (result.material ?? []).map(item => item.id) };
+    // A material visual change is published only with an approval comment that a trusted approver wrote and that names it.
+    for (const item of result.material ?? []) {
+      if (mode === 'report') { report.notes.push(`visual integrity: ${item.id} is material; publication checks the owner's approval (${item.reference ?? 'none'})`); continue; }
+      const id = visual.APPROVAL_COMMENT?.exec(String(item.reference ?? ''))?.[1];
+      let comment = null;
+      try { comment = id ? gh('api', `repos/${REPO}/issues/comments/${id}`) : null; } catch { comment = null; }
+      const approvers = (checks.promotion?.trustedApprovers ?? []).map(name => name.toLowerCase());
+      if (!comment) report.failures.push(`visual integrity: the owner approval of ${item.id} cannot be read (${item.reference ?? 'none'})`);
+      else if (!approvers.includes(String(comment.user?.login ?? '').toLowerCase()) || !String(comment.body ?? '').includes(item.id)) report.failures.push(`visual integrity: ${item.reference} is not an approval of ${item.id} by a trusted approver`);
+    }
+  }
+
   const evidence = { collectedBy: 'policy-gate', candidateSha: sha, runs: [] };
   if (mode === 'release' || mode === 'promote') {
     const runs = gh('api', `repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs ?? [];

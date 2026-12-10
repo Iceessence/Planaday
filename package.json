@@ -1,6 +1,6 @@
 {
   "name": "dayplana",
-  "version": "5.1.12",
+  "version": "5.1.13",
   "private": true,
   "type": "module",
   "description": "Planaday — Tactile All-in-One Customizable Life Planner, Laboratory & Creative Suite with Offline Storage & Self-Hosted Docker Sync",
@@ -15,6 +15,10 @@
     "inventory:presentation": "node scripts/presentation-inventory.mjs",
     "redesign:gate": "tsx scripts/redesign-gate.ts",
     "audit:interaction": "node scripts/interaction-audit.mjs --dist dist",
+    "audit:design": "tsx scripts/design-audit.mjs --dist dist",
+    "design:gate": "node scripts/design/visual-gate.mjs",
+    "design:lint": "node scripts/design/design-lint.mjs",
+    "design:merge": "tsx scripts/design/merge-capture.mjs",
     "policy:baselines": "node scripts/policy/baseline.mjs",
     "policy:gate": "node scripts/policy/policy-gate.mjs",
     "features": "tsx scripts/features/feature-tools.ts",

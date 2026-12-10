@@ -375,10 +375,11 @@ export const KanbanView: React.FC = () => {
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 4 }}>
-                          <strong style={{ fontSize: '0.85rem', cursor: 'pointer' }} onClick={() => setExpandedCardId(isOpen ? null : it.rec.id)}>
+                          {/* 2.4.1A5: a long title wraps inside its card instead of pushing Delete under the next column. */}
+                          <strong style={{ fontSize: '0.85rem', cursor: 'pointer', minWidth: 0, overflowWrap: 'anywhere' }} onClick={() => setExpandedCardId(isOpen ? null : it.rec.id)}>
                             {it.rec.title}
                           </strong>
-                          <button aria-label="Delete card" title="Delete card" type="button" className="dp-btn" style={{ padding: '1px 4px' }} onClick={() => void softDeleteRecord(it.rec.id)}>
+                          <button aria-label="Delete card" title="Delete card" type="button" className="dp-btn" style={{ padding: '1px 4px', flexShrink: 0 }} onClick={() => void softDeleteRecord(it.rec.id)}>
                             <Trash2 size={11} />
                           </button>
                         </div>
@@ -554,8 +555,8 @@ export const KanbanView: React.FC = () => {
                 ) : (
                   colItems.map((it) => (
                     <div key={it.rec.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '0.4rem 0.55rem', background: 'var(--dp-paper-alt)', borderRadius: 'var(--dp-radius)', flexWrap: 'wrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: '0.85rem' }}>{it.rec.title}</strong>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', minWidth: 0 }}>
+                        <strong style={{ fontSize: '0.85rem', overflowWrap: 'anywhere' }}>{it.rec.title}</strong>
                         {it.priority && it.priority !== 'none' && <span className="dp-badge">{it.priority}</span>}
                         {it.dueDate && <span className="dp-badge">📅 {it.dueDate}</span>}
                       </div>

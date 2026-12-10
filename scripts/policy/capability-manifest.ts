@@ -245,6 +245,10 @@ export async function capabilityManifest(): Promise<Record<string, Json>> {
   // Prompt 2.4.1A3: the behavioral contract registry (absent before 5.1.11, so earlier baselines have none of the
   // behavioral categories and regenerate byte-identically).
   const contractSource = await load('src/core/registry/behaviorContracts.ts');
+  // Prompt 2.4.1A5: module design contracts and design-integrity rules (absent before 5.1.13, so earlier baselines have
+  // neither category and regenerate byte-identically).
+  const designSource = await load('src/core/registry/moduleDesignContracts.ts');
+  const rulesSource = await load('src/core/registry/designRules.ts');
   const nested = await import(pathToFileURL(path.join(root, 'scripts/lib/nestedInventory.mjs')).href).catch(() => null);
 
   type Entry = { id: string; [key: string]: unknown };
@@ -324,6 +328,8 @@ export async function capabilityManifest(): Promise<Record<string, Json>> {
       features: list(featureSource.FEATURE_REGISTRY), contracts: list(contractSource.BEHAVIOR_CONTRACTS),
       actions: actionEntries, settings: settingEntries, widgets: widgetEntries,
     }) : {}),
+    ...(designSource ? { designContracts: byId(list(designSource.MODULE_DESIGN_CONTRACTS).map(entry => ({ id: entry.id, view: String(entry.view), version: Number(entry.version), composition: String(entry.composition), digest: revision(entry) }))) } : {}),
+    ...(rulesSource ? { designRules: byId(list(rulesSource.DESIGN_RULES).map(entry => ({ id: entry.id, method: String(entry.method), enforcement: String(entry.enforcement), digest: revision(entry) }))) } : {}),
     settingsCenterCategories: byId(list(center?.CENTER_CATEGORIES).map(entry => ({ id: entry.id, revision: revision(entry) }))),
     settingsContainers: byId(list(placement?.SETTINGS_CONTAINERS).map(entry => ({ id: entry.id, revision: revision(entry) }))),
     nested: nestedViews.flatMap(entry => entry.pieces.map(piece => ({ id: piece.id, kind: piece.kind }))).sort((a, b) => a.id.localeCompare(b.id)),

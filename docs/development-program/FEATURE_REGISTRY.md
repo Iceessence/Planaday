@@ -40,6 +40,7 @@ A registered action does the same thing wherever the person places it, and is re
 
 - **Owner:** app
 - **Status:** Implemented
+- **Classification:** background operation
 - **Platforms:** Android full, Windows full, browser full
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** not stored; **visibility:** default
@@ -65,6 +66,7 @@ Pin an alarm to the Android notification shade, to Planaday’s Time Suite bar, 
 
 - **Owner:** time_suite; affects today; part of `alarms.schedule`
 - **Status:** Implemented. Tests exercise both pins and the Pinned tab on the Alarms screen, which is the same screen in every mode, and the interaction audit reaches that screen in all five live modes; no automated check pins an alarm inside Game Menu or Computer yet.
+- **Classification:** information display, navigation
 - **Platforms:** Android full, Windows partial, browser partial. The notification-shade pin needs Android; Windows and the browser have the Time Suite bar pin only.
 - **Depends on:** `alarms.schedule` (data)
 - **Actions:** `time.pinnedAlarms`
@@ -97,6 +99,7 @@ The ringing alarm dialog stays open on Back until the person dismisses or snooze
 
 - **Owner:** time_suite; part of `alarms.schedule`
 - **Status:** Implemented and verified. Prompt 2.4.1A2 adds a deliberately ringing alarm to the interaction audit, in one configuration of each live mode.
+- **Classification:** platform specific, background operation
 - **Platforms:** Android full, Windows full, browser full. With Planaday closed, Android shows its own full-screen alarm instead of the in-app dialog.
 - **Depends on:** `alarms.schedule` (requires)
 - **Navigation:** `alarms`, `today`
@@ -123,6 +126,7 @@ Alarms ring at their wall-clock time on their days, once or repeating.
 
 - **Owner:** time_suite; affects today
 - **Status:** Implemented and verified
+- **Classification:** essential action, record editing
 - **Platforms:** Android full, Windows full, browser partial. Android rings through its exact native alarm even when Planaday is closed; Windows and the browser ring while Planaday runs.
 - **Actions:** `time.createAlarm`
 - **Settings:** `time_suite.alarm.snooze`, `time_suite.alarm.profile`, `time_suite.alarm.ramp`, `time_suite.alarm.countdown`, `time_suite.notifications`
@@ -156,6 +160,7 @@ An alarm in the hour a spring-forward change skips rings at the time the clock t
 
 - **Owner:** time_suite; part of `alarms.schedule`
 - **Status:** Implemented. The planner’s own check (Windows and the browser) now matches the schedule Android already used (D-2.4.1A2-DST-01). After an app restart inside a repeated hour, the planner may ring the second 01:30 once more (KNOWN_ISSUES).
+- **Classification:** background operation
 - **Platforms:** Android full, Windows full, browser full
 - **Depends on:** `alarms.schedule` (requires)
 - **Navigation:** `alarms`
@@ -185,6 +190,7 @@ Skip a single upcoming occurrence of a repeating alarm and undo the skip, withou
 
 - **Owner:** time_suite; part of `alarms.schedule`
 - **Status:** Implemented. Tests exercise the Upcoming tab and Skip on the Alarms screen, which is the same screen in every mode, and the interaction audit reaches that screen in all five live modes; no automated check opens the Upcoming tab inside Game Menu or Computer yet.
+- **Classification:** secondary action
 - **Platforms:** Android full, Windows full, browser full. Android also accepts a skip from its notification while Planaday is closed (pendingSkips).
 - **Depends on:** `alarms.schedule` (requires)
 - **Actions:** `time.upcomingAlarms`
@@ -216,6 +222,7 @@ Export a backup and restore it safely: preview first, merge by revision, undo af
 
 - **Owner:** app; affects settings
 - **Status:** Implemented
+- **Classification:** security recovery, administrative
 - **Platforms:** Android full, Windows full, browser full
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** device only; **visibility:** default
@@ -242,6 +249,7 @@ A chore repeats every N days, weeks, months or years, counted on the calendar.
 
 - **Owner:** chores; affects today, calendar, planner, home, quick_glance, custom_tab
 - **Status:** Implemented and verified
+- **Classification:** record editing
 - **Platforms:** Android full, Windows full, browser full
 - **Depends on:** `chores.snooze` (enhances: Quick snooze uses the same unit choice.)
 - **Actions:** `chores.create`
@@ -274,6 +282,7 @@ Push a due chore back by the global default or by the chore’s own snooze inter
 
 - **Owner:** chores
 - **Status:** Implemented
+- **Classification:** secondary action
 - **Platforms:** Android full, Windows full, browser full
 - **Settings:** `chores.defaults.snoozeValue`, `chores.defaults.snoozeUnit`
 - **Navigation:** `chores`
@@ -303,6 +312,7 @@ Search every registered feature and see, for each layout, whether it is there, w
 
 - **Owner:** settings
 - **Status:** Implemented
+- **Classification:** navigation
 - **Platforms:** Android full, Windows full, browser full
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** not stored; **visibility:** advanced
@@ -328,6 +338,7 @@ A layout change writes only what the person changed and is checked before it is 
 
 - **Owner:** app; affects settings
 - **Status:** Implemented
+- **Classification:** background operation, security recovery
 - **Platforms:** Android full, Windows full, browser full
 - **Depends on:** `layouts.profiles` (data: Protects the saved profiles and module customizations.)
 - **Navigation:** `settings`
@@ -355,6 +366,7 @@ Show one module in another presentation than the rest of the app (for example Ta
 
 - **Owner:** app; affects settings
 - **Status:** Implemented
+- **Classification:** persistent configuration
 - **Platforms:** Android full, Windows full, browser full
 - **Preferences:** `device.layout.contexts.default.moduleOverrides`
 - **Navigation:** `settings`
@@ -382,6 +394,7 @@ A part an update adds goes where the person’s policy says, by default into the
 
 - **Owner:** app; affects settings
 - **Status:** Implemented
+- **Classification:** persistent configuration
 - **Platforms:** Android full, Windows full, browser full
 - **Depends on:** `layouts.profiles` (data: Module customizations record the parts they have seen.)
 - **Navigation:** `settings`
@@ -409,6 +422,7 @@ Save, apply, export and import layout profiles, and keep each module’s saved c
 
 - **Owner:** app; affects settings
 - **Status:** Implemented
+- **Classification:** persistent configuration
 - **Platforms:** Android full, Windows full, browser full
 - **Depends on:** `layouts.moduleOverride` (data: A profile carries module overrides.)
 - **Preferences:** `settings.layoutProfiles`, `device.layout.contexts.default.customizations`
@@ -438,6 +452,7 @@ Every action, widget and screen part states where it can go and how much room it
 
 - **Owner:** app
 - **Status:** Implemented
+- **Classification:** background operation
 - **Platforms:** Android full, Windows full, browser full
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** not stored; **visibility:** default
@@ -463,6 +478,7 @@ Play downloaded songs without a connection to the music server.
 
 - **Owner:** music; affects today
 - **Status:** Platform-specific. Downloads are kept by the Android and Windows apps; a browser keeps only what its storage allows.
+- **Classification:** essential action, platform specific
 - **Platforms:** Android full, Windows full, browser partial
 - **Depends on:** `music.transport` (requires)
 - **Actions:** `music.playPause`, `music.next`, `music.previous`, `music.shuffle`
@@ -492,6 +508,7 @@ Play, pause, skip and shuffle from any placement without leaving the current scr
 
 - **Owner:** music
 - **Status:** Implemented
+- **Classification:** essential action
 - **Platforms:** Android full, Windows full, browser full
 - **Actions:** `music.playPause`, `music.next`, `music.previous`, `music.shuffle`
 - **Navigation:** `music`
@@ -518,6 +535,7 @@ A reserved presentation mode with a reduced interface.
 
 - **Owner:** app
 - **Status:** Planned
+- **Classification:** navigation
 - **Platforms:** Android none, Windows none, browser none
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** not stored; **visibility:** hidden
@@ -542,6 +560,7 @@ Show a chosen setting inside its module’s sheet, section or header, with the s
 
 - **Owner:** app; affects tasks, chores, calendar, time_suite, today, notes
 - **Status:** Implemented
+- **Classification:** persistent configuration
 - **Platforms:** Android full, Windows full, browser full
 - **Settings:** `tasks.defaults.priority`, `chores.defaults.recurrence`, `calendar.grid.interval`
 - **Navigation:** `settings`
@@ -568,6 +587,7 @@ Every change made on this device, online or offline, is kept in the outbox until
 
 - **Owner:** app
 - **Status:** Implemented
+- **Classification:** background operation
 - **Platforms:** Android full, Windows full, browser full
 - **Settings:** `sync.policy`
 - **Navigation:** `settings`
@@ -595,6 +615,7 @@ Add a task from the Tasks screen, Today’s quick add or any placement of the Ne
 
 - **Owner:** tasks; affects today
 - **Status:** Implemented and verified
+- **Classification:** essential action
 - **Platforms:** Android full, Windows full, browser full
 - **Actions:** `tasks.create`, `today.quickAdd`
 - **Settings:** `tasks.defaults.priority`, `tasks.defaults.estimate`
@@ -626,6 +647,7 @@ Start named countdown timers that finish on time, repeat when chosen, and ring o
 
 - **Owner:** time_suite; affects home, quick_glance
 - **Status:** Implemented
+- **Classification:** essential action
 - **Platforms:** Android full, Windows full, browser partial. Android finishes a timer through its native timer even when Planaday is closed; Windows and the browser while Planaday runs.
 - **Actions:** `time.startTimer`
 - **Settings:** `time_suite.timer.autoRepeat`
@@ -657,6 +679,7 @@ When the person chooses it, Planaday installs a verified, downloaded update at s
 
 - **Owner:** settings
 - **Status:** Platform-specific. Windows only. Prompt 2.4.1A3 fixed D-A2-003: opening Software Updates soon after start-up no longer suppresses it.
+- **Classification:** platform specific, background operation, persistent configuration
 - **Platforms:** Android none, Windows full, browser none. Android always asks the person to confirm in its own installer; the browser build installs nothing.
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** device only; **visibility:** optional
@@ -682,6 +705,7 @@ When the person chooses it, Planaday installs a verified, downloaded update at s
 
 - **Owner:** settings; affects music
 - **Status:** Implemented
+- **Classification:** persistent configuration, platform specific
 - **Platforms:** Android full, Windows full, browser partial. A web browser that does not report the connection type holds Wi-Fi-only downloads and sync and says why.
 - **Depends on:** `updates.automaticInstall` (enhances: Automatic installation installs what the automatic download fetched.)
 - **Navigation:** `settings`
@@ -708,6 +732,7 @@ Software Updates shows whether a release is AI Verified and lets the owner recor
 
 - **Owner:** settings
 - **Status:** Implemented
+- **Classification:** information display, security recovery
 - **Platforms:** Android full, Windows full, browser partial. The browser build shows the channel but installs nothing.
 - **Navigation:** `settings`
 - **Offline:** read only; **sync:** device only; **visibility:** default

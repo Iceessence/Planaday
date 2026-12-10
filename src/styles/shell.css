@@ -897,6 +897,7 @@ dialog.dp-dialog.sheet .dp-dialog-footer {
   padding-bottom: 4.75rem;
 }
 :root[data-mobile-layout='portrait'] .dp-paper-sheet:has(.dp-decor-toolbar),
+:root[data-mobile-layout='portrait'] .dp-planner-page:has(> .dp-decor-toolbar),
 :root[data-mobile-layout='portrait'] .dp-book-page {
   padding-top: 52px !important;
 }
@@ -1023,6 +1024,7 @@ dialog.dp-dialog.sheet .dp-dialog-footer {
   }
 
   :root:not([data-mobile-layout='desktop_zoom']) .dp-paper-sheet:has(.dp-decor-toolbar),
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-planner-page:has(> .dp-decor-toolbar),
   :root:not([data-mobile-layout='desktop_zoom']) .dp-book-page {
     padding-top: 52px !important;
   }

@@ -3,7 +3,7 @@
  "formatVersion": 1,
  "description": "Prompt 2.4.1A1 safeguard 3: the CI jobs whose success on the exact candidate commit the policy gate reads from GitHub before publication and promotion, and the approval that promotion needs. Read from the last Verified release, not from the candidate.",
  "workflows": [
-  { "path": ".github/workflows/build-apps.yml", "jobs": ["preflight", "linux-tests", "interaction-audit", "capability-gate", "android-apk", "windows-tests", "windows-helper-tests", "desktop-windows"] },
+  { "path": ".github/workflows/build-apps.yml", "jobs": ["preflight", "linux-tests", "interaction-audit", "design-audit", "capability-gate", "android-apk", "windows-tests", "windows-helper-tests", "desktop-windows"] },
   { "path": ".github/workflows/docker-publish.yml", "jobs": ["plan", "test", "build", "verify", "aggregate"] }
  ],
  "maxEvidenceAgeDays": 14,

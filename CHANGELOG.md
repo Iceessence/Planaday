@@ -4,6 +4,26 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.13] — December 9, 2026 — Design checks that protect every screen, and accessibility fixes (Prompt 2.4.1A5)
+
+Prompt 2.4.1A5 lays the foundation for the screen redesigns: a recorded design for every screen, checks that every control works and stays usable in every layout, and protected references that stop an unintended visual change from being released.
+
+- **Design checks before every update:**
+  - Every screen has a recorded design contract: its purpose, users, main and secondary tasks, layout and main action ([design integrity](docs/development-program/DESIGN_INTEGRITY.md)).
+  - Before each update, every screen is checked in 18 configurations (phones, tablets, half-screen and split-screen windows, desktops and ultrawide displays; light and dark; 150 % and 200 % text; no data; long text). Each control must have a name, work, be reachable by keyboard, show its focus, and stay uncovered and on screen.
+  - Screens are compared with protected references of their structure and appearance. An unintended change stops the update until it is recorded with its reason; a material change in design needs the owner's approval.
+- **Fixes:**
+  - Countdowns and Occasions: the add-form fields have proper names for screen readers, including the countdown date ([D-A5-001](docs/development-program/DEFECT_INVENTORY.md#d-a5-001-countdown-and-occasion-fields-had-no-accessible-name-or-only-a-placeholder)).
+  - Digital Planner: on phones, the Decor and Ink buttons no longer cover the page title ([D-A5-002](docs/development-program/DEFECT_INVENTORY.md#d-a5-002-on-phones-the-decor-and-ink-buttons-covered-the-digital-planner-page-title)).
+  - Digital Planner: keyboard focus is visible on the tab of the current page, which is announced as the current page ([D-A5-003](docs/development-program/DEFECT_INVENTORY.md#d-a5-003-keyboard-focus-was-invisible-on-the-digital-planner-tab-of-the-current-page)).
+  - Kanban: a long card title wraps inside its column instead of pushing Delete under the next column ([D-A5-004](docs/development-program/DEFECT_INVENTORY.md#d-a5-004-a-long-card-title-pushed-its-delete-button-under-the-next-kanban-column)).
+- **Platform notes & limits:**
+  - No database, sync protocol or layout format change: IndexedDB `dayplana-v2` v30, the SQLite schemas, sync protocol 2 and layout format 2 are unchanged.
+  - Existing small touch targets, low-contrast text and clipped text are recorded for the batch that redesigns each screen, not fixed here. The long-text checks use record text; translating Planaday's own labels is not covered.
+  - Physical-device testing remains pending.
+
+---
+
 ## [5.1.12] — December 9, 2026 — Layouts that survive updates, and Wi-Fi-only downloads that work on Windows (Prompt 2.4.1A4)
 
 Prompt 2.4.1A4 makes sure an update can never silently reset or damage the layouts a person has arranged, and fixes automatic update downloads on Windows, which waited for Wi-Fi forever even on Wi-Fi or Ethernet.

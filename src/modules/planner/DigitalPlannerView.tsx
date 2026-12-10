@@ -252,6 +252,7 @@ export const DigitalPlannerView: React.FC = () => {
   const renderPageInterior = (pg: PlannerPageDef, idx: number) => (
     <div
       key={pg.id}
+      className="dp-planner-page"
       style={{
         ...renderPaperBg(pg),
         color: isLightHex(pg.paperColor) ? '#221c15' : '#f4f0e8',
@@ -829,6 +830,7 @@ export const DigitalPlannerView: React.FC = () => {
                       key={tb.id}
                       type="button"
                       onClick={() => setPageIdx(tb.targetPageIndex)}
+                      aria-current={tb.targetPageIndex === safeIdx ? 'page' : undefined}
                       style={{
                         background: tb.color,
                         color: '#fff',
@@ -839,7 +841,8 @@ export const DigitalPlannerView: React.FC = () => {
                         cursor: 'pointer',
                         fontWeight: 600,
                         textAlign: 'center',
-                        outline: tb.targetPageIndex === safeIdx ? '2px solid var(--dp-ink)' : undefined,
+                        // 2.4.1A5: the current tab is marked with an inset ring, so the keyboard focus outline stays distinct.
+                        boxShadow: tb.targetPageIndex === safeIdx ? 'inset 0 0 0 2px var(--dp-ink)' : undefined,
                       }}
                     >
                       <div>{tb.emoji}</div>

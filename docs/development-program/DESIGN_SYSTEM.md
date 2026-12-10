@@ -1,6 +1,6 @@
 # Design system
 
-**Version:** 2 (Prompt 2.4.1, release 5.1.7). It extends [Presentation architecture §9](PRESENTATION_ARCHITECTURE.md#9-design-system).
+**Version:** 3 (Prompt 2.4.1A5, release 5.1.13; version 2 was Prompt 2.4.1, release 5.1.7). It extends [Presentation architecture §9](PRESENTATION_ARCHITECTURE.md#9-design-system). Version 3 adds the module design contracts, the design rules and the protected visual references of [Design integrity](DESIGN_INTEGRITY.md).
 
 **What it covers:**
 
@@ -193,3 +193,6 @@ Module settings are hidden in module screens by default. The user may place indi
 4. Keep every feature reachable in every layout. "Behind More" is allowed; removal is not.
 5. Capture before and after with the harness, test the same actions in all five layouts, score the rubric, and record the evidence in the ledger before setting a status to `verified`.
 6. Do not begin Minimalist or Custom work. The five-mode gate must pass first.
+7. Since 5.1.13: design from the view's contract (`moduleDesignContracts.ts`), raise its version when the design changes,
+   and pass the design audit and the visual gate. Record every visual change; never replace references, loosen tolerances
+   or grow the known discrepancies to pass ([Design integrity](DESIGN_INTEGRITY.md)).

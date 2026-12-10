@@ -1,0 +1,7 @@
+{
+ "format": 1,
+ "about": "Files the design token lint (scripts/design/design-lint.mjs) does not count, each with the surface it draws and why raw colours belong there. Adding an entry is a protected-path change that review sees; the reason must hold for the whole file.",
+ "files": [
+  { "file": "src/styles/tokens.css", "surface": "tokens", "reason": "Defines the theme tokens themselves: every colour other files use comes from here." }
+ ]
+}

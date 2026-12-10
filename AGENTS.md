@@ -30,6 +30,10 @@ Preserve existing data, behavior, accounts, sessions, settings, integrations, ap
 
 Prompts 01–30 use the current authorized hosting and Home Assistant Green. Production deployment, destructive or irreversible production work, and the deferred Prompts 31–32 require separate authorization. Publishing a release does not authorize deployment.
 
+### Design integrity
+
+Follow [design integrity](docs/development-program/DESIGN_INTEGRITY.md) for every interface change. Place a new element from its view's design contract and give its feature a classification and integration review. The design audit and the visual gate must pass. Never replace visual references, loosen tolerances or grow the known discrepancies to pass. A material visual departure needs the owner's approval; self-approval, a passing comparison or silence never counts.
+
 ## Public repository
 
 The GitHub repository is public. Detailed review findings, unresolved vulnerability descriptions, affected locations and security-sensitive prompts stay in `docs/development-program/private/`, which is ignored by Git and readable by all three developers on the owner's computer. Read its README before any Phase 01 batch.

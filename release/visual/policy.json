@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "about": "Prompt 2.4.1A5 (Checkpoint AH). The design audit (scripts/design-audit.mjs) renders every routed view in every configuration on this clock and compares it with references/; the visual gate (scripts/design/visual-gate.mjs) allows tolerances only to stay equal or tighten, configurations only to be added, and references and the discrepancy ledger to change only with a change record (changes/<version>.json). See docs/development-program/DESIGN_INTEGRITY.md.",
+  "clock": {
+    "instant": "2026-12-16T14:00:00",
+    "timeZone": "UTC"
+  },
+  "configs": [
+    "phone@390x844:bottom",
+    "phone@360x740:bottom:150",
+    "phone@320x640:topbar:200",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom",
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "game_menu@1920x1080:bottom",
+    "computer@1440x900:bottom",
+    "computer@2560x1440:bottom",
+    "phone@390x844:bottom:dark",
+    "computer@1440x900:bottom:dark",
+    "phone@390x844:bottom:empty",
+    "computer@1440x900:bottom:empty",
+    "phone@412x457:bottom",
+    "computer@960x1080:bottom",
+    "phone@390x844:bottom:long",
+    "computer@1440x900:bottom:long"
+  ],
+  "negativeConfigs": [
+    "phone@390x844:bottom",
+    "computer@1440x900:bottom"
+  ],
+  "excludedViews": [
+    {
+      "view": "custom_tab",
+      "reason": "The container for the person’s own custom tabs: it has no content of its own and the app refuses a deep link to it without a tab, as the protected interaction audit also records."
+    }
+  ],
+  "fingerprint": {
+    "columns": 32,
+    "blockThreshold": 24,
+    "maxMeanDifference": 1.5,
+    "maxChangedShare": 0.02
+  },
+  "structure": {
+    "maxMissingControls": 0,
+    "maxAddedControls": 0
+  },
+  "density": {
+    "maxAboveFoldIncrease": 0.25
+  },
+  "environment": {
+    "platform": "linux",
+    "browser": "the Chromium of the renderer image",
+    "note": "References are captured and compared in CI on Linux in the renderer image pinned by digest in release/release-config.json (design.renderer), so browser and fonts match. Another platform or browser version cannot pass a comparison: CI fails, and local runs only report it. The on-screen keyboard is exercised per view by the interaction audit workflow, not by these references."
+  }
+}

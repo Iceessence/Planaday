@@ -14,6 +14,35 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.13',
+    date: '2026-12-09',
+    title: 'Design checks that protect every screen, and accessibility fixes',
+    highlights: [
+      'Every screen has a recorded design: its purpose, main tasks and main action. Before each update is released, every screen is checked in every layout, in light and dark, with large text, with no data and with long text: each control must have a name, work, be reachable by keyboard, and stay uncovered and on screen.',
+      'Screens are compared with protected references before each update, so an unintended change in layout or appearance stops the update until it is explained.',
+    ],
+    bugFixes: [
+      'Countdowns and Occasions: the fields of the add forms now have proper names for screen readers, including the countdown date.',
+      'Digital Planner: on phones, the Decor and Ink buttons no longer cover the page title.',
+      'Digital Planner: keyboard focus is visible on the tab of the page you are on, and that tab is announced as the current page.',
+      'Kanban: a card with a long title wraps inside its column, and its Delete button is no longer pushed under the next column.',
+    ],
+    performanceAndSync: [
+      'No change at start-up: the design checks run only while Planaday is built.',
+    ],
+    mobileAndUx: [
+      'The checks cover narrow, landscape and split-screen phones, tablets, half-screen windows and ultrawide displays.',
+    ],
+    storageAndData: [
+      'No database, sync protocol or layout format change: IndexedDB dayplana-v2 v30, the SQLite schemas, sync protocol 2 and layout format 2 are unchanged.',
+    ],
+    knownLimitations: [
+      'Existing small touch targets, low-contrast text and clipped text found by the new checks are recorded for the update that redesigns each screen; they are not fixed in this update.',
+      'The long-text checks use long text in your own items; the translation of Planaday’s own labels is not covered.',
+      'Physical-device testing is pending after publication.',
+    ],
+  },
+  {
     version: '5.1.12',
     date: '2026-12-09',
     title: 'Layouts that survive updates, and Wi-Fi-only downloads that work on Windows',

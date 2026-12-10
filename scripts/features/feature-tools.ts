@@ -39,6 +39,8 @@ import { createDefaultSettings, type DeviceLocalPrefs } from '../../src/core/db'
 import { adoptionPlan, classifyChanges, contractProblems, integrityProblems, renderAdoptionPlanDoc, renderContractsDoc, scanTests, statementProblems, taggedTests } from './behavior-tools';
 import { BEHAVIOR_CONTRACTS } from '../../src/core/registry/behaviorContracts';
 import { FEATURE_DIGEST_FILE, renderFeatureDigest } from './feature-digest';
+import { baselineRevisions, changedFeatures, integrationReviewProblems } from './integration-review';
+import { MODULE_DESIGN_CONTRACTS } from '../../src/core/registry/moduleDesignContracts';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const SCAFFOLD = 'SCAFFOLD';
@@ -487,6 +489,7 @@ export function renderRegistryDoc(features: readonly FeatureDefinition[] = FEATU
     lines.push(`### \`${f.id}\` — ${f.title}`, '', f.summary, '');
     lines.push(`- **Owner:** ${f.owner}${f.affects?.length ? `; affects ${f.affects.join(', ')}` : ''}${f.parent ? `; part of \`${f.parent}\`` : ''}`);
     lines.push(`- **Status:** ${FEATURE_STATUSES[f.status]?.label ?? f.status}${f.statusNote ? `. ${f.statusNote}` : ''}`);
+    lines.push(`- **Classification:** ${f.classification.map(c => c.replace(/_/g, ' ')).join(', ')}${f.integrationReview ? `; integration review ${f.integrationReview.reviewedIn} (owner review ${f.integrationReview.ownerReview.status.replace('_', ' ')})` : ''}`);
     lines.push(`- **Platforms:** Android ${f.platforms.android}, Windows ${f.platforms.windows}, browser ${f.platforms.web}${f.platformNote ? `. ${f.platformNote}` : ''}`);
     if (f.dependencies?.length) lines.push(`- **Depends on:** ${f.dependencies.map(d => `\`${d.feature}\` (${d.kind}${d.note ? `: ${d.note}` : ''})`).join('; ')}`);
     const refs = [['Actions', f.actions], ['Settings', f.settings], ['Widgets', f.widgets], ['Surfaces', f.surfaces], ['Controls', f.controls], ['Preferences', f.preferences]] as const;
@@ -732,6 +735,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       ...integrityProblems(FEATURE_REGISTRY, ROOT),
       ...adoptionPlan(readAdoption() ?? { actions: [], settings: [], widgets: [] }).problems,
     ];
+    // Prompt 2.4.1A5 (Checkpoint AE): classification for every feature, an integration review for new or changed ones.
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version as string;
+    const baseline = baselineRevisions(ROOT);
+    const changed = baseline ? changedFeatures(FEATURE_REGISTRY, baseline.revisions) : new Set<string>();
+    behavior.push(...integrationReviewProblems(FEATURE_REGISTRY, { changed, version, designContracts: new Set(MODULE_DESIGN_CONTRACTS.map(c => c.id)) }));
+    console.log(`Integration review: ${changed.size} feature(s) new or changed since the ${baseline?.version ?? 'no'} baseline${changed.size ? ` (${[...changed].join(', ')})` : ''}.`);
     for (const p of behavior) console.log(`FAIL ${p}`);
     const c = coverage();
     const total = problems.length + stale.length + adoption.length + behavior.length;

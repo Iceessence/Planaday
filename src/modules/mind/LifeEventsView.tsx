@@ -185,7 +185,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
             })}
           >
             <div className="dp-row">
-              <input className="dp-input" style={{ flex: 2 }} placeholder="Occasion (e.g., Maya's Birthday)" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <input className="dp-input" style={{ flex: 2 }} aria-label="Occasion" placeholder="Occasion (e.g., Maya's Birthday)" value={title} onChange={(e) => setTitle(e.target.value)} />
               <SuggestInput suggestions={OCCASION_CATEGORIES} aria-label="Category" className="dp-input" style={{ width: 155 }} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Category (pick or type)…" />
               <IntegerInput className="dp-field-inline dp-field-xs" label="Month" min={1} max={12} value={month}
                 onCommit={(next) => { if (next !== null) setMonth(next); }} onValidityChange={markNum('add:month')} />
@@ -205,7 +205,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                   <option value="mar1">Feb 29 → Mar 1 on non-leap years</option>
                   <option value="skip">Feb 29 → Skip non-leap years</option>
                 </select>
-                <input className="dp-input" style={{ flex: 1 }} placeholder="Gift ideas…" value={giftIdeas} onChange={(e) => setGiftIdeas(e.target.value)} />
+                <input className="dp-input" style={{ flex: 1 }} aria-label="Gift ideas" placeholder="Gift ideas…" value={giftIdeas} onChange={(e) => setGiftIdeas(e.target.value)} />
               </div>
             </details>
           </form>
@@ -282,8 +282,8 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
               pushToast('Countdown created', { canUndo: true });
             })}
           >
-            <input className="dp-input" style={{ flex: 2 }} placeholder="Standalone countdown title…" value={cdTitle} onChange={(e) => setCdTitle(e.target.value)} />
-            <input type="date" className="dp-input" style={{ width: 'auto' }} value={cdDate} onChange={(e) => setCdDate(e.target.value)} />
+            <input className="dp-input" style={{ flex: 2 }} aria-label="Countdown title" placeholder="Standalone countdown title…" value={cdTitle} onChange={(e) => setCdTitle(e.target.value)} />
+            <input type="date" aria-label="Countdown date" className="dp-input" style={{ width: 'auto' }} value={cdDate} onChange={(e) => setCdDate(e.target.value)} />
             <button type="submit" className="dp-btn dp-btn-primary">Add Countdown</button>
           </form>
 

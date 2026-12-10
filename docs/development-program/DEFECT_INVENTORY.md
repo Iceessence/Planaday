@@ -70,6 +70,10 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-A4-004 | With the on-screen keyboard open, a notification could cover the field being typed in | In-page forms | Tablet and desktop widths with an on-screen keyboard | S3 | Fixed in 5.1.12 |
 | D-A4-005 | Some completion controls completed silently and broke the merged Undo of the completions around them | Today, Period Planner, Calendar, custom tabs | All | S3 | Fixed in 5.1.12 |
 | D-A4-006 | Event and chore reminders due at the first minute of a day never came, and event reminders around midnight and clock changes were missed | Notifications (event, chore and medication reminders) | All | S3 | Fixed in 5.1.12 |
+| D-A5-001 | Countdown and occasion fields had no accessible name, or only a placeholder | Countdowns and Occasions (Life Events) | All | S3 | Fixed in 5.1.13 |
+| D-A5-002 | On phones, the Decor and Ink buttons covered the Digital Planner page title | Digital Planner | Phone and narrow widths | S3 | Fixed in 5.1.13 |
+| D-A5-003 | Keyboard focus was invisible on the Digital Planner tab of the current page | Digital Planner | All | S3 | Fixed in 5.1.13 |
+| D-A5-004 | A long card title pushed its Delete button under the next Kanban column | Kanban | All | S3 | Fixed in 5.1.13 |
 
 ## Entries
 
@@ -1047,3 +1051,59 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Not changed here:** Android's scheduled notifications for reminders when the app is in the background are made
   from the same day-by-day lists and were not examined in this assignment. See [known issues](KNOWN_ISSUES.md).
 - **Status:** Fixed in 5.1.12, published December 9, 2026 and AI Verified at sequence 19.
+
+### D-A5-001 Countdown and occasion fields had no accessible name, or only a placeholder
+
+- **Where:** `src/modules/mind/LifeEventsView.tsx`, the add forms of Countdowns and Occasions, in every presentation.
+- **Found:** Prompt 2.4.1A5, design audit rule `control.unlabeled`, in every configuration of the Countdowns view.
+- **Root cause:** the new countdown's date field had no name at all. Its title field, and the occasion and gift-ideas
+  fields of the occasion form, were named only by their placeholder, which disappears once something is typed and is not
+  a dependable name for assistive technology.
+- **Severity and impact:** S3. A screen reader announced an unnamed date field; the other fields lost their names once
+  filled. No data was affected.
+- **Correction:** each field has its own name (`Countdown title`, `Countdown date`, `Occasion`, `Gift ideas`); the
+  placeholders stay as examples.
+- **Verification:** the design audit finds no unnamed control in any of its 18 configurations.
+- **Status:** Fixed in 5.1.13.
+
+### D-A5-002 On phones, the Decor and Ink buttons covered the Digital Planner page title
+
+- **Where:** `src/modules/planner/DigitalPlannerView.tsx` and `src/styles/shell.css`, the planner page in Phone and other
+  narrow layouts.
+- **Found:** Prompt 2.4.1A5, design audit rule `control.overlap` in `phone@390x844:bottom`: the `Open stickers and decor
+  drawer` button overlapped the page title field by 41 %.
+- **Root cause:** on phones, paper sheets and book pages reserve 52 px at the top for the absolutely placed decoration
+  toolbar. The planner page is neither, so it reserved only 110 px at the end of its title row, less than the toolbar's
+  width with its touch-sized buttons.
+- **Severity and impact:** S3. The toolbar covered the start of a long page title, and taps there could land on the
+  wrong control. No data was affected.
+- **Correction:** the planner page has the class `dp-planner-page` and joins the rules that reserve the toolbar's room on
+  phones and narrow widths.
+- **Verification:** no overlap in any configuration of the design audit.
+- **Status:** Fixed in 5.1.13.
+
+### D-A5-003 Keyboard focus was invisible on the Digital Planner tab of the current page
+
+- **Where:** `src/modules/planner/DigitalPlannerView.tsx`, the section tabs beside the planner page, in every presentation.
+- **Found:** Prompt 2.4.1A5, design audit rule `focus.visible` on the `Daily` tab, in 11 configurations.
+- **Root cause:** the current page's tab was marked with an inline outline. The inline style overrode the application's
+  focus ring, so focusing that tab by keyboard changed nothing, and its selected state was visual only.
+- **Severity and impact:** S3. A keyboard user could lose track of focus on the planner's tabs. No data was affected.
+- **Correction:** the current tab is marked with an inset ring and `aria-current="page"`, so the focus ring stays
+  distinct and the selected state is announced.
+- **Verification:** the design audit finds focus visible on every sampled control in every configuration.
+- **Status:** Fixed in 5.1.13.
+
+### D-A5-004 A long card title pushed its Delete button under the next Kanban column
+
+- **Where:** `src/modules/studio/KanbanView.tsx`, board and list layouts, in every presentation.
+- **Found:** Prompt 2.4.1A5, design audit rule `control.obscured` in `computer@1440x900:bottom:long` (the long-text
+  fixture): the `Delete card` button was covered by the next column.
+- **Root cause:** a card title is a flex item that could not shrink below its longest word. A long unbroken word (a
+  compound noun, a pasted address) widened the card's header row past its column and pushed Delete under the neighbour.
+- **Severity and impact:** S3. The card could not be deleted from the board, and the board looked broken, with long
+  titles. No data was affected.
+- **Correction:** card titles wrap anywhere when they must and the Delete button does not shrink, in the board and in
+  the list layout.
+- **Verification:** the design audit passes Kanban in both long-text configurations and the split-pane widths.
+- **Status:** Fixed in 5.1.13.

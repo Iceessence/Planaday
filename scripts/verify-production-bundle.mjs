@@ -229,6 +229,16 @@ if (trustChunks.length && process.env.PLANADAY_ALLOW_TEST_UPDATE_TRUST !== '1') 
 } else {
   pass('update trust: production keys only (no embedded test trust)');
 }
+// Prompt 2.4.1A5: development-only design data (module design contracts and design rules) must never ship.
+const DEVELOPMENT_ONLY = ['planaday-module-design-contracts-v1', 'control.no-handler', 'visual.baseline-integrity'];
+const developmentChunks = [];
+for (const name of chunks) {
+  const text = await readFile(path.join(dist, 'assets', name), 'utf8');
+  const found = DEVELOPMENT_ONLY.filter((marker) => text.includes(marker));
+  if (found.length) developmentChunks.push(`${name} (${found.join(', ')})`);
+}
+if (developmentChunks.length) fail(`development-only design data in the production bundle: ${developmentChunks.join(', ')}`);
+else pass('development-only design contracts and rules are absent from the production bundle');
 const browserPath = await findBrowser();
 const server = await serveDist();
 const appOrigin = `http://127.0.0.1:${server.address().port}`;

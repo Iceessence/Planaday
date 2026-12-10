@@ -204,6 +204,10 @@ Every developer follows the same permanent workflow whenever they add or modify 
 4. **Register associated actions, settings, controls and widgets** in their own registries before rendering them.
 5. **Select appropriate integration locations** for each presentation. Do not force identical controls on every mode.
    A contextual menu in Simple, a focused sheet in Phone and a master and detail pane in Computer can all be right.
+   Since 5.1.13 (Checkpoint AE), give the feature its `classification` and, while it is new or changed, an
+   `integrationReview`: what you inspected, the alternatives, a plan for each live presentation and, for a material
+   change, the owner's review. `npm run features -- check` refuses a placement without one
+   ([Design integrity §2](DESIGN_INTEGRITY.md#2-placing-a-new-element-checkpoint-ae)).
 6. **Implement actual functionality** once, in the owning module. Every placement calls `executeAction` or the
    setting's writer.
 7. **Preserve existing features:** run `npm run features -- impact`, the affected tests and the policy gate. Give a
@@ -212,8 +216,9 @@ Every developer follows the same permanent workflow whenever they add or modify 
    `npm run features -- preserve` and `npm run features -- classify` against the last baseline, and classify every
    change in the phase record. A removal or degradation needs an authorized retirement record
    ([Behavior preservation §4](BEHAVIOR_PRESERVATION.md#4-authorized-removal-degradation-and-replacement-checkpoint-i)).
-8. **Verify design integrity:** check the layout's design contract and accessibility, and run the interaction audit
-   for new or changed views.
+8. **Verify design integrity:** check the view's design contract (`moduleDesignContracts.ts`) and accessibility, and
+   run the interaction audit and the design audit (`npm run audit:design`) for new or changed views. A changed screen
+   needs new visual references and a change record ([Design integrity §4.6](DESIGN_INTEGRITY.md#46-updating-references-the-only-way)).
 9. **Update Layout Explorer:** change the presentation registry's comparison entries when the module's availability
    changes.
 10. **Update user-facing documentation**, then run `npm run features -- doc --write`.

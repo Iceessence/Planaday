@@ -85,6 +85,69 @@ export interface PresentationIntegration {
 
 export type PlatformSupport = 'full' | 'partial' | 'none';
 
+/**
+ * Prompt 2.4.1A5 (Checkpoint AE §34.2): what kind of thing a feature is. The classification decides where it belongs:
+ * persistent configuration sits in the Settings Center by default, essential actions stay inside their workflow.
+ */
+export const FEATURE_CLASSIFICATIONS = {
+  essential_action: 'Essential operational action: stays reachable inside its workflow in every presentation.',
+  secondary_action: 'Secondary action: in a menu, an overflow or the record’s own actions, never competing with the primary one.',
+  record_editing: 'Record-specific editing: in the record’s editor or sheet, never as global configuration.',
+  persistent_configuration: 'Persistent configuration: in the Settings Center by default; on a module screen only where the person places it, or with an owner-approved design disposition.',
+  information_display: 'Information display.',
+  optional_analytics: 'Optional analytics: a widget or report the person opts into, not permanent statistics.',
+  navigation: 'Navigation.',
+  widget: 'Widget: placed by the person in a widget region.',
+  background_operation: 'Background operation: no control of its own beyond its status and recovery.',
+  administrative: 'Administrative capability.',
+  security_recovery: 'Security or recovery control: deliberate and confirmed, never one accidental tap away.',
+  platform_specific: 'Platform-specific action.',
+} as const;
+export type FeatureClassification = keyof typeof FEATURE_CLASSIFICATIONS;
+
+/** Where a feature shows by default in one presentation (Checkpoint AE §34.3). */
+export type IntegrationVisibility = 'visible' | 'contextual' | 'menu' | 'settings_center' | 'placed_by_person' | 'background' | 'not_applicable';
+
+/** Checkpoint AE §34.3: the integration plan of a new or changed feature in one live presentation. */
+export interface PresentationIntegrationPlan {
+  location: string;
+  reason: string;
+  defaultVisibility: IntegrationVisibility;
+  /** Whether and how the person can show, hide or move it. */
+  configurable: string;
+  /** Placement alternatives the person (or a later design) may use. */
+  alternatives: string;
+  recordContext: string;
+  interaction: string;
+  responsive: string;
+  navigation: string;
+  permissions: string;
+  effectOnControls: string;
+  effectOnWorkflows: string;
+  documentation: string;
+  verification: string;
+}
+
+/**
+ * Checkpoint AE: the integration design review a feature needs in the release that introduces or changes it
+ * (scripts/features/integration-review.ts enforces it in `npm run features -- check`).
+ */
+export interface IntegrationReview {
+  reviewedIn: string;
+  /** §34.1: what was inspected before choosing a placement: never only a component file or free space. */
+  inspected: {
+    module: string; presentations: string; contracts: readonly string[]; workflows: string; controls: string;
+    settings: string; navigation: string; responsive: string; screenshots: string;
+  };
+  /** §34.4: at least two viable integrations; exactly one chosen, each with its reason. */
+  alternatives: readonly { option: string; chosen: boolean; reason: string }[];
+  plans: Readonly<Record<(typeof LIVE_PRESENTATIONS)[number], PresentationIntegrationPlan>>;
+  /** A material deviation from the accepted design direction, a major workflow change or reduced accessibility. */
+  material: boolean;
+  /** Owner review: required for material changes; a required review that is not approved blocks the check. */
+  ownerReview: { required: boolean; status: 'not_required' | 'pending' | 'approved'; reference?: string; note?: string };
+}
+
 export interface FeatureDependency {
   feature: string;
   /** requires: does not work without it. data: reads its records. enhances: works without it, better with it. */
@@ -122,6 +185,10 @@ export interface FeatureDefinition {
   revision: number;
   status: FeatureStatus;
   statusNote?: string;
+  /** Prompt 2.4.1A5 (Checkpoint AE): what kind of feature it is (FEATURE_CLASSIFICATIONS). */
+  classification: readonly FeatureClassification[];
+  /** Prompt 2.4.1A5 (Checkpoint AE): required in the release that introduces or changes the feature. */
+  integrationReview?: IntegrationReview;
   /** What the person can do or rely on, one keyed statement each (sub-capabilities). */
   capabilities: readonly FeatureStatement[];
   dependencies?: readonly FeatureDependency[];
@@ -180,6 +247,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     // Due dates computed by recurrence are read by Today, Calendar, the period planner, Home, Quick Glance and Custom Tabs.
     owner: 'chores', affects: ['today', 'calendar', 'planner', 'home', 'quick_glance', 'custom_tab'],
     introduced: '5.1.6', lastModified: '5.1.6', revision: 1, status: 'implemented_verified',
+    classification: ['record_editing'],
     capabilities: [
       { key: 'unitChoice', text: 'Choose days, weeks, months or years for a chore’s repeat interval; 30 days never silently becomes 1 month.' },
       { key: 'dayOfMonth', text: 'Monthly and yearly chores keep their day of the month (31 January → 28 February → 31 March) and leap days.' },
@@ -214,6 +282,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Push a due chore back by the global default or by the chore’s own snooze interval.',
     owner: 'chores',
     introduced: '5.1.6', lastModified: '5.1.6', revision: 1, status: 'implemented',
+    classification: ['secondary_action'],
     capabilities: [
       { key: 'globalDefault', text: 'Quick snooze follows the global default unless the chore has its own interval.' },
       { key: 'defaultValueUnit', text: 'The default is a value and a unit; changing it in Settings changes the next quick snooze.' },
@@ -245,6 +314,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Alarms ring at their wall-clock time on their days, once or repeating.',
     owner: 'time_suite', affects: ['today'],
     introduced: 'baseline', lastModified: '5.1.10', revision: 4, status: 'implemented_verified',
+    classification: ['essential_action', 'record_editing'],
     capabilities: [
       { key: 'weekdaysOrDate', text: 'An alarm rings at its time on the chosen weekdays, or once on a date.' },
       { key: 'countdown', text: 'The next ring is shown with a countdown.' },
@@ -279,6 +349,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'An alarm in the hour a spring-forward change skips rings at the time the clock then shows; a repeated hour rings once.',
     owner: 'time_suite', parent: 'alarms.schedule',
     introduced: '5.1.10', lastModified: '5.1.10', revision: 1, status: 'implemented',
+    classification: ['background_operation'],
     statusNote: 'The planner’s own check (Windows and the browser) now matches the schedule Android already used (D-2.4.1A2-DST-01). After an app restart inside a repeated hour, the planner may ring the second 01:30 once more (KNOWN_ISSUES).',
     capabilities: [
       { key: 'springForward', text: 'A 02:30 alarm rings at 03:30 on a spring-forward day, as planned.' },
@@ -309,6 +380,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Skip a single upcoming occurrence of a repeating alarm and undo the skip, without turning the alarm off.',
     owner: 'time_suite', parent: 'alarms.schedule',
     introduced: '5.1.6', lastModified: '5.1.6', revision: 1, status: 'implemented',
+    classification: ['secondary_action'],
     statusNote: 'Tests exercise the Upcoming tab and Skip on the Alarms screen, which is the same screen in every mode, and the interaction audit reaches that screen in all five live modes; no automated check opens the Upcoming tab inside Game Menu or Computer yet.',
     capabilities: [
       { key: 'upcomingList', text: 'The rolling Upcoming Alarms list shows the next occurrences inside a window of 1 to 48 hours (12 by default).' },
@@ -344,6 +416,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Pin an alarm to the Android notification shade, to Planaday’s Time Suite bar, to both or to neither.',
     owner: 'time_suite', parent: 'alarms.schedule', affects: ['today'],
     introduced: '5.1.8', lastModified: '5.1.8', revision: 1, status: 'implemented',
+    classification: ['information_display', 'navigation'],
     statusNote: 'Tests exercise both pins and the Pinned tab on the Alarms screen, which is the same screen in every mode, and the interaction audit reaches that screen in all five live modes; no automated check pins an alarm inside Game Menu or Computer yet.',
     capabilities: [
       { key: 'independentPins', text: 'Two independent pins per alarm, kept per device.' },
@@ -379,6 +452,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'The ringing alarm dialog stays open on Back until the person dismisses or snoozes it.',
     owner: 'time_suite', parent: 'alarms.schedule',
     introduced: '5.1.2', lastModified: '5.1.10', revision: 2, status: 'implemented_verified',
+    classification: ['platform_specific', 'background_operation'],
     statusNote: 'Prompt 2.4.1A2 adds a deliberately ringing alarm to the interaction audit, in one configuration of each live mode.',
     capabilities: [
       { key: 'backKeepsOpen', text: 'Back, the Android Back gesture and the mouse Back button leave the ringing dialog open.' },
@@ -408,6 +482,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Play downloaded songs without a connection to the music server.',
     owner: 'music', affects: ['today'],
     introduced: 'baseline', lastModified: '5.1.2', revision: 3, status: 'platform_specific',
+    classification: ['essential_action', 'platform_specific'],
     statusNote: 'Downloads are kept by the Android and Windows apps; a browser keeps only what its storage allows.',
     capabilities: [
       { key: 'download', text: 'Download songs, albums and playlists for offline use.', unverified: 'Download counts are tested (tests/musicDownloads21.test.ts) but no contract test downloads yet; assigned to the Music and Time Suite stage (2.4.4).' },
@@ -441,6 +516,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Play, pause, skip and shuffle from any placement without leaving the current screen.',
     owner: 'music',
     introduced: '5.1.5', lastModified: '5.1.5', revision: 1, status: 'implemented',
+    classification: ['essential_action'],
     capabilities: [{ key: 'globalHandlers', text: 'Transport actions run through global handlers, the same services the mini player calls.' }],
     actions: ['music.playPause', 'music.next', 'music.previous', 'music.shuffle'],
     views: ['music'],
@@ -465,6 +541,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Show one module in another presentation than the rest of the app (for example Tasks in Computer while the app uses Phone).',
     owner: 'app', affects: ['settings'],
     introduced: '5.1.5', lastModified: '5.1.7', revision: 2, status: 'implemented',
+    classification: ['persistent_configuration'],
     capabilities: [
       { key: 'moduleLevel', text: 'Choose a module-level layout from the delivered modes.' },
       { key: 'crossPresentation', text: 'Moving between modules crosses presentations without losing state.', unverified: 'Reached by the interaction audit (audit:mixed) only; a contract test is assigned to the five-mode acceptance stage (2.4.9).' },
@@ -494,6 +571,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Show a chosen setting inside its module’s sheet, section or header, with the same value as in the Settings Center.',
     owner: 'app', affects: ['tasks', 'chores', 'calendar', 'time_suite', 'today', 'notes'],
     introduced: '5.1.5', lastModified: '5.1.7', revision: 2, status: 'implemented',
+    classification: ['persistent_configuration'],
     capabilities: [
       { key: 'oneValue', text: 'A setting has one owner and one stored value wherever it is shown.' },
       { key: 'containers', text: 'Placements follow the containers each layout supports, with a stated fallback on narrow screens.' },
@@ -521,6 +599,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Add a task from the Tasks screen, Today’s quick add or any placement of the New task action.',
     owner: 'tasks', affects: ['today'],
     introduced: 'baseline', lastModified: '5.1.5', revision: 2, status: 'implemented_verified',
+    classification: ['essential_action'],
     capabilities: [
       { key: 'anyPlacement', text: 'New task opens the Tasks editor wherever the action is placed.' },
       { key: 'quickAdd', text: 'Today’s quick add creates a task without leaving Today.', unverified: 'Reached by the interaction audit (audit:today) only; a contract test is assigned to the Planning and productivity stage (2.4.2).' },
@@ -552,6 +631,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Software Updates shows whether a release is AI Verified and lets the owner record their own testing as Personally Verified.',
     owner: 'settings',
     introduced: '5.1.9', lastModified: '5.1.9', revision: 1, status: 'implemented',
+    classification: ['information_display', 'security_recovery'],
     capabilities: [
       { key: 'aiVerified', text: 'Each release shows its AI Verified state from the signed channel.' },
       { key: 'personallyVerified', text: 'Personally Verified is the owner’s own record, kept on the device, never in a release.' },
@@ -581,6 +661,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'When the person chooses it, Planaday installs a verified, downloaded update at start-up after a 30-second warning, and only when nothing would be interrupted.',
     owner: 'settings',
     introduced: '5.1.9', lastModified: '5.1.11', revision: 2, status: 'platform_specific',
+    classification: ['platform_specific', 'background_operation', 'persistent_configuration'],
     statusNote: 'Windows only. Prompt 2.4.1A3 fixed D-A2-003: opening Software Updates soon after start-up no longer suppresses it.',
     capabilities: [
       { key: 'optIn', text: 'Off by default; the person switches it on in Software Updates, and Prefer my own verification stops it.' },
@@ -612,6 +693,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Save, apply, export and import layout profiles, and keep each module’s saved customization exactly as the person left it.',
     owner: 'app', affects: ['settings'],
     introduced: '5.1.5', lastModified: '5.1.12', revision: 3, status: 'implemented',
+    classification: ['persistent_configuration'],
     capabilities: [
       { key: 'builtIn', text: 'Seven read-only example profiles; duplicate one to change it.' },
       { key: 'saveExportImport', text: 'Create, export and import profiles that hold presentation preferences only.' },
@@ -647,6 +729,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'A registered action does the same thing wherever the person places it, and is refused with a reason when it cannot run.',
     owner: 'app',
     introduced: '5.1.5', lastModified: '5.1.7', revision: 2, status: 'implemented',
+    classification: ['background_operation'],
     capabilities: [
       { key: 'samePath', text: 'Every placement (toolbar, floating button, menu, quick action, dashboard, shortcut or controller) runs the same executeAction path.' },
       { key: 'refusesUnavailable', text: 'An action is refused, with the reason, while its module is off, while a layout preview is tried, or offline when it needs a connection.' },
@@ -675,6 +758,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Export a backup and restore it safely: preview first, merge by revision, undo afterwards, and never leave the device half-restored.',
     owner: 'app', affects: ['settings'],
     introduced: 'baseline', lastModified: '5.1.9', revision: 3, status: 'implemented',
+    classification: ['security_recovery', 'administrative'],
     capabilities: [
       { key: 'exportArchive', text: 'Export a backup archive and restore it on this or another device.' },
       { key: 'preview', text: 'Preview a backup without writing anything; secret values are never shown.' },
@@ -706,6 +790,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Every change made on this device, online or offline, is kept in the outbox until the self-hosted server accepts it.',
     owner: 'app',
     introduced: 'baseline', lastModified: '5.1.7', revision: 3, status: 'implemented',
+    classification: ['background_operation'],
     capabilities: [
       { key: 'queued', text: 'Every created, changed or deleted record is queued in the outbox with its revision, also offline.' },
       { key: 'portable', text: 'Pending changes move to a replacement device with their original operation IDs, once.' },
@@ -738,6 +823,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Start named countdown timers that finish on time, repeat when chosen, and ring once.',
     owner: 'time_suite', affects: ['home', 'quick_glance'],
     introduced: 'baseline', lastModified: '5.1.10', revision: 3, status: 'implemented',
+    classification: ['essential_action'],
     capabilities: [
       { key: 'start', text: 'Name and start a countdown timer from the Timers screen or any placement of Start a timer.', unverified: 'Reached by the interaction audit (audit:timers) only; a contract test is assigned to the Music and Time Suite stage (2.4.4).' },
       { key: 'monotonic', text: 'A running timer counts down on the monotonic clock, so a wall-clock change neither ends nor extends it.' },
@@ -775,6 +861,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'A layout change writes only what the person changed and is checked before it is saved; a copy of the layout is kept before every change, and imported layouts are treated as untrusted.',
     owner: 'app', affects: ['settings'],
     introduced: '5.1.12', lastModified: '5.1.12', revision: 1, status: 'implemented',
+    classification: ['background_operation', 'security_recovery'],
     capabilities: [
       { key: 'preservingWrites', text: 'A layout change writes only what the person changed; fields, placements, modules and list entries this version cannot read stay exactly as stored, in place.' },
       { key: 'verifiedWrites', text: 'Each write is checked before it is saved: the chosen layout reads back exactly and no other layout changes; when that cannot be done, nothing is written.' },
@@ -815,6 +902,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'A part an update adds goes where the person’s policy says, by default into the screen’s menu, and never moves what they placed.',
     owner: 'app', affects: ['settings'],
     introduced: '5.1.12', lastModified: '5.1.12', revision: 1, status: 'implemented',
+    classification: ['persistent_configuration'],
     capabilities: [
       { key: 'uncustomizedFollowsDesign', text: 'A screen nobody customized follows Planaday’s design; nothing there counts as new.' },
       { key: 'discoverByDefault', text: 'On a customized screen a new part goes into the screen’s menu, or is listed in Layout settings when it has no place there; it never takes a primary place.' },
@@ -852,6 +940,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Every action, widget and screen part states where it can go and how much room it needs, and moves to its menu or page while its container is too small.',
     owner: 'app',
     introduced: '5.1.12', lastModified: '5.1.12', revision: 1, status: 'implemented',
+    classification: ['background_operation'],
     capabilities: [
       { key: 'contracts', text: 'Every registered action, widget and screen part has a placement contract: the containers it fits, its orientation, minimum size and fallback.' },
       { key: 'containerWidth', text: 'Placement is judged by the container’s measured width, not the window’s; the Computer frame opens its widgets panel only when the frame itself is wide enough.' },
@@ -880,6 +969,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'Search every registered feature and see, for each layout, whether it is there, where, whether it shows by default, whether it can be switched on or moved, and on which platforms.',
     owner: 'settings',
     introduced: '5.1.12', lastModified: '5.1.12', revision: 1, status: 'implemented',
+    classification: ['navigation'],
     capabilities: [
       { key: 'fromRegistries', text: 'Every answer comes from the feature, screen-part and presentation registries, for every feature in every layout, reserved ones included; the application reads a digest generated from the feature registry, which stays build-time only.' },
       { key: 'explainsAbsence', text: 'A feature a layout does not have says why, and claims no default visibility, switching on, moving or secondary workflow there.' },
@@ -908,6 +998,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: '“Only on Wi-Fi or Ethernet” for automatic update downloads, Wi-Fi Only sync and Music’s Wi-Fi-only downloads follow the connection the device reports; on Windows, Windows itself is asked.',
     owner: 'settings', affects: ['music'],
     introduced: '5.1.12', lastModified: '5.1.12', revision: 1, status: 'implemented',
+    classification: ['persistent_configuration', 'platform_specific'],
     capabilities: [
       { key: 'windowsAsked', text: 'On Windows the connection type and cost come from Windows itself, on demand: an answer is kept for 15 seconds, asked again after a connection change at most every 2 seconds, and nothing polls.' },
       { key: 'classification', text: 'Wi-Fi, Ethernet, mobile broadband, other connections, offline, unknown and unavailable are told apart; a VPN is judged by the connections under it, mobile data first.' },
@@ -945,6 +1036,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     summary: 'A reserved presentation mode with a reduced interface.',
     owner: 'app',
     introduced: '5.1.5', lastModified: '5.1.5', revision: 1, status: 'planned',
+    classification: ['navigation'],
     capabilities: [{ key: 'reserved', text: 'The ID is reserved; no selector, profile or import can activate it.' }],
     views: ['settings'],
     platforms: { android: 'none', windows: 'none', web: 'none' },

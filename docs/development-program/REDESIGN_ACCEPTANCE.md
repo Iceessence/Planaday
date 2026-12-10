@@ -58,6 +58,11 @@ For one route in one layout, every item below is required, and the batch records
 3. **[The shared checks](#4-shared-checks-for-every-route).**
 4. **A rubric score** (§3) with no criterion at 0, written into the phase record with the reviewer's name: the developer, plus an independent review where the risk calls for one.
 5. **Performance against 5.1.6** for affected large-data paths (§6). Any regression must be explained; none may be hidden.
+6. **Protected visual references** (since 5.1.13). The batch's `intended-redesign` change record names the route's
+   configurations and views, states whether the change is material and, if it is, carries the owner's approval. The
+   design audit and the visual gate pass with the merged references ([Design integrity §4](DESIGN_INTEGRITY.md#4-protected-visual-integrity-checkpoint-ah)).
+   The 5.1.13 references record the screens as they were, not an approved target, and neither do the 5.1.6 or 5.1.7
+   captures.
 
 A registry entry, a shell frame, a resized desktop screen, a generic sheet, zero overflow, a static coverage counter or an empty screenshot never counts as evidence of a redesign.
 

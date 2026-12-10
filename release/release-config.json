@@ -45,6 +45,14 @@
     "syncProtocolVersion": 2,
     "labels": ["org.opencontainers.image.title", "org.opencontainers.image.version", "org.opencontainers.image.revision", "org.opencontainers.image.source"]
   },
+  "design": {
+    "renderer": {
+      "image": "mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5",
+      "browser": "/ms-playwright/chromium-*/chrome-linux*/chrome",
+      "note": "Prompt 2.4.1A5: the design audit renders in this image, pinned by digest, so its browser and fonts are the ones the visual references were captured with. Changing it is an environment change: recapture the references with an environment change record (docs/development-program/DESIGN_INTEGRITY.md)."
+    },
+    "auditShards": 3
+  },
   "node": "24",
   "release": {
     "tagPattern": "v{version}-rc.{n}",

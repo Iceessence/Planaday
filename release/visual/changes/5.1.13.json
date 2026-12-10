@@ -1,0 +1,13 @@
+{
+ "version": "5.1.13",
+ "records": [
+  {
+   "id": "VC-5.1.13-01",
+   "classification": "initial-baseline",
+   "configs": "*",
+   "views": "*",
+   "reason": "Prompt 2.4.1A5 introduces the design audit and its first visual references. They record the screens as they are at 5.1.13, not an approved design target: the 5.1.6 and 5.1.7 captures were never approved targets, and each screen's redesign remains with its batch (2.4.2 to 2.7.2). The known findings of the ratchet rules are recorded in discrepancies.json with their redesign batches.",
+   "evidence": "Captured by the design-audit job of the Build Native Phone (Android APK) & Windows Desktop Apps workflow in the pinned renderer of release/release-config.json; the run is named in references/index.json."
+  }
+ ]
+}
