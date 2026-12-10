@@ -1,5 +1,9 @@
 # Database migrations
 
+## Prompt 2.4.1A5 compatibility (5.1.13)
+
+Planaday 5.1.13 keeps the Android and Windows origins, IndexedDB schema 30, update database schema 2, layout format 2, SQLite schemas and sync protocol 2. The published 5.1.12 packages upgraded on disposable profiles with records, outbox entries, unknown layout fields, layout history, a remembered sign-in, attachment data, downloaded audio and paused time state. On Windows 5.1.12 reopened the upgraded profile and 5.1.13 reopened it again. The release records `schemaChanges: false`. [Packaged verification](TESTING_AND_VERIFICATION.md#prompt-241a5-verification)
+
 ## Prompt 2.4.1A4 compatibility (5.1.12)
 
 Planaday `5.1.12` makes **no database, storage or sync schema change**. `dayplana-v2` stays at IndexedDB v30, `planaday-software-updates` at version 2, the other device-local databases at their 5.1.11 versions, and the server SQLite schemas and sync protocol `2` are unchanged. The release input records `migration.schemaChanges: false`.

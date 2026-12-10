@@ -2,21 +2,21 @@
 
 ## Prompt 2.4.1A5 comparison with 5.1.12 and 5.1.7 (5.1.13)
 
-The recovered December 9, 2026 run used headless Chrome, isolated profiles, loopback HTTP and the established 16-record fixture on Windows 11 x64. All 72 blocks completed. Each presentation used 24 interleaved blocks, eight per build, with five cold starts per block. The 5.1.13 application at `6eda1c7` was measured. The takeover changed development tooling and records. A rebuilt application matched the measured JavaScript, CSS and HTML by SHA-256. The generated service-worker build stamp differed.
+The December 10, 2026 follow-up measured the build with the narrow Digital Planner correction in headless Chrome on Windows 11 x64. It uses the established 16-record fixture, isolated profiles and loopback HTTP. All 72 startup blocks completed, with 24 interleaved blocks per presentation, eight per build, and five cold starts per block. The final viewport check changed 25 bytes in the lazy planner module. The entry stayed the same size and its changed asset names refer to the rebuilt files. The original full benchmark of `6eda1c7` also completed and remains evidence for the earlier build.
 
 | First usable screen, median of 40 cold loads per build | 5.1.7 | 5.1.12 | 5.1.13 | Mann–Whitney p versus 5.1.12 / 5.1.7 | p with first sample of each block omitted |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Phone | 105.5 ms | 106.1 ms | 105.9 ms | 0.784 / 0.920 | 0.682 / 0.856 |
-| Advanced | 111.9 ms | 117.7 ms | 113.1 ms | 0.593 / 0.690 | 0.920 / 0.468 |
-| Computer | 121.8 ms | 125.7 ms | 123.7 ms | 0.548 / 0.908 | 0.596 / 0.819 |
+| Phone | 91.6 ms | 92.3 ms | 99.3 ms | 0.513 / 0.160 | 0.167 / 0.029 |
+| Advanced | 105.7 ms | 104.3 ms | 107.4 ms | 0.832 / 0.729 | 0.867 / 0.428 |
+| Computer | 110.4 ms | 121.4 ms | 116.2 ms | 0.662 / 0.027 | 0.372 / 0.006 |
 
-No comparison detected a start-up difference at the 0.05 level. The pooled tests are descriptive, because five loads share each block. The longest observed 5.1.13 start-up was 411.4 ms, within the existing 1,000 ms budget in this environment. Physical-device performance and statistical equivalence remain unverified.
+No comparison against 5.1.12 detected a start-up difference at the 0.05 level. Computer measured about 5.8 ms slower than 5.1.7. The Phone comparison against 5.1.7 reached that level only after omitting the first load of each block. The pooled tests are descriptive, because five loads share each block. The longest observed 5.1.13 start-up was 409.0 ms, within the existing 1,000 ms budget in this environment. Physical-device performance and statistical equivalence remain unverified.
 
 | Production assets | 5.1.7 | 5.1.12 | 5.1.13 | Change from 5.1.12 |
 | --- | ---: | ---: | ---: | ---: |
-| Shipped JavaScript | 5,649,511 B | 5,846,399 B | 5,848,525 B | +2,126 B (0.036%) |
-| CSS | 143,855 B | 148,757 B | 148,919 B | +162 B |
-| Entry and eagerly loaded files | 3,825,814 B | 3,955,706 B | 3,957,713 B | +2,007 B |
+| Shipped JavaScript | 5,649,511 B | 5,846,399 B | 5,848,786 B | +2,387 B (0.041%) |
+| CSS | 143,855 B | 148,757 B | 149,603 B | +846 B |
+| Entry and eagerly loaded files | 3,825,814 B | 3,955,706 B | 3,957,846 B | +2,140 B |
 
 The production bundle check evaluated all 44 JavaScript chunks, including the entry, and found the design contract and rule sentinels absent. The benchmark tool counts 43 additional chunks for both 5.1.12 and 5.1.13.
 

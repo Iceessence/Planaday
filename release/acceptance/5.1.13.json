@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.13",
+  "sourceCommit": "bb95c77125fe8c84e678ef4abb50d07bfb142766",
+  "prompt": "2.4.1A5",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Exact release-signed Android 17 API 37 build 5286 from native run 48567527388, SHA-256 c4af6394ed0d9d7ea3fe5b75fef9ef2a28d1c8602f50d7e3bb558e54d7bc62c7 (6,358,969 bytes, permanent b380fd46 signer), installed over published 5276 with first-install time and http://localhost origin preserved. Seven sample records, five pending outbox entries, one attachment, downloaded audio bytes, a remembered sign-in, unknown values in the layout and profile and two history copies, a paused timer and stopwatch lap persisted on the disposable emulator. Runtime permission grants and exact-alarm setting were unchanged and two native registrations remained. The accessibility tree had all four form names. Title and toolbar were separate at 390 px with 213 px of title text room. Keyboard focus and the current-page marking stayed distinct, both pages were available, and Delete remained hittable with a 385-character title in Kanban Board and List. A real emulator tap opened the Android keyboard and Native Back dismissed it with the Countdown view intact. No runtime exceptions in the tested flows. Physical-device testing remains pending."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Exact Windows 11 x64 portable from native run 48567527388, SHA-256 a8652209541a2ede395c8daea71ede0df775b4bad041585286d39591225fc644 (113,104,962 bytes), on an isolated user-data directory. Published 5.1.12 upgraded, rolled back and re-upgraded. Data, 14 records, 12 pending entries, attachment, downloaded audio, remembered sign-in, layout format 2, profile, history, paused timer and stopwatch lap were retained. Re-upgrade left seeded unknown layout fields and two history copies byte-identical. Origin remained http://127.0.0.1:41932. Accessible form names, distinct keyboard focus and planner selection, 197 px of title text room with zero toolbar overlap at 390 px, optional spread, and the 385-character Kanban Board/List card with a hittable Delete control passed. No runtime exceptions in the tested flows. The portable is distributed with hash and signed-channel verification under the existing release policy."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "The exact candidate passed both application typechecks and production builds, all 44 chunks, the 175-file local suite (1,878 passed, six opt-in helper skips), Windows helper job (31 passed), the feature/matrix checks, and all 73 controlled behavioral mutations in Linux CI. The exact native workflow passed all 13 jobs. The interaction audit covered 26 configurations, 2,658 view runs and 14,809 checks with zero findings, including seven notification configurations. The three pinned visual shards made 264,287 checks across 18 configurations and 61 views, with strict references enforced, zero gate failures and all 40 negative controls detected. The design token ledger held all 399 entries in 45 files. The exact Docker candidate in run 48567527475 passed 3,590 of 3,590 executions across 44 baselines, including 3,566 distinct assertions and 24 identity checks. The gate found zero removed historical capabilities. Prior capability baselines regenerate byte-for-byte. The startup rerun detected no difference from 5.1.12; longest observed sample 409 ms. Production deployment and owner physical-device testing remain outside this acceptance."
+    }
+  },
+  "native": {
+    "run": 48567527388,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 16415337604,
+        "digest": "sha256:0f6473b0b2c935fd8714d852eac7a571b642ae0ac49c12b0965312ddde074c36"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 16415382804,
+        "digest": "sha256:df2bb07e6e4a84d7a1a2a1cdae64b24d105afa64e2040c8235080c595c3b5842"
+      }
+    }
+  },
+  "docker": {
+    "run": 48567527475,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 16415726982,
+        "digest": "sha256:666c8f68bf641458c31eca592ffa1d41cd3b16372178c5f5efc4ef1fe4f47a9b"
+      },
+      "docker-verification-summary": {
+        "id": 16416427339,
+        "digest": "sha256:c6900ecd60d1d4b0b36af4115ba1faf42ef09eccb3b1931d3706ab8ebcb7b728"
+      }
+    }
+  }
+}
