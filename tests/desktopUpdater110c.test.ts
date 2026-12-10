@@ -572,14 +572,16 @@ u.install({ relaunchArguments: [${JSON.stringify(path.join(tmp, 'launched.cjs'))
     // parent until the helper ended would show up as a parent that needed that long.
     expect(Date.now() - startedAt).toBeLessThan(12_000);
     const resultFile = path.join(updates, 'result.json');
+    const planFile = path.join(updates, 'plan.json');
     const until = Date.now() + 45_000;
-    while (!fs.existsSync(resultFile) && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
+    // PowerShell creates result.json before finishing its write. The helper deletes the plan
+    // last in its cleanup, after closing the result file.
+    while ((!fs.existsSync(resultFile) || fs.existsSync(planFile)) && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
     const result = fs.existsSync(resultFile) ? JSON.parse(fs.readFileSync(resultFile, 'utf8').replace(/^﻿/, '')) : null;
     expect(result).toMatchObject({ status: 'success', version: '5.0.23', from: '5.0.22' });
     expect(sha(fs.readFileSync(target))).toBe(sha(newExe));
     expect(sha(fs.readFileSync(`${target}.previous`))).toBe(sha(oldExe));
     expect(launches()[0]).toMatch(/^new /);
-    await new Promise((r) => setTimeout(r, 1000));
     for (const leftover of ['plan.json', 'helper.lock']) expect(fs.existsSync(path.join(updates, leftover))).toBe(false);
   }, 90_000);
 

@@ -511,7 +511,7 @@
       "stage": "2.4.1A5",
       "baseline": "5.1.12: the 5.1.6 and 5.1.7 captures exist as evidence only; nothing compares screens with a reference or protects references.",
       "acceptance": "As assigned in Prompt 2.4.1A5 (reference categories, representative states, structural and perceptual comparison in a controlled environment with documented tolerances, intentional versus accidental change, no automatic regeneration, change records with candidate identity, owner approval of material departures, preserved evidence; detection of overflow, obscured actions, unexpected screenshot changes, invalid tokens and placements and unauthorized baseline replacement).",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "scripts/design/visual-gate.mjs",
         "scripts/design/merge-capture.mjs",
@@ -521,10 +521,11 @@
         "release/visual/discrepancies.json",
         "release/visual/references/index.json",
         "release/release-config.json",
+        "tests/designFixture241A5.test.ts",
         "tests/visualGate241A5.test.ts",
         "docs/development-program/DESIGN_INTEGRITY.md"
       ],
-      "notes": "References (structure, perceptual fingerprint and metrics) for 61 views in 18 configurations; custom_tab needs a user-created tab. Initial pinned CI capture succeeded. Enforced comparisons found nondeterministic History fixture order (D-A5-006); verification requires a passing comparison with the corrected fixture. The visual gate refuses unrecorded reference changes, loosened tolerances, dropped configurations, new exclusions, removed or altered evidence, ledger growth and initial-baseline misuse. Material changes need an owner approval comment by a trusted approver."
+      "notes": "References (structure, perceptual fingerprint and metrics) for 61 views in 18 configurations; custom_tab needs a user-created tab. All three design-audit shards passed reference enforcement in pinned CI run 48563374598 after the stable fixture correction (D-A5-006 and VC-5.1.13-02 through -04). The visual gate refuses unrecorded reference changes, loosened tolerances, dropped configurations, new exclusions, removed or altered evidence, ledger growth and initial-baseline misuse. Material changes need an owner approval comment by a trusted approver. Release acceptance requires the same checks on the exact release source."
     },
     {
       "id": "CP-AI",

@@ -1,5 +1,25 @@
 # Performance baseline
 
+## Prompt 2.4.1A5 comparison with 5.1.12 and 5.1.7 (5.1.13)
+
+The recovered December 9, 2026 run used headless Chrome, isolated profiles, loopback HTTP and the established 16-record fixture on Windows 11 x64. All 72 blocks completed. Each presentation used 24 interleaved blocks, eight per build, with five cold starts per block. The 5.1.13 application at `6eda1c7` was measured. The takeover changed development tooling and records. A rebuilt application matched the measured JavaScript, CSS and HTML by SHA-256. The generated service-worker build stamp differed.
+
+| First usable screen, median of 40 cold loads per build | 5.1.7 | 5.1.12 | 5.1.13 | Mann–Whitney p versus 5.1.12 / 5.1.7 | p with first sample of each block omitted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Phone | 105.5 ms | 106.1 ms | 105.9 ms | 0.784 / 0.920 | 0.682 / 0.856 |
+| Advanced | 111.9 ms | 117.7 ms | 113.1 ms | 0.593 / 0.690 | 0.920 / 0.468 |
+| Computer | 121.8 ms | 125.7 ms | 123.7 ms | 0.548 / 0.908 | 0.596 / 0.819 |
+
+No comparison detected a start-up difference at the 0.05 level. The pooled tests are descriptive, because five loads share each block. The longest observed 5.1.13 start-up was 411.4 ms, within the existing 1,000 ms budget in this environment. Physical-device performance and statistical equivalence remain unverified.
+
+| Production assets | 5.1.7 | 5.1.12 | 5.1.13 | Change from 5.1.12 |
+| --- | ---: | ---: | ---: | ---: |
+| Shipped JavaScript | 5,649,511 B | 5,846,399 B | 5,848,525 B | +2,126 B (0.036%) |
+| CSS | 143,855 B | 148,757 B | 148,919 B | +162 B |
+| Entry and eagerly loaded files | 3,825,814 B | 3,955,706 B | 3,957,713 B | +2,007 B |
+
+The production bundle check evaluated all 44 JavaScript chunks, including the entry, and found the design contract and rule sentinels absent. The benchmark tool counts 43 additional chunks for both 5.1.12 and 5.1.13.
+
 ## Prompt 2.4.1A4 comparison with 5.1.11 and 5.1.7 (5.1.12)
 
 Measured December 9, 2026, 10:13–10:35 (Phone) and 12:38–13:21 (Advanced and Computer) Pacific, on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.

@@ -1120,6 +1120,7 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Root cause:** the sample generator assigned random record IDs. IndexedDB returned the source rows in primary-key order, so the generated copies inherited the unpredictable relative order of their source events and chores. History sorts review candidates by start date and takes the first six. When copies from both event series shared a start date, the fixture order decided which series appeared.
 - **Correction:** design fixture generation supplies stable IDs at creation, preserving linked records and leaving production record creation and History ordering intact. The regression generates the fixture in two independent subprocesses and checks record identities and the order of six review candidates. Reference enforcement remains active while the pinned capture is reviewed.
 - **Pinned capture:** run `48561784015` exposed additional references that depended on random ordering of equally ranked sample tasks in Today, All-in-One and Digital Planner. `VC-5.1.13-02` through `-04` name the 37 changed view/configuration pairs. All 40 injected faults were detected. The ledger retains the original 712 entries and 22,121 occurrences. Eight occurrences were absent from this capture after the fixture order changed. That alone does not resolve the underlying discrepancies.
+- **Controlled reproduction:** swapping only event IDs replaced all six Review names. Swapping only chore IDs left the control structure and Review names identical, while the 1440 × 900 light and dark fingerprints moved by a mean of 1.98 points on the local browser, past the 1.5 gate. Repeating the stable input produced identical fingerprints, structure and metrics in all six affected configurations. The local browser results establish the cause. CI uses the pinned renderer for acceptance.
 
 ### D-A5-007 A fixed delay made the automatic-download notification test unreliable
 
@@ -1131,3 +1132,9 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 
 - **Root cause:** the check used the pre-A5 feature hash, omitting the new classification and review fields. The post-A5 capability manifest includes those fields, so the recorded baseline would make all unchanged features appear changed.
 - **Correction:** the check matches the legacy hash for baselines before design contracts and the full feature hash from the first design-contract baseline onward. A regression compares against the actual generated manifest and detects a classification change while unchanged features stay unchanged.
+
+### D-A5-009 The Windows helper test opened its result while PowerShell still held it
+
+- **Found:** `windows-helper-tests` in native run `48563374598`. Thirty tests passed. The helper-survives-parent-exit test saw `EBUSY` opening `result.json` as soon as the path appeared.
+- **Root cause:** `Set-Content` creates the result path before completing and closing its write. The test treated existence as completion. The helper writes its result and then removes its plan in its final cleanup.
+- **Correction:** wait for the result and the helper's completion signal within the same 45-second deadline. Keep checks for successful relaunch, both executable hashes and cleanup. Production helper behavior is unchanged.
