@@ -8,6 +8,69 @@
    "views": "*",
    "reason": "Prompt 2.4.1A5 introduces the design audit and its first visual references. They record the screens as they are at 5.1.13, not an approved design target: the 5.1.6 and 5.1.7 captures were never approved targets, and each screen's redesign remains with its batch (2.4.2 to 2.7.2). The known findings of the ratchet rules are recorded in discrepancies.json with their redesign batches.",
    "evidence": "Captured by the design-audit job of the Build Native Phone (Android APK) & Windows Desktop Apps workflow in the pinned renderer of release/release-config.json; the run is named in references/index.json."
+  },
+  {
+   "id": "VC-5.1.13-02",
+   "classification": "fixture",
+   "configs": [
+    "advanced@1280x800:bottom",
+    "computer@1440x900:bottom:dark",
+    "computer@1440x900:bottom",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "history"
+   ],
+   "reason": "Stable seed IDs fix the order of equal-date sample events and the order of sample chores. History review button labels and pixels now follow a reproducible fixture. History behavior and the application bundle are unchanged.",
+   "evidence": "Initial pinned capture 48451859845 (6eda1c7); enforcement failure 48453535090 (13500a9); stable fixture capture 48561784015 (63f8c3d), with 40/40 controlled faults detected. See D-A5-006 and the Phase 02 verification record."
+  },
+  {
+   "id": "VC-5.1.13-03",
+   "classification": "fixture",
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom:dark",
+    "computer@1440x900:bottom:long",
+    "computer@1440x900:bottom",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom"
+   ],
+   "views": [
+    "today",
+    "all_in_one"
+   ],
+   "reason": "Stable seed IDs settle the relative order of equally ranked sample tasks. Today and its All-in-One integration now show a consistent first task and Plan button. Product task selection is unchanged.",
+   "evidence": "Initial pinned capture 48451859845 (6eda1c7); enforcement failure 48453535090 (13500a9); stable fixture capture 48561784015 (63f8c3d), with 40/40 controlled faults detected. See D-A5-006 and the Phase 02 verification record."
+  },
+  {
+   "id": "VC-5.1.13-04",
+   "classification": "fixture",
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom:dark",
+    "computer@1440x900:bottom:long",
+    "computer@1440x900:bottom",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom:dark",
+    "phone@390x844:bottom:long",
+    "phone@390x844:bottom",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "digital_planner"
+   ],
+   "reason": "Stable seed IDs settle the ordering of sample tasks with equal priority and dates. The first task checklist now displays the same synthetic records on every run.",
+   "evidence": "Initial pinned capture 48451859845 (6eda1c7); enforcement failure 48453535090 (13500a9); stable fixture capture 48561784015 (63f8c3d), with 40/40 controlled faults detected. See D-A5-006 and the Phase 02 verification record."
   }
  ]
 }

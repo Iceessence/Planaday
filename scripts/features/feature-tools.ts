@@ -738,7 +738,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     // Prompt 2.4.1A5 (Checkpoint AE): classification for every feature, an integration review for new or changed ones.
     const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version as string;
     const baseline = baselineRevisions(ROOT);
-    const changed = baseline ? changedFeatures(FEATURE_REGISTRY, baseline.revisions) : new Set<string>();
+    const changed = baseline ? changedFeatures(FEATURE_REGISTRY, baseline) : new Set<string>();
     behavior.push(...integrationReviewProblems(FEATURE_REGISTRY, { changed, version, designContracts: new Set(MODULE_DESIGN_CONTRACTS.map(c => c.id)) }));
     console.log(`Integration review: ${changed.size} feature(s) new or changed since the ${baseline?.version ?? 'no'} baseline${changed.size ? ` (${[...changed].join(', ')})` : ''}.`);
     for (const p of behavior) console.log(`FAIL ${p}`);

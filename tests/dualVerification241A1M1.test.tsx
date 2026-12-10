@@ -355,12 +355,16 @@ describe('update preferences', () => {
     const notifier = { notify: vi.fn(async (_input: { summary: string[] }) => true) };
     const manager = managerFor(ANDROID, { store, notifier, adapter: adapterFor(ANDROID, { download: async () => staged }) });
     await manager.start();
-    await manager.check({ manual: false });
-    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
-    const summaries = notifier.notify.mock.calls.map((c) => c[0].summary.join(' '));
-    expect(summaries.filter((s) => s.includes('Downloaded and verified'))).toHaveLength(1);
-    expect((await store.loadState()).readyNotifiedVersion).toBe('5.0.23');
-    manager.stop();
+    try {
+      await manager.check({ manual: false });
+      // check starts the automatic download in the background. Wait for its persisted notification
+      // before counting calls, independently of how quickly the runner schedules the download.
+      await vi.waitFor(async () => expect((await store.loadState()).readyNotifiedVersion).toBe('5.0.23'));
+      const summaries = notifier.notify.mock.calls.map((c) => c[0].summary.join(' '));
+      expect(summaries.filter((s) => s.includes('Downloaded and verified'))).toHaveLength(1);
+    } finally {
+      manager.stop();
+    }
   });
 
   it('installs automatically on Windows at start-up only when chosen, and at most once per version [contract:updates.autoInstall.lifecycle]', async () => {

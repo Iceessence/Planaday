@@ -147,6 +147,9 @@ export function compareDesign(baseline, candidate, { retired = new Set(), label 
       const is = now.get(was.id);
       // A cumulative inventory keeps only identities; their presence is judged by compareCapabilities.
       if (!is || (was.version === undefined && was.digest === undefined)) continue;
+      if (Array.isArray(was.history) && (!Array.isArray(is.history) || was.history.some((entry, index) => is.history[index] !== entry))) {
+        failures.push(`${label}: the design contract ${was.id} removed or rewrote its history`);
+      }
       if (Number(is.version) < Number(was.version)) failures.push(`${label}: the design contract ${was.id} went from version ${was.version} back to ${is.version}`);
       else if (is.digest !== was.digest) {
         if (Number(is.version) === Number(was.version)) failures.push(`${label}: the design contract ${was.id} changed without a new version`);

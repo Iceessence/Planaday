@@ -138,6 +138,7 @@ export interface IntegrationReview {
   inspected: {
     module: string; presentations: string; contracts: readonly string[]; workflows: string; controls: string;
     settings: string; navigation: string; responsive: string; screenshots: string;
+    customization: string; permissions: string; platforms: string;
   };
   /** §34.4: at least two viable integrations; exactly one chosen, each with its reason. */
   alternatives: readonly { option: string; chosen: boolean; reason: string }[];

@@ -41,7 +41,8 @@ A contract carries `version` and `history`. A change to its content must raise t
 
 - a changed digest with the same version;
 - a lower version;
-- a removed contract.
+- a removed contract;
+- a previously published history entry that was removed or rewritten.
 
 A contract never carries a status. Each presentation's status comes from the [redesign ledger](UI_REDESIGN_LEDGER.md), through `redesignEntry`. The rule `presentation.status-honest` fails in two cases:
 
@@ -54,8 +55,8 @@ Every feature has a classification. There are 12: essential action, secondary ac
 
 A feature that is new or changed since the Verified baseline needs an `integrationReview` before it can pass `npm run features -- check`. The review records:
 
-- **What was inspected:** the module, the presentations, the design contracts of every view the feature appears on, the workflows, existing controls, settings, navigation, responsive behavior and screenshots.
-- **Alternatives:** at least two, exactly one chosen, each with its reason.
+- **What was inspected:** the module, the presentations, each affected design contract, the workflows, controls, settings, navigation, responsive behavior, screenshots, customization, permissions and platform constraints.
+- **Alternatives:** at least two distinct placements, exactly one chosen, each with its reason.
 - **A plan for each of the five live presentations:**
   - where the element goes, and why;
   - whether it is visible by default, and whether it can be configured;
@@ -67,11 +68,10 @@ A feature that is new or changed since the Verified baseline needs an `integrati
   - documentation and verification.
 - **Owner review:** whether the change is material and whether owner review is required, with the approval's reference.
 
-The check refuses:
+Reviewers judge whether the chosen placement fits the existing workflows and design contract. The automated check refuses:
 
-- a placement chosen only because a component exists or space is free;
 - persistent configuration placed visibly on a module screen without approved owner review;
-- an essential action hidden in Settings or the background;
+- an essential action hidden in Settings or the background, or declared inapplicable where the feature is delivered;
 - a material change without the owner's approval.
 
 ## 3. Design rules (Checkpoint AF)
@@ -142,6 +142,8 @@ Density is reviewed, not scored. No aesthetic score exists. The capability gate 
 - long, translated-looking record text.
 
 Each configuration renders every routed view on a fixed clock (16 December 2026, 14:00 UTC) with the deterministic audit fixture.
+
+The dedicated design fixture process assigns stable sample record IDs at creation. The normal sample data and the interaction audit use their existing identity generation. The first capture and the fixture correction are recorded separately in [the 5.1.13 change record](../../release/visual/changes/5.1.13.json).
 
 - **Excluded views:** `custom_tab` is the container for the person's own custom tabs. The app refuses a deep link to it without a tab, and the interaction audit excludes it for the same reason. The policy records the exclusion and its reason, and the gate refuses any new exclusion.
 - **Long-text fixture:** it lengthens the person's own record text: accented, about twice as long, with a long unbroken word. It tests how screens hold long and translated-looking content. It does not test the translation of Planaday's own labels, and **Planaday does not claim localization is complete**.

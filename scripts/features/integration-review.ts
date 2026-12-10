@@ -4,8 +4,8 @@
 // recorded capability baseline (release/baselines) must carry the current release as `lastModified` and a complete
 // integration review: what was inspected, at least two alternatives with the one chosen, a plan for every live
 // presentation, and the owner review a material change needs. Changed means its registry entry differs from the
-// baseline's revision of it, computed exactly as the capability manifest computes it, leaving out only the two fields
-// this checkpoint added (so adding them is not itself a change). `npm run features -- check` runs this.
+// baseline's revision of it. For baselines made before Checkpoint AE, leave out the two fields added by that checkpoint.
+// Later baselines include both fields in the revision. `npm run features -- check` runs this.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -31,24 +31,30 @@ function canonical(value: unknown): Json {
   return value as Json;
 }
 
-/** The capability manifest's revision of a feature entry, without the fields Checkpoint AE added. */
-export function featureRevision(feature: FeatureDefinition): string {
+/** Match the feature revision emitted by the baseline's capability manifest. */
+export function featureRevision(feature: FeatureDefinition, includesDesignReview = false): string {
   const { classification: _classification, integrationReview: _review, ...rest } = feature;
-  return crypto.createHash('sha256').update(JSON.stringify(canonical(rest))).digest('hex').slice(0, 16);
+  return crypto.createHash('sha256').update(JSON.stringify(canonical(includesDesignReview ? feature : rest))).digest('hex').slice(0, 16);
 }
 
+type FeatureRevisionBaseline = { version: string; revisions: Map<string, string>; includesDesignReview: boolean };
+
 /** The latest recorded capability baseline's feature revisions (null before features were recorded). */
-export function baselineRevisions(root: string): { version: string; revisions: Map<string, string> } | null {
+export function baselineRevisions(root: string): FeatureRevisionBaseline | null {
   const index = JSON.parse(fs.readFileSync(path.join(root, 'release/baselines/index.json'), 'utf8')) as { baselines: { version: string; manifest: string }[] };
   for (const entry of [...index.baselines].reverse()) {
-    const manifest = JSON.parse(fs.readFileSync(path.join(root, entry.manifest), 'utf8')) as { features?: { id: string; revision: string }[] };
-    if (manifest.features) return { version: entry.version, revisions: new Map(manifest.features.map(f => [f.id, f.revision])) };
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, entry.manifest), 'utf8')) as { features?: { id: string; revision: string }[]; designContracts?: unknown[] };
+    if (manifest.features) return {
+      version: entry.version,
+      revisions: new Map(manifest.features.map(f => [f.id, f.revision])),
+      includesDesignReview: Array.isArray(manifest.designContracts),
+    };
   }
   return null;
 }
 
-export function changedFeatures(features: readonly FeatureDefinition[], baseline: Map<string, string>): Set<string> {
-  return new Set(features.filter(feature => baseline.get(feature.id) !== featureRevision(feature)).map(feature => feature.id));
+export function changedFeatures(features: readonly FeatureDefinition[], baseline: FeatureRevisionBaseline): Set<string> {
+  return new Set(features.filter(feature => baseline.revisions.get(feature.id) !== featureRevision(feature, baseline.includesDesignReview)).map(feature => feature.id));
 }
 
 const PLAN_FIELDS: readonly (keyof PresentationIntegrationPlan)[] = [
@@ -56,7 +62,7 @@ const PLAN_FIELDS: readonly (keyof PresentationIntegrationPlan)[] = [
   'effectOnControls', 'effectOnWorkflows', 'documentation', 'verification',
 ];
 const VISIBILITIES: readonly IntegrationVisibility[] = ['visible', 'contextual', 'menu', 'settings_center', 'placed_by_person', 'background', 'not_applicable'];
-const INSPECTED = ['module', 'presentations', 'workflows', 'controls', 'settings', 'navigation', 'responsive', 'screenshots'] as const;
+const INSPECTED = ['module', 'presentations', 'workflows', 'controls', 'settings', 'navigation', 'responsive', 'screenshots', 'customization', 'permissions', 'platforms'] as const;
 
 export function integrationReviewProblems(
   features: readonly FeatureDefinition[],
@@ -82,6 +88,7 @@ export function integrationReviewProblems(
     for (const view of feature.views) if (!(review.inspected?.contracts ?? []).includes(`design.${view}`)) say(`the review does not check the design contract of its view ${view} (design.${view})`);
     const alternatives = review.alternatives ?? [];
     if (alternatives.length < 2) say('the review needs at least two alternatives (Checkpoint AE §34.4)');
+    if (new Set(alternatives.map(a => a.option?.trim().toLowerCase())).size !== alternatives.length) say('the placement alternatives must be distinct');
     if (alternatives.filter(a => a.chosen).length !== 1) say('exactly one alternative must be chosen');
     for (const a of alternatives) if (!a.option?.trim() || !a.reason?.trim()) say('every alternative needs the option and the reason');
     for (const mode of LIVE_PRESENTATIONS) {
@@ -93,7 +100,9 @@ export function integrationReviewProblems(
       if (classes.includes('persistent_configuration') && plan.defaultVisibility === 'visible' && review.ownerReview?.status !== 'approved') {
         say(`${mode} plan: persistent configuration visible on a module screen by default needs an approved design disposition (owner review)`);
       }
-      if (classes.includes('essential_action') && ['settings_center', 'background'].includes(plan.defaultVisibility)) {
+      const deliveredHere = !['future_dependency', 'unavailable'].includes(feature.presentations[mode].kind);
+      if (classes.includes('essential_action') && (['settings_center', 'background'].includes(plan.defaultVisibility)
+        || (deliveredHere && plan.defaultVisibility === 'not_applicable'))) {
         say(`${mode} plan: an essential action must stay reachable in its workflow, not only in ${plan.defaultVisibility}`);
       }
     }

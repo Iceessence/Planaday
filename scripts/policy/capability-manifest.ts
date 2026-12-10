@@ -328,7 +328,10 @@ export async function capabilityManifest(): Promise<Record<string, Json>> {
       features: list(featureSource.FEATURE_REGISTRY), contracts: list(contractSource.BEHAVIOR_CONTRACTS),
       actions: actionEntries, settings: settingEntries, widgets: widgetEntries,
     }) : {}),
-    ...(designSource ? { designContracts: byId(list(designSource.MODULE_DESIGN_CONTRACTS).map(entry => ({ id: entry.id, view: String(entry.view), version: Number(entry.version), composition: String(entry.composition), digest: revision(entry) }))) } : {}),
+    ...(designSource ? { designContracts: byId(list(designSource.MODULE_DESIGN_CONTRACTS).map(entry => ({
+      id: entry.id, view: String(entry.view), version: Number(entry.version), composition: String(entry.composition),
+      digest: revision(entry), history: list(entry.history).map(revision),
+    }))) } : {}),
     ...(rulesSource ? { designRules: byId(list(rulesSource.DESIGN_RULES).map(entry => ({ id: entry.id, method: String(entry.method), enforcement: String(entry.enforcement), digest: revision(entry) }))) } : {}),
     settingsCenterCategories: byId(list(center?.CENTER_CATEGORIES).map(entry => ({ id: entry.id, revision: revision(entry) }))),
     settingsContainers: byId(list(placement?.SETTINGS_CONTAINERS).map(entry => ({ id: entry.id, revision: revision(entry) }))),

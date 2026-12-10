@@ -1119,3 +1119,15 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Found:** comparisons in native run `48453535090` against the references captured in `48451859845`. Four configurations changed accessible Review button names, and three changed visual fingerprints. Both runs used the pinned Linux Chrome renderer.
 - **Root cause:** the sample generator assigned random record IDs. IndexedDB returned the source rows in primary-key order, so the generated copies inherited the unpredictable relative order of their source events and chores. History sorts review candidates by start date and takes the first six. When copies from both event series shared a start date, the fixture order decided which series appeared.
 - **Correction:** design fixture generation supplies stable IDs at creation, preserving linked records and leaving production record creation and History ordering intact. The regression generates the fixture in two independent subprocesses and checks record identities and the order of six review candidates. Reference enforcement remains active while the pinned capture is reviewed.
+- **Pinned capture:** run `48561784015` exposed additional references that depended on random ordering of equally ranked sample tasks in Today, All-in-One and Digital Planner. `VC-5.1.13-02` through `-04` name the 37 changed view/configuration pairs. All 40 injected faults were detected. The ledger retains the original 712 entries and 22,121 occurrences. Eight occurrences were absent from this capture after the fixture order changed. That alone does not resolve the underlying discrepancies.
+
+### D-A5-007 A fixed delay made the automatic-download notification test unreliable
+
+- **Found:** the Linux test job of run `48561784015`. The same test passed locally and on Windows. It observed no ready notification by the time it counted calls.
+- **Root cause:** the test waited 10 ms after a check that starts a background download. The check can finish before the download and its notification are persisted.
+- **Correction:** wait for the persisted ready-notification version, then require exactly one verified-download notification as before. Application behavior and the test's assertions stay intact.
+
+### D-A5-008 The integration-review check would misread the first A5 baseline
+
+- **Root cause:** the check used the pre-A5 feature hash, omitting the new classification and review fields. The post-A5 capability manifest includes those fields, so the recorded baseline would make all unchanged features appear changed.
+- **Correction:** the check matches the legacy hash for baselines before design contracts and the full feature hash from the first design-contract baseline onward. A regression compares against the actual generated manifest and detects a classification change while unchanged features stay unchanged.

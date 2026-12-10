@@ -16,6 +16,8 @@ import {
 } from '../src/core/registry/moduleDesign';
 import { DESIGN_CONTRACT_SENTINEL, MODULE_DESIGN_CONTRACTS, type ModuleDesignContract } from '../src/core/registry/moduleDesignContracts';
 import { LIVE_MODES, REDESIGN_STATUSES, redesignEntry } from '../src/core/registry/redesignCoverage';
+// @ts-expect-error plain ESM module without types
+import { compareDesign } from '../scripts/policy/capability-gate.mjs';
 
 const VIEWS = Object.keys(PHONE_MODULE_MATRIX);
 const CONTEXT = { views: VIEWS, actions: ACTION_REGISTRY.map(action => ({ id: action.id, view: action.view })), compositions: COMPOSITIONS.map(entry => entry.id) };
@@ -123,6 +125,13 @@ describe('negative controls: broken contracts are reported (2.4.1A5)', () => {
   it('a version without history, and a history that does not increase', () => {
     expect(withChanged(c => { c.version = 2; })).toContain('design.tasks: the history does not end at version 2');
     expect(withChanged(c => { c.version = 1; c.history = [{ version: 1, release: '5.1.13', change: 'a' }, { version: 1, release: '5.1.14', change: 'b' }]; })).toContain('design.tasks: the history versions do not increase');
+  });
+  it('refuses to discard or rewrite the published history when a contract version advances', () => {
+    const before = { designContracts: [{ id: 'design.tasks', version: 1, digest: 'original', history: ['first'] }] };
+    const change = (history: string[]) => ({ designContracts: [{ id: 'design.tasks', version: 2, digest: 'changed', history }] });
+    expect(compareDesign(before, change(['first', 'second'])).failures).toEqual([]);
+    expect(compareDesign(before, change(['second'])).failures).toContain('baseline: the design contract design.tasks removed or rewrote its history');
+    expect(compareDesign(before, change(['edited-first', 'second'])).failures).toContain('baseline: the design contract design.tasks removed or rewrote its history');
   });
   it('an empty purpose, workflows or hierarchy', () => {
     const problems = withChanged(c => { c.purpose = ' '; c.primaryWorkflows = []; c.hierarchy = []; });

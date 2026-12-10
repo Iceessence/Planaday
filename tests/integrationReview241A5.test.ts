@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { FEATURE_CLASSIFICATIONS, FEATURE_REGISTRY, LIVE_PRESENTATIONS, type FeatureDefinition, type IntegrationReview } from '../src/core/registry/featureRegistry';
 import { MODULE_DESIGN_CONTRACTS } from '../src/core/registry/moduleDesignContracts';
 import { baselineRevisions, changedFeatures, featureRevision, integrationReviewProblems } from '../scripts/features/integration-review';
+import { capabilityManifest } from '../scripts/policy/capability-manifest';
 
 const ROOT = path.resolve(__dirname, '..');
 const CONTRACTS = new Set(MODULE_DESIGN_CONTRACTS.map(contract => contract.id));
@@ -23,7 +24,8 @@ function completeReview(): IntegrationReview {
   return {
     reviewedIn: '5.1.13',
     inspected: { module: 'Tasks', presentations: 'All five live presentations', contracts: ['design.tasks', 'design.today'], workflows: 'Capture and triage', controls: 'Toolbar and rows',
-      settings: 'Tasks settings in the Settings Center', navigation: 'Tasks sections', responsive: '320 px to 2560 px', screenshots: 'Design audit references 5.1.13' },
+      settings: 'Tasks settings in the Settings Center', navigation: 'Tasks sections', responsive: '320 px to 2560 px', screenshots: 'Design audit references 5.1.13',
+      customization: 'Existing tasks toolbar and module layout overrides', permissions: 'Workspace task-creation permissions', platforms: 'Available on Android, Windows and web' },
     alternatives: [{ option: 'Toolbar button', chosen: true, reason: 'Matches the design contract’s primary action.' }, { option: 'Row menu', chosen: false, reason: 'Hides the primary workflow.' }],
     plans: Object.fromEntries(LIVE_PRESENTATIONS.map(mode => [mode, plan(mode)])) as IntegrationReview['plans'],
     material: false,
@@ -45,8 +47,17 @@ describe('feature integration review (2.4.1A5 Checkpoint AE)', () => {
   it('computes the capability manifest’s revision, so unchanged features are not counted as changed', () => {
     const baseline = baselineRevisions(ROOT);
     expect(baseline).not.toBeNull();
-    expect(changedFeatures(FEATURE_REGISTRY, baseline!.revisions).size).toBe(0);
+    expect(changedFeatures(FEATURE_REGISTRY, baseline!).size).toBe(0);
     expect(integrationReviewProblems(FEATURE_REGISTRY, { changed: new Set(), version: '5.1.13', designContracts: CONTRACTS })).toEqual([]);
+  });
+
+  it('compares the full revisions from a published design-contract baseline', async () => {
+    const manifest = await capabilityManifest();
+    const entries = manifest.features as { id: string; revision: string }[];
+    const baseline = { version: '5.1.13', revisions: new Map(entries.map(f => [f.id, f.revision])), includesDesignReview: true };
+    expect(changedFeatures(FEATURE_REGISTRY, baseline).size).toBe(0);
+    const changed = { ...tasksCreate(), classification: ['secondary_action'] as const };
+    expect(changedFeatures([changed], baseline)).toEqual(new Set(['tasks.create']));
   });
 
   it('accepts a complete review', () => {
@@ -62,8 +73,8 @@ describe('negative controls: incomplete integration reviews are reported (2.4.1A
     const feature = tasksCreate();
     feature.revision += 1;
     const baseline = baselineRevisions(ROOT)!;
-    expect(changedFeatures([feature], baseline.revisions)).toContain('tasks.create');
-    expect(featureRevision(feature)).not.toBe(baseline.revisions.get('tasks.create'));
+    expect(changedFeatures([feature], baseline)).toContain('tasks.create');
+    expect(featureRevision(feature, baseline.includesDesignReview)).not.toBe(baseline.revisions.get('tasks.create'));
     const problems = problemsFor(feature);
     expect(problems).toContain('tasks.create: is new or changed in 5.1.13 and has no integration review (Checkpoint AE)');
     expect(problems.some(p => p.includes('lastModified must be 5.1.13'))).toBe(true);
@@ -82,6 +93,8 @@ describe('negative controls: incomplete integration reviews are reported (2.4.1A
     expect(problemsFor(feature)).toContain('tasks.create: the review needs at least two alternatives (Checkpoint AE §34.4)');
     feature.integrationReview = { ...completeReview(), alternatives: completeReview().alternatives.map(a => ({ ...a, chosen: false })) };
     expect(problemsFor(feature)).toContain('tasks.create: exactly one alternative must be chosen');
+    feature.integrationReview = { ...completeReview(), alternatives: completeReview().alternatives.map(a => ({ ...a, option: 'Toolbar button' })) };
+    expect(problemsFor(feature)).toContain('tasks.create: the placement alternatives must be distinct');
   });
   it('a missing presentation plan, an empty plan field and nothing inspected', () => {
     const feature = tasksCreate();
@@ -116,6 +129,8 @@ describe('negative controls: incomplete integration reviews are reported (2.4.1A
     (review.plans.computer as { defaultVisibility: string }).defaultVisibility = 'settings_center';
     feature.integrationReview = review;
     expect(problemsFor(feature)).toContain('tasks.create: computer plan: an essential action must stay reachable in its workflow, not only in settings_center');
+    (review.plans.computer as { defaultVisibility: string }).defaultVisibility = 'not_applicable';
+    expect(problemsFor(feature)).toContain('tasks.create: computer plan: an essential action must stay reachable in its workflow, not only in not_applicable');
   });
   it('a material change without, or waiting for, the owner’s review', () => {
     const feature = tasksCreate();
