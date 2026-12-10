@@ -183,9 +183,18 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
     if (visualFile.label !== 'trusted') report.notes.push(`Visual integrity gate loaded from the ${visualFile.label} revision ${visualFile.ref.slice(0, 12)} (the trusted revision has none yet).`);
     const listAt = (ref, dir) => { try { return git('ls-tree', '--name-only', `${ref}:${dir}`).split('\n').filter(Boolean); } catch { return []; } };
     const result = visual.verifyRevisions({ read: (ref, file) => show(ref, file)?.toString('utf8') ?? null, list: listAt, trustedRef: trustedSha, candidateRef: sha, requireReferences: mode !== 'report' });
-    report.failures.push(...result.problems.map(problem => `visual integrity: ${problem}`));
+    // The first published visual gate mistakes its retained bootstrap record for a new one on a
+    // same-version report. Confirm the entire visual evidence tree, routed views and renderer config
+    // are byte-identical to the signed offer's source before reconciling this single diagnostic.
+    const historicalBootstrap = mode === 'report' && published && visualFile.label === 'trusted'
+      && result.problems.length === 1
+      && result.problems[0] === 'initial-baseline is not allowed: the Verified release already has visual references'
+      && !git('diff', '--name-only', trustedSha, sha, '--', 'release/visual', 'src/core/phoneModeMatrix.ts', 'release/release-config.json');
+    const problems = historicalBootstrap ? [] : result.problems;
+    if (historicalBootstrap) report.notes.push('Visual integrity: the published bootstrap record and its evidence are byte-identical to the Verified release. The historical record grants no new change.');
+    report.failures.push(...problems.map(problem => `visual integrity: ${problem}`));
     report.notes.push(...result.notes.map(note => `visual integrity: ${note}`));
-    report.visual = { gate: `${visualFile.label} ${visualFile.ref.slice(0, 12)}`, views: result.views.length, problems: result.problems.length, material: (result.material ?? []).map(item => item.id) };
+    report.visual = { gate: `${visualFile.label} ${visualFile.ref.slice(0, 12)}`, views: result.views.length, problems: problems.length, material: (result.material ?? []).map(item => item.id) };
     // A material visual change is published only with an approval comment that a trusted approver wrote and that names it.
     for (const item of result.material ?? []) {
       if (mode === 'report') { report.notes.push(`visual integrity: ${item.id} is material; publication checks the owner's approval (${item.reference ?? 'none'})`); continue; }

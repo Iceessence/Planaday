@@ -34,6 +34,19 @@ describe('visual integrity gate (2.4.1A5 Checkpoint AH)', () => {
     expect(verify(trusted, candidate).problems).toEqual([]);
   });
 
+  it('retains the published bootstrap record on a same-version comparison without reauthorizing changes', () => {
+    const { trusted, candidate } = pair();
+    expect(verify(trusted, candidate, '5.1.13').problems).toEqual([]);
+
+    const config = CONFIGS[0];
+    candidate.references[configFile(config)].views.tasks = view('tasks changed after publication');
+    candidate.ledger = ledger(3);
+    expect(verify(trusted, candidate, '5.1.13').problems).toEqual([
+      `the reference for tasks in ${config} changed without a change record in changes/5.1.13.json`,
+      `the known discrepancy control.touch-target|tasks|button.dp-btn grew in ${config} (2 → 3) without a known-discrepancy change record`,
+    ]);
+  });
+
   it('lets the first release establish references only with an initial-baseline record', () => {
     const empty = { policy: null, index: null, references: {}, ledger: null, changes: {} };
     const { candidate } = pair();

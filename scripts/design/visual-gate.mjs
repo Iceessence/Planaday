@@ -144,13 +144,16 @@ export function verifyVisualIntegrity({ trusted, candidate, version, views = [],
     if (!(name in (candidate.changes ?? {}))) problems.push(`the change record changes/${name} was removed`);
     else if (candidate.changes[name] !== bytes) problems.push(`the change record changes/${name} was altered`);
   }
-  const ownText = candidate.changes?.[`${version}.json`];
+  const changeFile = `${version}.json`;
+  const ownText = candidate.changes?.[changeFile];
   let own = null;
   if (ownText !== undefined && ownText !== null) {
     try { own = JSON.parse(ownText); } catch { own = null; }
     problems.push(...changeRecordProblems(own, version));
   }
-  const records = own?.records ?? [];
+  // The published record remains evidence, and cannot authorize another change to the same release.
+  const historical = trustedRefs && ownText != null && ownText === trusted.changes?.[changeFile];
+  const records = historical ? [] : own?.records ?? [];
   const initial = records.filter(record => record.classification === 'initial-baseline');
 
   // References

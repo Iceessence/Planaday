@@ -525,7 +525,7 @@
         "tests/visualGate241A5.test.ts",
         "docs/development-program/DESIGN_INTEGRITY.md"
       ],
-      "notes": "References (structure, perceptual fingerprint and metrics) for 61 views in 18 configurations; custom_tab needs a user-created tab. All three design-audit shards passed reference enforcement in pinned CI run 48563374598 after the stable fixture correction (D-A5-006 and VC-5.1.13-02 through -04). The visual gate refuses unrecorded reference changes, loosened tolerances, dropped configurations, new exclusions, removed or altered evidence, ledger growth and initial-baseline misuse. Material changes need an owner approval comment by a trusted approver. Release acceptance requires the same checks on the exact release source."
+      "notes": "References (structure, perceptual fingerprint and metrics) for 61 views in 18 configurations; custom_tab needs a user-created tab. All three design-audit shards enforced the references in pinned CI run 48567527388 on the exact published source. The visual gate refuses unrecorded reference changes, loosened tolerances, dropped configurations, new exclusions, removed or altered evidence, ledger growth and initial-baseline misuse. The retained 5.1.13 bootstrap record grants no further changes. Material changes need an owner approval comment by a trusted approver."
     },
     {
       "id": "CP-AI",
