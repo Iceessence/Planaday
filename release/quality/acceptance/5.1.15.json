@@ -1,0 +1,140 @@
+{
+  "format": 1,
+  "version": "5.1.15",
+  "sourceCommit": "700d267f435302a254a542d9ed262df6d4e1295e",
+  "nativeRun": 48729185786,
+  "nativeAttempt": 1,
+  "workflowReportSha256": "779e3caa0fd9058e0bb76449ce04608c61e7bac7626e38bd42f7d768c4fd8c0a",
+  "artifacts": {
+    "android": "4b5538b3ef679cea431d760c296f0c78bff3c22383692122c6d6d6243e2e0fa8",
+    "windows": "93c573afd12a3dde61ebef5ba44cf9f007dee0d8da96a55e87e8603666faa6c2"
+  },
+  "nativeArtifacts": {
+    "Planaday-Android-Signed-Release-APK": "sha256:93531187d1b7106b77fda3dc667ebd816164cc9ab2deb020dbd429bf2cc1f4f4",
+    "Planaday-Windows-Desktop-App": "sha256:c6f4da293226406a367843a4ea6bbfa385d428898792f57ed0fab90062286276"
+  },
+  "dimensions": {
+    "requirements": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Reviewed checkpoint AM, AN and AO evidence against the exact implementation and the previous safeguards."
+      ]
+    },
+    "implementation": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Exact CI tests and 74 integrity cases cover migration refusal and rollback, malformed sync and retry, stored records and privacy."
+      ]
+    },
+    "preservation": {
+      "level": "ci",
+      "status": "passed",
+      "evidence": [
+        "The capability gate reports zero removals, and Docker passed 3746 checks across all 46 existing immutable baselines."
+      ]
+    },
+    "presentation": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "The established built web suite exercised Tasks in all five shipped presentations."
+      ]
+    },
+    "designContract": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "All 62 design contracts passed. Existing view ownership, placement and control requirements were preserved."
+      ]
+    },
+    "visual": {
+      "level": "visual",
+      "status": "passed",
+      "evidence": [
+        "Three visual shards passed, including the 18 verified Guide version label changes. Fingerprints, thresholds and discrepancies carried forward."
+      ]
+    },
+    "usability": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Task, Chores and layout workflows passed on built web assets. Packaged Tasks ran on Android and Windows."
+      ]
+    },
+    "accessibility": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "The exact interaction and visual jobs passed their configured accessibility and notification checks. Owner assistive-technology review is pending."
+      ]
+    },
+    "performance": {
+      "level": "measured",
+      "status": "passed",
+      "evidence": [
+        "Cold startup, navigation, typing and memory were measured with the signed APK web bytes and historical comparators. SQLite open and close was measured on 2000 exact rows and acknowledged operations."
+      ]
+    },
+    "permissions": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Server sharing and vault suites passed expected denials and allowed actions. Android retained its exact permission grants through real package upgrades."
+      ]
+    },
+    "persistence": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Preserved exact record and outbox digests, layout data, attachments, offline media, sign-in and paused times in isolated upgrade fixtures."
+      ]
+    },
+    "synchronization": {
+      "level": "integration",
+      "status": "passed",
+      "evidence": [
+        "Lost replies, incomplete records, duplicate identities and retries preserved data. Both mixed-version browser client and source-rebuilt server pairs confirmed the saved record on loopback."
+      ]
+    },
+    "documentation": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Scope, lifecycle, migration rules, trust boundaries and release verification are recorded in the requirements and integrity architecture."
+      ]
+    },
+    "packages": {
+      "level": "packaged",
+      "status": "passed",
+      "evidence": [
+        "Exact Android and Windows checksums and installed behavior are recorded in release/acceptance/5.1.15.json."
+      ]
+    },
+    "owner": {
+      "level": "owner",
+      "status": "pending",
+      "evidence": [
+        "Owner physical-device testing is pending."
+      ]
+    }
+  },
+  "review": {
+    "kind": "separate-ai-review",
+    "reviewer": "Codex independent A7 reviewer",
+    "implementer": "Codex implementing developer",
+    "sourceCommit": "700d267f435302a254a542d9ed262df6d4e1295e",
+    "status": "passed",
+    "evidence": [
+      "Read-only independent review of a9fb2cf and exact 700d267 identified malformed-pull, stored metadata and startup privacy issues and verified the corrections. The reviewer inspected the exact native artifacts, isolated package acceptance comparisons and Docker evidence separately from the implementation."
+    ]
+  },
+  "limitations": [
+    "The packaged acceptance is limited to isolated Android 17 and Windows 11. Physical-device and assistive-technology testing are pending.",
+    "Windows is not Authenticode-signed. Signed-channel trust and exact package hashes remain required.",
+    "The two mixed-version directions used the signed APK web bytes and Node servers built from the corresponding source on loopback. The Docker workflow separately ran the actual historical images.",
+    "The build-time Windows npm inventory reports moderate development dependency advisories and no high or critical advisories. Scope and review are recorded.",
+    "Production-channel Android and Windows upgrades and the A6 paused-timing successor exercise follow actual promotion."
+  ]
+}
