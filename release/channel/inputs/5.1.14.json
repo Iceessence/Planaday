@@ -1,0 +1,225 @@
+{
+  "version": "5.1.14",
+  "summary": [
+    "Windows can install a verified update automatically with a saved paused timer or stopwatch, while active or uncertain timing state keeps the update staged.",
+    "Planaday checks actual saved results, rollback, reload, Undo and error feedback in representative workflows."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.13"
+      ],
+      "windows": [
+        "5.1.13"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5",
+        "5.1.6",
+        "5.1.7",
+        "5.1.8",
+        "5.1.9",
+        "5.1.10",
+        "5.1.11",
+        "5.1.12",
+        "5.1.13"
+      ]
+    },
+    "notes": [
+      "Exact Android and Windows packages upgraded from 5.1.13 with the same app data. Windows rollback and re-upgrade passed on the disposable copy.",
+      "Docker startup, compatibility and rollback passed against the historical release set. The Docker instructions use the exact published image digest."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "Existing Android and Windows origins, IndexedDB schema 30 and update database schema 2, layout format 2, SQLite and sync protocol 2 remain compatible."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "The built-web workflows cover Tasks in five presentations, Chores in Computer and a module override in Computer. Existing service tests and audits cover other selected behavior.",
+    "The disposable signed channel exercises the 5.1.14 Windows updater. A future production-channel update beginning on 5.1.14 still needs the corresponding release.",
+    "The visual audit uses 61 routed views and retains the previously recorded discrepancies. Populated custom tabs, full accessibility review and some notification types remain separate.",
+    "Cold starts and Phone navigation were compared in Chrome on the test host. The measurements do not establish performance on every device."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "Owner physical-device testing on actual Android 17 and Windows 11 devices remains pending."
+    ]
+  },
+  "releaseNotes": {
+    "added": [
+      "Outcome-based workflows check saved values, identities, unrelated records, presentation and error behavior."
+    ],
+    "improved": [
+      "Release acceptance binds the workflow proof to the exact native CI attempt and both packaged checksums."
+    ],
+    "fixed": [
+      "On Windows, a saved pause can survive an automatic update. The installer performs a fresh safety check immediately before handoff."
+    ],
+    "knownIssues": [
+      "The 5.1.14-to-later production updater exercise and physical-device testing remain pending."
+    ]
+  },
+  "verification": {
+    "format": 1,
+    "status": "ai-verified",
+    "version": "5.1.14",
+    "sourceCommit": "7e9220a540649d20a5fa249943eabfb3bcbea76e",
+    "verifiedAt": "2026-12-11T00:45:00.952Z",
+    "sections": [
+      {
+        "id": "tests",
+        "title": "Automated tests",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Windows passed 1,899 tests in 177 files with six opt-in skips. Linux passed 1,898 with seven skips. The dedicated Windows helper job passed 32. All 73 behavioral mutations were detected."
+        ]
+      },
+      {
+        "id": "ci",
+        "title": "Continuous integration",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The exact candidate passed all 14 native jobs. The three strict visual shards made 264,287 checks on 61 views in 18 configurations and detected all 40 controls."
+        ]
+      },
+      {
+        "id": "interaction-audit",
+        "title": "Interaction and notification audit",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The audit reported 26 configurations, 2,658 view runs, 14,809 checks and zero findings. All seven notification configurations passed."
+        ]
+      },
+      {
+        "id": "capabilities",
+        "title": "Capability preservation",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The exact candidate removed no protected capabilities. It retained 25 features, 31 behavioral contracts, 62 design contracts and 26 design rules."
+        ]
+      },
+      {
+        "id": "android",
+        "title": "Android 17 package",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "Exact Android 5294 installed over 5286 with the same package, signer, first-install time, permissions and origin. Nine records, seven pending operations, layout history, sign-in, attachment, audio and timing state survived. The Phone Tasks workflow passed."
+        ]
+      },
+      {
+        "id": "windows",
+        "title": "Windows 11 portable",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The exact portable upgraded, rolled back and re-upgraded with 16 records and 14 pending changes. Layout, sign-in, attachment, audio and paused timer and stopwatch survived."
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Docker server",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The fail-closed gate passed 3,668 of 3,668 executions on 45 historical images. Publication reused the accepted archive and verified the published image anonymously."
+        ]
+      },
+      {
+        "id": "upgrade",
+        "title": "Upgrade and timing safety",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The disposable signed Windows channel succeeded with paused timing state. Timer resume, stopwatch resume, missing saved timing data and countdown cancellation kept the staged file and held installation."
+        ]
+      },
+      {
+        "id": "performance",
+        "title": "Performance",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Cold-start medians were 117.0, 123.0 and 146.4 ms for Phone, Advanced and Computer in the 45-sample comparison. Phone Tasks navigation measured 17.4 ms. The JavaScript bundle grew 4,885 bytes from 5.1.13 with the same chunk count."
+        ]
+      },
+      {
+        "id": "artifacts",
+        "title": "Release files and identity",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Signed build 5294, the Windows portable and the server were assembled from one accepted commit. The anonymous release verification matched the checksummed assets and published Docker digest."
+        ]
+      },
+      {
+        "id": "integrations",
+        "title": "Workflow outcomes",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Seven built-app workflow configurations and ten fault controls reached their required outcomes. A separate source review found no current-candidate source blocker."
+        ]
+      },
+      {
+        "id": "physical",
+        "title": "Owner physical-device testing",
+        "level": "physical",
+        "result": "pending",
+        "facts": [
+          "The owner’s physical-device results are pending."
+        ]
+      }
+    ],
+    "metrics": {
+      "testFiles": 177,
+      "testsPassed": 1899,
+      "testsFailed": 0,
+      "testsSkipped": 6,
+      "ciJobs": 14,
+      "ciJobsPassed": 14,
+      "interactionConfigurations": 26,
+      "interactionViewRuns": 2658,
+      "interactionChecks": 14809,
+      "interactionFindings": 0,
+      "capabilitiesRemoved": 0,
+      "dockerAssertionsPassed": 3668,
+      "dockerAssertionsTotal": 3668,
+      "dockerBaselines": 45
+    },
+    "runs": {
+      "native": "48681935055",
+      "dockerCandidate": "48681934954",
+      "dockerPublication": "48683817364"
+    }
+  }
+}
