@@ -18,7 +18,7 @@ const authorizedCheckpoints: Record<string, { verified: string[]; implemented?: 
   '2.4.1A4': { verified: ['CP-AJ', 'CP-N', 'CP-O', 'CP-P'] },
   '2.4.1A5': { verified: ['CP-AD', 'CP-AE', 'CP-AF', 'CP-AH'] },
   '2.4.1A6': { verified: ['CP-AA', 'CP-AG', 'CP-AI', 'CP-AK', 'CP-AL'] },
-  '2.4.1A7': { verified: [], implemented: ['CP-AM', 'CP-AN', 'CP-AO'] },
+  '2.4.1A7': { verified: ['CP-AM', 'CP-AN', 'CP-AO'] },
 };
 
 function checkpointStatus({ id, stage }: Checkpoint, evidenceMilestones = authorizedCheckpoints) {

@@ -584,9 +584,9 @@
       "stage": "2.4.1A7",
       "baseline": "Published 5.1.14, 46 historical Docker baselines and eight historical capability manifests.",
       "acceptance": "Verify the assigned controls on exact candidates and complete independent, live-channel and release checks.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": ["docs/development-program/DATA_INTEGRITY.md","tests/databaseMigration241A7.test.ts","tests/serverDisasterRecovery112.test.ts","tests/sqliteBackup.test.ts"],
-      "notes": "Exact candidate and release acceptance are pending."
+      "notes": "Exact hosted integrity and Docker verification, packaged upgrades and isolated recovery completed. The owner physical-device scope remains pending."
     },
     {
       "id": "CP-AN",
@@ -595,9 +595,9 @@
       "stage": "2.4.1A7",
       "baseline": "Published 5.1.14, 46 historical Docker baselines and eight historical capability manifests.",
       "acceptance": "Verify the assigned controls on exact candidates and complete independent, live-channel and release checks.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": ["docs/development-program/DATA_INTEGRITY.md","tests/syncBatchIsolation20.test.ts","tests/serverDataIntegrityAndAccess.test.ts","tests/familySharingSecurity.test.ts"],
-      "notes": "Exact candidate and release acceptance are pending."
+      "notes": "Exact hosted integrity evidence and both isolated protocol-2 mixed-version directions completed. Live native upgrades preserved queued changes."
     },
     {
       "id": "CP-AO",
@@ -606,9 +606,9 @@
       "stage": "2.4.1A7",
       "baseline": "Published 5.1.14, 46 historical Docker baselines and eight historical capability manifests.",
       "acceptance": "Verify the assigned controls on exact candidates and complete independent, live-channel and release checks.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": ["docs/development-program/DATA_INTEGRITY.md","tests/integrityGate241A7.test.ts","tests/malformedRecords20.test.tsx"],
-      "notes": "Exact candidate and release acceptance are pending."
+      "notes": "Independent fixed-source review and exact hosted dependency, privacy, signed artifact and signed channel evidence completed."
     },
     {
       "id": "CP-AP",

@@ -184,6 +184,29 @@
     "file": "scripts/policy/capability-manifest.ts",
     "sha256": "f9ca8a61e8948b292e39f9f7bdf0bed2e9e8f78b1326cc0370fe28dbad5d7a07"
    }
+  },
+  {
+   "version": "5.1.15",
+   "tag": "v5.1.15-rc.1",
+   "sourceCommit": "700d267f435302a254a542d9ed262df6d4e1295e",
+   "manifest": "release/baselines/manifests/5.1.15.json",
+   "manifestSha256": "0dea2f9eedbe5be40bc764d8eab95e1502f95d35ca227551c279a1beed89b022",
+   "release": {
+    "sha256SumsUrl": "https://github.com/Iceessence/Planaday/releases/download/v5.1.15-rc.1/SHA256SUMS.txt",
+    "sha256SumsSha256": "957e62977d6f3a25664ba95b18df5665ae5e78dde9e7534d2280721922b920e5",
+    "assets": {
+     "Planaday-5.1.15-Android-5299.apk": "4b5538b3ef679cea431d760c296f0c78bff3c22383692122c6d6d6243e2e0fa8",
+     "Planaday-5.1.15-Windows-x64-Portable.exe": "93c573afd12a3dde61ebef5ba44cf9f007dee0d8da96a55e87e8603666faa6c2",
+     "android-build-info.txt": "f16053e304958d922a067beb558e3b589e2e27809d7130065a415a7e7a2a4497",
+     "docker-image.txt": "cdd019a00d059502beb7360262acb680940e0bc6154477fb592038ab684f47e4",
+     "capability-manifest.json": "0dea2f9eedbe5be40bc764d8eab95e1502f95d35ca227551c279a1beed89b022",
+     "provenance.json": "fef46c70441749e32668578a9ec7bd2a8d7e72ff4e1153e797c65f506385e0d9"
+    }
+   },
+   "generator": {
+    "file": "scripts/policy/capability-manifest.ts",
+    "sha256": "f9ca8a61e8948b292e39f9f7bdf0bed2e9e8f78b1326cc0370fe28dbad5d7a07"
+   }
   }
  ]
 }

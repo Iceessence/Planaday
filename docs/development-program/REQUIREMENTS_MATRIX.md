@@ -9,8 +9,8 @@ Statuses: **requested** (not yet done), **implemented** (in the source, not yet 
 | Status | Requirements |
 | --- | --- |
 | requested | 0 |
-| implemented | 19 |
-| verified | 70 |
+| implemented | 16 |
+| verified | 73 |
 | owner-accepted | 1 |
 | deferred-to-authorized-stage | 18 |
 | blocked | 0 |
@@ -56,9 +56,9 @@ Statuses: **requested** (not yet done), **implemented** (in the source, not yet 
 | CP-AJ | Checkpoint AJ — Customization-safe UI integration and responsive placement | 2.4.1A4 | verified | `src/core/layout/placementContracts.ts`<br>`src/components/Common/ModuleFrames.tsx`<br>`tests/layoutReconciliation241A4.test.ts`<br>`tests/layoutUi241A4.test.tsx`<br>`docs/development-program/LAYOUT_MIGRATION_PROTECTION.md` | Every action, widget and screen part has a placement contract; placement follows the measured container, text scaling widens what a part needs, and a part that does not fit falls back to its menu or page with a reason. Contract layouts.placement.contracts; controlled mutant layouts.restore5111.windowWidth restores 5.1.11 and is caught. Packaged Android and Windows acceptance of 5.1.12 is recorded with the release. |
 | CP-AK | Checkpoint AK — Independent design and implementation acceptance | 2.4.1A6 | verified | `scripts/policy/quality-gate.mjs`<br>`scripts/policy/policy-gate.mjs`<br>`release/quality/acceptance/5.1.14.json`<br>`docs/development-program/FUNCTIONAL_QUALITY.md` | Separate source review and engineering acceptance recorded for the exact release. CI run, attempt, report and package hashes are checked. Owner physical-device testing remains pending. |
 | CP-AL | Checkpoint AL — Prove design and functional quality enforcement | 2.4.1A6 | verified | `scripts/quality/browser.mjs`<br>`scripts/quality/journeys.mjs`<br>`tests/qualityGate241A6.test.ts` | Ten built-app fault injections and nine quality gate tests cover specific defects. All 73 existing behavioral mutations and 40 visual controls passed separately. |
-| CP-AM | Checkpoint AM — Data safety and migration verification | 2.4.1A7 | implemented | `docs/development-program/DATA_INTEGRITY.md`<br>`tests/databaseMigration241A7.test.ts`<br>`tests/serverDisasterRecovery112.test.ts`<br>`tests/sqliteBackup.test.ts` | Exact candidate and release acceptance are pending. |
-| CP-AN | Checkpoint AN — Sync, concurrency and data invariants | 2.4.1A7 | implemented | `docs/development-program/DATA_INTEGRITY.md`<br>`tests/syncBatchIsolation20.test.ts`<br>`tests/serverDataIntegrityAndAccess.test.ts`<br>`tests/familySharingSecurity.test.ts` | Exact candidate and release acceptance are pending. |
-| CP-AO | Checkpoint AO — Security, privacy and supply chain | 2.4.1A7 | implemented | `docs/development-program/DATA_INTEGRITY.md`<br>`tests/integrityGate241A7.test.ts`<br>`tests/malformedRecords20.test.tsx` | Exact candidate and release acceptance are pending. |
+| CP-AM | Checkpoint AM — Data safety and migration verification | 2.4.1A7 | verified | `docs/development-program/DATA_INTEGRITY.md`<br>`tests/databaseMigration241A7.test.ts`<br>`tests/serverDisasterRecovery112.test.ts`<br>`tests/sqliteBackup.test.ts` | Exact hosted integrity and Docker verification, packaged upgrades and isolated recovery completed. The owner physical-device scope remains pending. |
+| CP-AN | Checkpoint AN — Sync, concurrency and data invariants | 2.4.1A7 | verified | `docs/development-program/DATA_INTEGRITY.md`<br>`tests/syncBatchIsolation20.test.ts`<br>`tests/serverDataIntegrityAndAccess.test.ts`<br>`tests/familySharingSecurity.test.ts` | Exact hosted integrity evidence and both isolated protocol-2 mixed-version directions completed. Live native upgrades preserved queued changes. |
+| CP-AO | Checkpoint AO — Security, privacy and supply chain | 2.4.1A7 | verified | `docs/development-program/DATA_INTEGRITY.md`<br>`tests/integrityGate241A7.test.ts`<br>`tests/malformedRecords20.test.tsx` | Independent fixed-source review and exact hosted dependency, privacy, signed artifact and signed channel evidence completed. |
 | CP-AP | Checkpoint AP — Runtime reliability and native lifecycle | 2.4.1A8 | deferred-to-authorized-stage | — | — |
 | CP-AQ | Checkpoint AQ — Performance and resource regression prevention | 2.4.1A8 | deferred-to-authorized-stage | — | — |
 | CP-AR | Checkpoint AR — Failure containment and recovery | 2.4.1A8 | deferred-to-authorized-stage | — | — |

@@ -1,12 +1,21 @@
 # Release checkpoints
 
-## Prompt 2.4.1A7 / 5.1.15 candidate
-
-The owner authorized A7. Release candidate verification starts from published 5.1.14, Android build 5294 and AI Verified sequence 21. The 5.1.15 packages, independent acceptance, publication, sequence 22 and actual successor installs remain pending. [Integrity architecture](DATA_INTEGRITY.md) · [Requirements matrix](REQUIREMENTS_MATRIX.md)
-
 Durable, public, non-sensitive state for work and releases in progress, so any owner-selected developer can resume after an interruption. Update this file at each gate, not only at the end. Private evidence stays in `docs/development-program/private/`. Never record secrets, private addresses or key material here.
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
+
+## Prompt 2.4.1A7 — 5.1.15
+
+| Gate | Evidence |
+| --- | --- |
+| Source and acceptance | `700d267f435302a254a542d9ed262df6d4e1295e`. Accepted on `bb0d563` with [engineering acceptance](../../release/acceptance/5.1.15.json) and [independent quality acceptance](../../release/quality/acceptance/5.1.15.json). The A7 [channel input](../../release/channel/inputs/5.1.15.json) was committed at `f857af6`. |
+| Exact candidate | [Native 48729185786](https://github.com/Iceessence/Planaday/actions/runs/48729185786) passed all 15 jobs. [Docker 48729185893](https://github.com/Iceessence/Planaday/actions/runs/48729185893) passed 3,746 of 3,746 checks on 46 historical baselines. [Acceptance-record Native](https://github.com/Iceessence/Planaday/actions/runs/48730807981) and [acceptance-record Docker](https://github.com/Iceessence/Planaday/actions/runs/48730807893) passed. |
+| Unified prerelease | [v5.1.15-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.1.15-rc.1), December 11, 2026 at 5:45:02 a.m. Pacific. The six checksummed assets, source and image passed anonymous verification. Android build 5299 SHA-256 `4b5538b3ef679cea431d760c296f0c78bff3c22383692122c6d6d6243e2e0fa8`. Windows x64 SHA-256 `93c573afd12a3dde61ebef5ba44cf9f007dee0d8da96a55e87e8603666faa6c2`. |
+| Docker publication | [Run 48730847423](https://github.com/Iceessence/Planaday/actions/runs/48730847423) reused the accepted archive. The version and source tags resolve to `sha256:a3fe015e199d52f7d29058c053adca0028c26ae3ce79002501b76ac69d8ec45c`. |
+| AI Verified | [Dry run 48795240286](https://github.com/Iceessence/Planaday/actions/runs/48795240286) and [promotion 48795519239](https://github.com/Iceessence/Planaday/actions/runs/48795519239) passed. Sequence 22, channel commit `f77972e3b8da6e8dd86b0f1cf5a3f9323e814517`, signed payload SHA-256 `72438518b1cdfae5fac72e5926ae57a55e07bf4a7ae2b20609cb8db98a7e82be`. The attached envelope matched the live bytes. The verifier rejected a changed payload and sequence 21 replay. The `:verified` digest matched the release and historical `:latest` remained unchanged. |
+| Live updates | Android installed 5299 through Software Updates and the system installer. Windows staged over the live channel, retained exact bytes after cancellation and installed automatically on the next eligible startup. Its paused timer retained its identity and 3,600 seconds remaining. Its paused stopwatch retained 16,275 ms elapsed and one saved lap. Both installed hashes and compared profile data matched. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a7-verification) |
+| Baselines | [Machine checkpoint](../../release/checkpoints/5.1.15.json), [ninth capability manifest](../../release/baselines/manifests/5.1.15.json) and [47th Docker baseline](../../release/docker-baselines.json). Post-release CI is pending on the records commit. |
+| Remaining acceptance | Owner physical-device testing remains pending. |
 
 ## Prompt 2.4.1A6 — 5.1.14
 
@@ -19,7 +28,7 @@ How to resume: read the latest entry, confirm it against `git log origin/main`, 
 | AI Verified | [Dry run 48684349969](https://github.com/Iceessence/Planaday/actions/runs/48684349969) and [promotion 48684590385](https://github.com/Iceessence/Planaday/actions/runs/48684590385) passed under GOV-2026-12-07. Signed sequence 21, `update-channel` at `a19548ddc7f31d6c24dff1bdba4137a3bc4aa07a`. Manifest SHA-256 `bb4f81199f1a3e4d44d79303f5fc1757f18344ed4557999889cf500cbb47f714`. Attached channel document SHA-256 `a8e0af76efd054a646e57e5471eb550c68b282728bc915f8ebc3633d77283e27`. The anonymous production verifier accepted the published document and refused a changed payload and sequence 20 replay. The live registry targets matched both the verified 5.1.14 digest and the unchanged historical `:latest` digest. |
 | Live updates | The published Android 5.1.13 app found sequence 21, downloaded and updated to 5294 through the Android installer. The published Windows 5.1.13 app used native Ethernet, staged exact bytes automatically, retained them after cancellation and installed on the next eligible startup. Exact installed hashes and isolated data comparisons passed on both. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a6-verification) |
 | Post-release records | `9141b64` recorded the [machine checkpoint](../../release/checkpoints/5.1.14.json), the eighth [capability manifest](../../release/baselines/index.json) and the 46th [Docker baseline](../../release/docker-baselines.json). [Native 48685326749](https://github.com/Iceessence/Planaday/actions/runs/48685326749) passed 14 of 14 jobs. Its capability gate used the trusted 5.1.14 verifier with zero cumulative removals. [Docker 48685326751](https://github.com/Iceessence/Planaday/actions/runs/48685326751) passed 3,746 of 3,746 checks on 46 baselines. |
-| Remaining acceptance | Owner physical-device testing is pending. The corrected Windows updater passed a disposable signed test channel; the live production exercise from 5.1.14 awaits its successor. Prompt 2.4.1A7 requires separate authorization. |
+| Remaining acceptance | Owner physical-device testing remains pending. A7 completed the production-channel successor check beginning on the corrected Windows 5.1.14 updater. [A7 checkpoint](#prompt-241a7--5115) |
 
 ## Prompt 2.4.1A5 — 5.1.13
 

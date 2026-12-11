@@ -1,0 +1,113 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-11T13:53:58.939Z",
+ "version": "5.1.15",
+ "head": "f857af659d255a1173b16d273cf9082193868d7a",
+ "originMain": "f857af659d255a1173b16d273cf9082193868d7a",
+ "dirty": false,
+ "source": "700d267f435302a254a542d9ed262df6d4e1295e",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.1.15",
+  "sourceCommit": "700d267f435302a254a542d9ed262df6d4e1295e",
+  "prompt": "2.4.1A7",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Exact permanent-signed Android 5299 from 48729185786.1, SHA-256 4b5538b3ef679cea431d760c296f0c78bff3c22383692122c6d6d6243e2e0fa8. In-place upgrades over published Android builds 5294 and 5276 on disposable Android 17. The predecessor fixture kept 12 records, ten pending changes, a sign-in, attachment, audio, layout and paused timing data, with identical first install time and permissions. The skipped-version fixture kept 13 records and 11 pending changes with layouts and exact settings. Packaged Tasks save, reload, edit, cancel, complete, Undo and search passed. Owner physical-device testing is pending."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Exact Windows x64 portable from 48729185786.1, SHA-256 93c573afd12a3dde61ebef5ba44cf9f007dee0d8da96a55e87e8603666faa6c2. Disposable Windows 11 upgrade from 5.1.14, rollback and re-upgrade retained 17 records, 15 pending changes, sign-in, layouts, attachment, offline audio, paused timer and saved stopwatch state. Packaged Tasks passed. Windows distribution uses update-channel signature and verified package hash; the portable is not Authenticode-signed."
+   },
+   "integrations": {
+    "status": "passed",
+    "evidence": "All 15 native jobs passed on the exact source. The integrity job recorded 74 passing cases and both lockfile inventories. The established design, visual, workflow, behavior, notification and interaction gates passed. Docker 48729185893.1 passed 3746 of 3746 checks across 46 historical baselines. Both mixed 5.1.14 and 5.1.15 client/server directions saved, transported and acknowledged the exact test record on loopback, using the signed APK web assets and source-rebuilt Node servers. An independent exact-source review confirmed the corrections. Production-channel upgrades follow promotion."
+   }
+  },
+  "native": {
+   "run": 48729185786,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 16492979004,
+     "digest": "sha256:93531187d1b7106b77fda3dc667ebd816164cc9ab2deb020dbd429bf2cc1f4f4"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 16494452343,
+     "digest": "sha256:c6f4da293226406a367843a4ea6bbfa385d428898792f57ed0fab90062286276"
+    }
+   }
+  },
+  "docker": {
+   "run": 48729185893,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 16493679548,
+     "digest": "sha256:5532f0fbfd5a70dac14134513d7d90e68e8c15ca0387c74e516461559b4aef22"
+    },
+    "docker-verification-summary": {
+     "id": 16494372835,
+     "digest": "sha256:d7ca8adaef0bb5e2c45009b7706e5502f0a33293f21980cc6ec540f0334b33e8"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.1.15-rc.1"
+ ],
+ "native": [
+  {
+   "id": 48729185786,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/48729185786",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 48729185893,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/48729185893",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 48730847423,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/48730847423",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 48729185893,
+ "registry": {
+  "versionTag": "sha256:a3fe015e199d52f7d29058c053adca0028c26ae3ce79002501b76ac69d8ec45c",
+  "commitTag": "sha256:a3fe015e199d52f7d29058c053adca0028c26ae3ce79002501b76ac69d8ec45c",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.1.15",
+  "sequence": 22,
+  "expires": "2027-01-10T13:49:26Z"
+ },
+ "channelInput": true,
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}
