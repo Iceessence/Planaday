@@ -6,6 +6,7 @@
     "cancelledTitle": "Quality audit — discarded title",
     "taskDate": "2026-12-16",
     "choreTitle": "Quality audit — water the seedlings",
+    "choreId": "chor_10000000-0000-4000-8000-000000000019",
     "choreDate": "2026-12-16",
     "snoozeDays": 3,
     "snoozedDate": "2026-12-19"
@@ -35,6 +36,8 @@
       "view": "tasks",
       "action": "tasks.create",
       "configurations": "all",
+      "identity": { "phases": ["save", "outbox", "reload", "edit", "complete", "undo"], "type": "created-task" },
+      "unrelatedRecords": 290,
       "proof": {
         "discoverable": { "view": "tasks", "action": "tasks.create" },
         "save": { "title": "$taskTitle", "date": "$taskDate", "status": "active", "column": "next" },
@@ -67,6 +70,8 @@
       "view": "chores",
       "action": null,
       "configurations": ["computer@1440x900:bottom"],
+      "identity": { "phases": ["selected", "due-date", "undo", "reload"], "type": "fixture", "value": "$choreId" },
+      "unrelatedRecords": 289,
       "proof": {
         "due-date": { "date": "$snoozedDate", "recurrenceDate": "$choreDate" },
         "undo": { "sameIdentity": true },
@@ -79,6 +84,24 @@
         "undo": "Undo restores the same chore's unsnoozed state without altering another chore.",
         "export": "Export emits a CSV with the documented columns and one row per actual chore, including the seeded chore and its recurrence date."
       }
+    },
+    {
+      "id": "layouts.module-override",
+      "feature": "layouts.moduleOverride",
+      "contract": "layouts.override.independent",
+      "view": "settings",
+      "action": null,
+      "configurations": ["computer@1440x900:bottom"],
+      "identity": { "phases": ["save", "reload"], "type": "fixture", "value": "device-prefs" },
+      "unrelatedRecords": 290,
+      "proof": {
+        "save": { "tasks": "phone", "chores": "inherit", "shell": "computer" },
+        "reload": { "tasks": "phone", "chores": "computer", "shell": "computer" }
+      },
+      "outcomes": {
+        "save": "Choosing Phone for Tasks persists only that module's override and leaves the app layout unchanged.",
+        "reload": "After reload Tasks uses Phone and Chores still follows Computer, with the shell unchanged in both views."
+      }
     }
   ],
   "negativeControls": [
@@ -89,6 +112,8 @@
     { "id": "task-false-success", "scenario": "tasks.create-and-recover", "failure": "feedback" },
     { "id": "task-hidden-save", "scenario": "tasks.create-and-recover", "failure": "save" },
     { "id": "task-called-wrong-action", "scenario": "tasks.create-and-recover", "failure": "discoverable" },
-    { "id": "chores-empty-export", "scenario": "chores.snooze-and-recover", "failure": "export" }
+    { "id": "chores-empty-export", "scenario": "chores.snooze-and-recover", "failure": "export" },
+    { "id": "task-undo-wrong-record", "scenario": "tasks.create-and-recover", "failure": "undo" },
+    { "id": "layout-override-no-effect", "scenario": "layouts.module-override", "failure": "save" }
   ]
 }

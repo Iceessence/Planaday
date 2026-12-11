@@ -63,7 +63,7 @@ function cached(ref, file, bytes) {
   return target;
 }
 
-export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report', recordsRef = 'HEAD' } = {}) {
+export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report', recordsRef = 'HEAD', packageHashes } = {}) {
   const report = { mode, candidate: null, trusted: null, bootstrap: false, failures: [], blockers: [], ownerActions: [], notes: [] };
   const sha = git('rev-parse', `${candidate}^{commit}`);
   report.candidate = sha;
@@ -233,23 +233,42 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
     report.failures.push(...gate.verifyEvidence(evidence, { candidateSha: sha, required: checks.workflows, trustedWorkflows: checks.workflows.map(w => w.path), commitTime, maxAgeDays: checks.maxEvidenceAgeDays }));
     report.evidence = evidence.runs.map(r => ({ id: r.id, path: r.path, conclusion: r.conclusion }));
     if (quality && qualitySpec) {
-      const run = evidence.runs.filter(r => r.path === '.github/workflows/build-apps.yml' && r.headSha === sha && r.conclusion === 'success'
-        && r.jobs.some(job => job.name === quality.BROWSER_JOB && job.conclusion === 'success')).sort((a, b) => b.id - a.id)[0];
-      if (!run) report.failures.push('workflow quality: no successful required quality job for this candidate');
+      const version = manifest.release.version;
+      const acceptance = parseAt(recordsRef, `release/acceptance/${version}.json`);
+      const run = evidence.runs.find(r => r.id === acceptance?.native?.run && r.attempt === acceptance.native.attempt
+        && r.path === '.github/workflows/build-apps.yml' && r.headSha === sha && r.conclusion === 'success'
+        && r.jobs.some(job => job.name === quality.BROWSER_JOB && job.conclusion === 'success'));
+      if (!run) report.failures.push('workflow quality: the exact accepted native run and attempt did not provide successful workflow evidence');
       else {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-quality-evidence-'));
         try {
           execFileSync('gh', ['run', 'download', String(run.id), '--repo', REPO, '--name', quality.REPORT_ARTIFACT, '--dir', dir], { cwd: ROOT, stdio: 'pipe' });
-          const result = JSON.parse(fs.readFileSync(path.join(dir, 'quality-report.json'), 'utf8'));
+          const reportBytes = fs.readFileSync(path.join(dir, 'quality-report.json'));
+          const result = JSON.parse(reportBytes);
           const problems = quality.verifyQualityReport(result, qualitySpec, { candidate: sha, runId: run.id, runAttempt: run.attempt });
           report.failures.push(...problems.map(problem => `workflow quality: ${problem}`));
           report.quality.report = { run: run.id, observations: result.rows?.length ?? 0, controls: result.controls?.length ?? 0, passed: problems.length === 0 };
-          const version = manifest.release.version;
-          const acceptance = parseAt(recordsRef, `release/acceptance/${version}.json`);
           const qualityAcceptance = parseAt(recordsRef, `release/quality/acceptance/${version}.json`);
           const nativeArtifacts = Object.fromEntries(Object.entries(acceptance?.native?.artifacts ?? {}).map(([name, item]) => [name, item.digest]));
+          if (mode === 'promote' && !packageHashes) {
+            const tags = git('tag', '--points-at', sha).split('\n')
+              .filter(tag => tag.startsWith(`v${version}-rc.`) && /^v\d+\.\d+\.\d+-rc\.\d+$/.test(tag));
+            if (tags.length !== 1) throw Error('The candidate must have exactly one published prerelease tag.');
+            const [tag] = tags;
+            const release = gh('api', `repos/${REPO}/releases/tags/${tag}`);
+            const asset = release.assets.find(item => item.name === 'provenance.json');
+            const expectedUrl = `https://github.com/${REPO}/releases/download/${tag}/provenance.json`;
+            if (release.draft || asset?.browser_download_url !== expectedUrl) throw Error('Published package provenance is missing.');
+            const response = await fetch(expectedUrl);
+            if (!response.ok) throw Error('Published package provenance is unavailable.');
+            const provenance = await response.json();
+            if (provenance.sourceCommit !== sha || provenance.version !== version || provenance.tag !== tag) throw Error('Published package provenance differs from the candidate.');
+            packageHashes = { android: provenance.android.sha256, windows: provenance.windows.sha256 };
+          }
           report.failures.push(...quality.verifyQualityAcceptance(qualityAcceptance, {
-            candidate: sha, version, nativeRun: acceptance?.native?.run, workflowRun: run.id, nativeArtifacts,
+            candidate: sha, version, nativeRun: run.id, nativeAttempt: run.attempt,
+            workflowReportSha256: crypto.createHash('sha256').update(reportBytes).digest('hex'),
+            nativeArtifacts, packageHashes,
           }).map(problem => `workflow quality: ${problem}`));
         } catch {
           report.failures.push(`workflow quality: CI evidence could not be read from run ${run.id}`);

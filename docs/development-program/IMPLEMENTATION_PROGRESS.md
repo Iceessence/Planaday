@@ -1,6 +1,6 @@
 # Implementation progress
 
-**Current release:** Prompt `2.4.1A5` is [published as 5.1.13](https://github.com/Iceessence/Planaday/releases/tag/v5.1.13-rc.1) and AI Verified at sequence 20. Its 62 module design contracts, 26 design rules, protected visual baselines, and interface fixes satisfy Checkpoints AD, AE, AF and AH. The [A5 release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113) records engineering verification, production-channel updates and post-release checks. Prompt `2.4.1A6` requires separate authorization.
+**Current release:** Prompt `2.4.1A5` is [published as 5.1.13](https://github.com/Iceessence/Planaday/releases/tag/v5.1.13-rc.1) and AI Verified at sequence 20. Its 62 module design contracts, 26 design rules, protected visual baselines, and interface fixes satisfy Checkpoints AD, AE, AF and AH. The [A5 release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113) records engineering verification, production-channel updates and post-release checks. Prompt `2.4.1A6` is authorized and in verification. [A6 phase record](phases/02.md#prompt-241a6--functional-quality-and-independent-acceptance)
 
 | Checkpoint | Status | Application source |
 | --- | --- | --- |

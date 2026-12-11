@@ -6,7 +6,9 @@ import { ACCEPTANCE_DIMENSIONS, compareQualitySpecifications, placeholderHandler
 const candidate = 'a'.repeat(40);
 const context = { candidate, runId: 100, runAttempt: 1 };
 const nativeArtifacts = { android: `sha256:${'a'.repeat(64)}`, windows: `sha256:${'b'.repeat(64)}` };
-const acceptanceContext = { candidate, version: '5.1.14', nativeRun: 100, workflowRun: 100, nativeArtifacts };
+const packageHashes = { android: 'a'.repeat(64), windows: 'b'.repeat(64) };
+const workflowReportSha256 = 'f'.repeat(64);
+const acceptanceContext = { candidate, version: '5.1.14', nativeRun: 100, nativeAttempt: 1, workflowReportSha256, nativeArtifacts, packageHashes };
 
 function report() {
   return {
@@ -15,6 +17,11 @@ function report() {
     environment: { platform: 'linux', renderer: 'Chrome/159.0.8154.6', clock: { instant: '2026-12-16T14:00:00' } },
     rows: spec.workflows.flatMap(workflow => (workflow.configurations === 'all' ? spec.configurations : workflow.configurations as string[]).map(configuration => ({
       workflow: workflow.id, feature: workflow.feature, configuration, viewport: configuration.match(/@(\d+)x(\d+):/)!.slice(1).map(Number), durationMs: 25, failure: null,
+      presentation: { view: workflow.view, shell: configuration.split('@')[0], module: configuration.split('@')[0] },
+      identities: Object.fromEntries(workflow.identity.phases.map(phase => [phase, workflow.identity.type === 'created-task'
+        ? 'task_460df2d0-773d-427a-a114-5928802a156e'
+        : workflow.identity.value === '$choreId' ? spec.fixtures.choreId : workflow.identity.value])),
+      isolation: { count: workflow.unrelatedRecords, before: 'd'.repeat(64), after: 'd'.repeat(64) },
       observations: Object.fromEntries(Object.entries(workflow.outcomes).map(([id, expected]) => [id, { expected, actual: workflowProof(spec, workflow, id) }])),
     }))),
     controls: spec.negativeControls.map(control => ({ id: control.id, expected: control.failure, actual: { outcome: control.failure, detail: 'Detected the seeded failure.' }, detected: true })),
@@ -23,8 +30,8 @@ function report() {
 
 function acceptance() {
   return {
-    format: 1, sourceCommit: candidate, version: '5.1.14', nativeRun: 100, workflowRun: 100,
-    artifacts: { android: 'a'.repeat(64), windows: 'b'.repeat(64) },
+    format: 1, sourceCommit: candidate, version: '5.1.14', nativeRun: 100, nativeAttempt: 1, workflowReportSha256,
+    artifacts: packageHashes,
     nativeArtifacts,
     dimensions: Object.fromEntries(Object.entries(ACCEPTANCE_DIMENSIONS).map(([id, level]) => [id, {
       level, status: id === 'owner' ? 'pending' : 'passed', evidence: [`Evidence for ${id} is present.`],
@@ -62,6 +69,22 @@ describe('workflow quality verification', () => {
     expect(verifyQualityReport(evidence, spec, context)).toEqual([expect.stringContaining('save reported the wrong result')]);
     expect(verifyQualityAcceptance({ ...acceptance(), nativeArtifacts: { ...nativeArtifacts, windows: `sha256:${'c'.repeat(64)}` } }, acceptanceContext))
       .toEqual([expect.stringContaining('native CI artifact digests')]);
+    expect(verifyQualityAcceptance({ ...acceptance(), artifacts: { ...packageHashes, windows: 'c'.repeat(64) } }, acceptanceContext))
+      .toEqual([expect.stringContaining('exact Android and Windows package')]);
+    expect(verifyQualityAcceptance({ ...acceptance(), workflowReportSha256: 'c'.repeat(64) }, acceptanceContext))
+      .toEqual([expect.stringContaining('different source, version or CI run')]);
+  });
+
+  it('rejects a reported passing workflow for a different layout, record or set of unrelated records', () => {
+    const evidence = report();
+    evidence.rows[0].presentation.module = 'advanced';
+    evidence.rows[1].identities.undo = 'another task';
+    evidence.rows[2].isolation.after = 'e'.repeat(64);
+    expect(verifyQualityReport(evidence, spec, context)).toEqual(expect.arrayContaining([
+      expect.stringContaining('row tasks.create-and-recover@simple'),
+      expect.stringContaining('inconsistent record identity'),
+      expect.stringContaining('did not preserve unrelated records'),
+    ]));
   });
 
   it('requires evidence separately and keeps owner acceptance separate from independent review', () => {

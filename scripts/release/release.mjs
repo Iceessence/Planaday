@@ -317,7 +317,8 @@ export async function verifyPublication({ tag }) {
   if (versionDigest !== digest) fail(`${IMAGE}:${version} is ${versionDigest}, not the released ${digest}.`);
   const { labels } = await registryLabels(digest);
   if (labels['org.opencontainers.image.revision'] !== tagCommit) fail('The image revision label differs from the release commit.');
-  return { tag, version, source: tagCommit, files: [...files.keys()], digest, checks: image.IsolatedChecks };
+  return { tag, version, source: tagCommit, files: [...files.keys()], digest, checks: image.IsolatedChecks,
+    packageHashes: { android: provenance.android.sha256, windows: provenance.windows.sha256 } };
 }
 
 async function start({ dryRun, publishImage }) {
@@ -386,7 +387,7 @@ export async function promote({ tag, dryRunOnly = false }) {
   const before = await channelState();
   if (before.version === version) { console.log(`The verified channel already names ${version} (sequence ${before.sequence}). Nothing to do.`); return; }
   // GOV-2026-12-07: AI Verified, judged on the records GitHub main holds, before anything is dispatched.
-  await policyGate(published.source, 'promote', 'origin/main');
+  await policyGate(published.source, 'promote', 'origin/main', published.packageHashes);
   for (const dry of dryRunOnly ? [true] : [true, false]) {
     const at = Date.now();
     sh('gh', ['workflow', 'run', PROMOTE_WORKFLOW, '--repo', REPO, '--ref', 'main', '-f', `tag=${tag}`, '-f', `dry_run=${dry}`]);
@@ -400,9 +401,9 @@ export async function promote({ tag, dryRunOnly = false }) {
 }
 
 /** Run the trusted policy gate; stop with its failures, blockers and the owner actions they need. */
-async function policyGate(candidate, mode, recordsRef = 'HEAD') {
+async function policyGate(candidate, mode, recordsRef = 'HEAD', packageHashes) {
   const { runGate } = await import('../policy/policy-gate.mjs');
-  const report = await runGate({ candidate, mode, recordsRef });
+  const report = await runGate({ candidate, mode, recordsRef, packageHashes });
   for (const item of report.recorded ?? []) console.log(`Recorded for the promotion audit: ${item}`);
   if (report.aiVerified) console.log(`AI Verified: ${report.aiVerified.result === 'promote' ? 'yes' : report.aiVerified.result}; independent approval ${report.aiVerified.independentApproval ?? 'unknown'}.`);
   const problems = [...report.failures, ...report.blockers];
@@ -459,7 +460,14 @@ async function main() {
     const tags = ghJson('api', '--paginate', '--slurp', `repos/${REPO}/tags?per_page=100`).flat().map(t => t.name);
     if (tags.some(tag => RELEASE_TAG.exec(tag)?.[1] === provenance.version)) fail(`Version ${provenance.version} already has a Git tag. Versions are never reused.`);
     // Prompt 2.4.1A1: the trusted policy gate, with CI evidence read from GitHub for the exact source commit.
-    await policyGate(provenance.sourceCommit, 'release');
+    const packageHashes = {};
+    for (const platform of ['android', 'windows']) {
+      const file = provenance[platform].file;
+      if (path.basename(file) !== file) fail(`Invalid ${platform} package name in the assembled release.`);
+      packageHashes[platform] = sha256(fs.readFileSync(path.join(dir, file)));
+      if (packageHashes[platform] !== provenance[platform].sha256) fail(`The assembled ${platform} package differs from its provenance.`);
+    }
+    await policyGate(provenance.sourceCommit, 'release', 'HEAD', packageHashes);
     const assets = fs.readFileSync(path.join(dir, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').map(l => l.split(/\s+/)[1]);
     const args = ['release', 'create', provenance.tag, '--repo', REPO, '--target', provenance.sourceCommit, '--prerelease', '--title', opts.title ?? `Planaday ${provenance.version}`,
       '--notes-file', notes, ...assets.map(a => path.join(dir, a)), path.join(dir, 'SHA256SUMS.txt')];

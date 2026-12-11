@@ -62,6 +62,24 @@ export async function fill(cdp, selector, value, outcome) {
 
 export const present = (cdp, selector, name = null) => cdp.eval(`Boolean((${locate})(${JSON.stringify(selector)}, ${JSON.stringify(name)}, null))`);
 
+export function renderedPresentation(cdp, view) {
+  return until(() => evalFn(cdp, expectedView => {
+    const stage = document.querySelector('.dp-module-stage');
+    if (stage?.dataset.view !== expectedView || !stage.getClientRects().length) return null;
+    return { view: stage.dataset.view, module: stage.dataset.modulePresentation, shell: stage.dataset.shellPresentation, viewport: [innerWidth, innerHeight] };
+  }, view), 'presentation', `the ${view} module did not render`);
+}
+
+export async function select(cdp, selector, value, outcome) {
+  await until(() => evalFn(cdp, (selector, value) => {
+    const node = document.querySelector(selector);
+    if (!node?.getClientRects().length || node.disabled || ![...node.options].some(option => option.value === value && !option.disabled)) return false;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(node, value);
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }, selector, value), outcome, `cannot choose ${value} on ${selector}`);
+}
+
 export async function escape(cdp) {
   for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
 }
@@ -77,9 +95,9 @@ export async function openCreate(cdp, action, input) {
   })()`), 'discoverable', 'the named editor did not open inside the viewport', 3000);
 }
 
-export async function navigate(cdp, view) {
-  await cdp.eval(`location.hash = ${JSON.stringify(`#view/${view}`)}`);
-  await until(() => cdp.eval(`location.hash === ${JSON.stringify(`#view/${view}`)} && Boolean(document.querySelector('main#dp-main-content'))`), 'navigation', `the route ${view} did not open`);
+export async function navigate(cdp, view, hash = `#view/${view}`) {
+  await cdp.eval(`location.hash = ${JSON.stringify(hash)}`);
+  return renderedPresentation(cdp, view);
 }
 
 export async function reload(cdp) {
@@ -111,6 +129,7 @@ export async function injectTaskFault(cdp, fault, title) {
       if (this.name !== 'records' || value?.type !== 'task' || value.title !== probeTitle) return put.call(this, value, ...args);
       if (kind === 'task-save-no-write') return this.get(value.id);
       if (kind === 'task-save-wrong-value') return put.call(this, { ...value, doDate: '2026-12-17' }, ...args);
+      if (kind === 'task-undo-wrong-record') return put.call(this, { ...value, id: `${value.id}-wrong` }, ...args);
       if (kind === 'task-save-extra-record') put.call(this, { ...value, id: `${value.id}-extra`, title: 'Unexpected second task' });
       if (kind === 'task-write-failure' || kind === 'task-false-success') {
         if (kind === 'task-false-success') {

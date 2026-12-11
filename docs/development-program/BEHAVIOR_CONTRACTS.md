@@ -33,8 +33,8 @@ What each registered feature must keep doing, the tests that show it, and the co
 | `sync.outbox.queued` | `sync.outbox` | behavior, offline, sync, recovery | 4 | 23 | 1 | android, windows, web |
 | `tasks.create.persists` | `tasks.create` | behavior, persistence, offline, sync, workflow | 2 | 11 | 2 | android, windows, web |
 | `time.timers.countdown` | `time.timers` | behavior, native | 8 | 19 | 2 | android, windows, web |
-| `updates.autoInstall.lifecycle` | `updates.automaticInstall` | behavior, workflow, restart | 13 | 45 | 3 | windows |
-| `updates.autoInstall.safety` | `updates.automaticInstall` | behavior, validation | 10 | 46 | 3 | windows |
+| `updates.autoInstall.lifecycle` | `updates.automaticInstall` | behavior, workflow, restart | 14 | 51 | 3 | windows |
+| `updates.autoInstall.safety` | `updates.automaticInstall` | behavior, validation | 12 | 57 | 3 | windows |
 | `updates.network.wifiOnly` | `updates.networkRestriction` | behavior, native, offline, recovery, sync, validation, workflow | 19 | 93 | 7 | android, windows, web |
 | `updates.report.honest` | `updates.verificationStatus` | behavior, validation, presentation | 3 | 25 | 1 | android, windows, web |
 
@@ -823,6 +823,7 @@ Opening Software Updates early never suppresses automatic installation (D-A2-003
 | tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.lifecycle] automatic installation however soon Software Updates opens (A2-FIX-1) › a download completed after the guard is registered installs at the next start, not in the middle of this one [contract:updates.autoInstall.lifecycle:restart] | behavior, restart | 5 |
 | tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.lifecycle] the app registers its readiness guard when Planaday is ready › D-A2-003: with Software Updates opened first, the countdown starts when the app becomes ready and is announced once [contract:updates.autoInstall.lifecycle:workflow] | behavior, workflow | 5 |
 | tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.lifecycle] the app registers its readiness guard when Planaday is ready › the guard reads the live state: an alarm ringing when the countdown ends stops the installation | behavior | 3 |
+| tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.lifecycle] the app registers its readiness guard when Planaday is ready › D-A5-012: waits for the timer records, accepts a saved pause, and cancels installation if the timer resumes | behavior | 6 |
 | tests/dualVerification241A1M1.test.tsx › update preferences › installs automatically on Windows at start-up only when chosen, and at most once per version [contract:updates.autoInstall.lifecycle] | behavior | 7 |
 
 | Mutant | Kind | Simulates | File |
@@ -849,7 +850,9 @@ Nothing the person is doing is interrupted, and a cancellation or a changed pref
 | tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › a missing readiness guard never installs and records nothing | behavior | 3 |
 | tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › a failing readiness guard waits, says why and records no attempt [contract:updates.autoInstall.safety:validation] | behavior, validation | 3 |
 | tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › cancellation is final for this start: a later guard registration or start() does not bring the countdown back | behavior | 5 |
-| tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › an activity that starts during the countdown stops it at the final check | behavior | 4 |
+| tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › an activity that starts during the countdown stops it at the final check | behavior | 5 |
+| tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › D-A5-012: holds a staged update when the native commitment check finds %s | behavior | 5 |
+| tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › D-A5-012: cancellation remains effective while the fresh state is being obtained | behavior | 5 |
 | tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › turning Install automatically off during the countdown stops it at once | behavior | 7 |
 | tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › closing Planaday during the countdown installs nothing and records no attempt | behavior | 4 |
 | tests/autoInstallLifecycle241A3.test.tsx › [contract:updates.autoInstall.safety] automatic installation stays safe and fails closed › removing the guard during the countdown stops it; registering it again (a remount) decides again | behavior | 5 |

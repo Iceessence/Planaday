@@ -5,8 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, serve } from '../lib/auditHarness.mjs';
 import { makeDesignFixture, openPage, parseDesignConfig } from '../design-audit.mjs';
+import { verifyQualityReport } from '../policy/quality-gate.mjs';
 import { journeys } from './journeys.mjs';
-import { WorkflowFailure } from './browser.mjs';
+import { navigate, requireOutcome, WorkflowFailure } from './browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const digest = data => createHash('sha256').update(data).digest('hex');
@@ -32,7 +33,8 @@ const diagnostics = Boolean(selectedConfigs || selectedWorkflows);
 if (diagnostics && process.env.CI === 'true') throw Error('CI requires all quality workflows and fault controls.');
 
 const [policy, spec, buildSha] = await Promise.all([read('release/visual/policy.json'), read('release/quality/workflows.json'), bundleDigest(dist)]);
-const candidate = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+// The pinned CI container sees the mounted checkout owned by the host runner.
+const candidate = execFileSync('git', ['-c', `safe.directory=${root}`, 'rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
 if (process.env.GITHUB_SHA && process.env.GITHUB_SHA !== candidate) throw Error('The candidate source differs from the CI commit.');
 const clockOffsetMs = Date.parse(`${policy.clock.instant}Z`) - Date.now();
 const fixture = await makeDesignFixture(policy.clock, clockOffsetMs);
@@ -53,13 +55,29 @@ async function run(workflow, label, fault = null) {
   const config = parseDesignConfig(label);
   const page = await openPage({ browser, appOrigin, fixture, config, policy, clockOffsetMs });
   const started = performance.now();
-  const result = { workflow: workflow.id, feature: workflow.feature, configuration: label, viewport: [config.width, config.height], observations: {}, failure: null };
+  const result = { workflow: workflow.id, feature: workflow.feature, configuration: label, presentation: null, viewport: null, identities: {}, observations: {}, failure: null };
   try {
-    await journeys[workflow.id](page.cdp, spec.fixtures, (id, actual) => {
+    requireOutcome(/^[a-z][a-z0-9.-]+$/.test(workflow.id), 'coverage', 'invalid case module name');
+    const journey = journeys[workflow.id] ?? (await import(`./cases/${workflow.id}.mjs`)).default;
+    const presentation = await navigate(page.cdp, workflow.view);
+    result.viewport = presentation.viewport;
+    result.presentation = { view: presentation.view, shell: presentation.shell, module: presentation.module };
+    requireOutcome(presentation.shell === config.mode && presentation.module === config.mode
+      && presentation.viewport[0] === config.width && presentation.viewport[1] === config.height, 'presentation', 'the rendered presentation differs from the required configuration');
+    const observe = (id, actual) => {
       const expected = workflow.outcomes[id];
       if (!expected || result.observations[id]) throw Error(`Unknown or repeated outcome ${id}`);
       result.observations[id] = { expected, actual };
-    }, fault?.id, config.mode);
+    };
+    observe.identity = (phase, id) => {
+      if (!id || Object.hasOwn(result.identities, phase)) throw Error(`Missing or repeated identity from ${phase}`);
+      result.identities[phase] = id;
+    };
+    observe.isolation = (original, remaining) => {
+      result.isolation = { count: original.length, before: digest(JSON.stringify(original)), after: digest(JSON.stringify(remaining)) };
+      requireOutcome(result.isolation.before === result.isolation.after, 'isolation', 'a different record was changed or added');
+    };
+    await journey(page.cdp, spec.fixtures, observe, fault?.id, presentation.module);
     const errors = page.errors.take().exceptions;
     if (errors.length) throw new WorkflowFailure('runtime', errors.join(', '));
     const missing = Object.keys(workflow.outcomes).filter(key => !result.observations[key]);
@@ -84,7 +102,8 @@ try {
   if (!diagnostics) {
     for (const fault of spec.negativeControls) {
       const workflow = workflows.find(workflow => workflow.id === fault.scenario);
-      const result = await run(workflow, 'computer@1440x900:bottom', fault);
+      const configs = workflow.configurations === 'all' ? spec.configurations : workflow.configurations;
+      const result = await run(workflow, fault.configuration ?? configs.at(-1), fault);
       report.controls.push({ id: fault.id, expected: fault.failure, actual: result.failure, detected: result.failure?.outcome === fault.failure });
     }
   }
@@ -94,4 +113,8 @@ try {
   await rm(browser.profile, { recursive: true, force: true }).catch(() => undefined);
   await writeFile(output, `${JSON.stringify(report, null, 2)}\n`);
 }
-if (!report.rows.length || report.rows.some(row => row.failure) || report.controls.some(control => !control.detected)) process.exitCode = 1;
+const findings = process.env.CI === 'true' ? verifyQualityReport(report, spec, {
+  candidate, runId: process.env.GITHUB_RUN_ID, runAttempt: process.env.GITHUB_RUN_ATTEMPT,
+}) : [];
+for (const finding of findings) console.error(finding);
+if (findings.length || !report.rows.length || report.rows.some(row => row.failure) || report.controls.some(control => !control.detected)) process.exitCode = 1;

@@ -1,0 +1,33 @@
+{
+ "version": "5.1.14",
+ "records": [
+  {
+   "id": "VC-5.1.14-01",
+   "classification": "new-feature",
+   "material": false,
+   "configs": [
+    "phone@390x844:bottom",
+    "phone@360x740:bottom:150",
+    "phone@320x640:topbar:200",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom",
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "game_menu@1920x1080:bottom",
+    "computer@1440x900:bottom",
+    "computer@2560x1440:bottom",
+    "phone@390x844:bottom:dark",
+    "computer@1440x900:bottom:dark",
+    "phone@390x844:bottom:empty",
+    "computer@1440x900:bottom:empty",
+    "phone@412x457:bottom",
+    "computer@960x1080:bottom",
+    "phone@390x844:bottom:long",
+    "computer@1440x900:bottom:long"
+   ],
+   "views": ["guide"],
+   "reason": "The existing What's New & Changelog control names the installed release. The 5.1.14 version text is the only structural difference from 5.1.13. Its metrics and placement are identical.",
+   "evidence": "Pinned renderer capture from run 48679148806, commit 617ae5814386e6adb238a093971873cf4a6967fa. Compare only the Guide version label. All other view references and the discrepancy ledger retain their published values."
+  }
+ ]
+}

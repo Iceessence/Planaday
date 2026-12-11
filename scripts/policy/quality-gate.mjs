@@ -53,10 +53,16 @@ export function compareQualitySpecifications(trusted, candidate) {
   if (!Object.keys(candidate.serviceEvidence ?? {}).length) problems.push('Quality service workflows must name their existing outcome tests.');
   for (const row of candidate.workflows) {
     const configs = configurationsFor(candidate, row);
-    if (!row.feature || !row.contract || !row.view || !Array.isArray(configs) || !configs.length || configs.some(config => !candidate.configurations.includes(config))
+    if (!/^[a-z][a-z0-9.-]+$/.test(row.id) || !row.feature || !row.contract || !row.view || !Array.isArray(configs) || !configs.length || configs.some(config => !candidate.configurations.includes(config))
       || new Set(configs).size !== configs.length || !Object.values(row.outcomes ?? {}).length || Object.values(row.outcomes).some(outcome => typeof outcome !== 'string' || outcome.trim().length < 16)) {
       problems.push(`Quality workflow ${row.id} needs a feature, contract, view, supported configurations and independent outcomes.`);
     }
+    const identity = row.identity;
+    if (identity && (!Array.isArray(identity.phases) || !identity.phases.length || new Set(identity.phases).size !== identity.phases.length
+      || !['created-task', 'fixture'].includes(identity.type) || (identity.type === 'fixture' && typeof identity.value !== 'string'))) {
+      problems.push(`Quality workflow ${row.id} has an invalid record identity contract.`);
+    }
+    if (row.unrelatedRecords !== undefined && (!Number.isInteger(row.unrelatedRecords) || row.unrelatedRecords < 1)) problems.push(`Quality workflow ${row.id} has an invalid unrelated-record count.`);
     for (const id of Object.keys(row.outcomes ?? {})) {
       if (!row.proof?.[id] || !Object.keys(row.proof[id]).length || Object.values(workflowProof(candidate, row, id)).includes(undefined)) problems.push(`Quality workflow ${row.id}:${id} has no expected result values.`);
     }
@@ -74,6 +80,7 @@ export function compareQualitySpecifications(trusted, candidate) {
     const after = candidate.workflows.find(row => row.id === before.id);
     if (!after) { problems.push(`Protected quality workflow ${before.id} was removed.`); continue; }
     for (const field of ['feature', 'contract', 'view', 'action']) if (after[field] !== before[field]) problems.push(`Protected quality workflow ${before.id} changed its ${field}.`);
+    for (const field of ['identity', 'unrelatedRecords']) if (!isDeepStrictEqual(after[field], before[field])) problems.push(`Protected quality workflow ${before.id} changed its ${field} evidence.`);
     for (const cfg of configurationsFor(trusted, before)) if (!configurationsFor(candidate, after)?.includes(cfg)) problems.push(`Protected quality workflow ${before.id} lost ${cfg}.`);
     for (const [id, expected] of Object.entries(before.outcomes)) if (after.outcomes?.[id] !== expected) problems.push(`Protected outcome ${before.id}:${id} was removed or rewritten.`);
     for (const [id, proof] of Object.entries(before.proof ?? {})) if (!isDeepStrictEqual(after.proof?.[id], proof)) problems.push(`Protected expected result ${before.id}:${id} changed.`);
@@ -96,12 +103,25 @@ export function verifyQualityReport(report, spec, { candidate, runId, runAttempt
     const key = rowKey(row.workflow, row.configuration);
     const contract = expectedRows.get(key);
     const viewport = row.configuration?.match(/@(\d+)x(\d+):/);
+    const presentation = row.configuration?.split('@')[0];
     if (!contract || contract.feature !== row.feature || row.failure !== null || !viewport
-      || !isDeepStrictEqual(row.viewport, viewport.slice(1).map(Number)) || !Number.isFinite(row.durationMs)) {
+      || !isDeepStrictEqual(row.viewport, viewport.slice(1).map(Number)) || !Number.isFinite(row.durationMs) || row.durationMs < 0
+      || !isDeepStrictEqual(row.presentation, { view: contract.view, shell: presentation, module: presentation })) {
       problems.push(`Quality workflow row ${key} is unexpected, duplicated, incomplete or failed.`);
       continue;
     }
     expectedRows.delete(key);
+    if (contract.identity) {
+      const { phases, type, value } = contract.identity;
+      const observed = Object.values(row.identities ?? {});
+      const expected = type === 'fixture' ? (value.startsWith('$') ? spec.fixtures[value.slice(1)] : value) : observed[0];
+      const validId = type === 'fixture' ? typeof expected === 'string' : /^task_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(expected ?? '');
+      if (!validId || observed.length !== phases.length || phases.some(phase => row.identities?.[phase] !== expected)) {
+        problems.push(`Quality workflow ${key} reported a missing, unrelated or inconsistent record identity.`);
+      }
+    }
+    if (contract.unrelatedRecords !== undefined && (row.isolation?.count !== contract.unrelatedRecords
+      || !isSha256(row.isolation.before) || row.isolation.before !== row.isolation.after)) problems.push(`Quality workflow ${key} did not preserve unrelated records.`);
     const { observations } = row;
     if (Object.keys(observations ?? {}).length !== Object.keys(contract.outcomes).length) problems.push(`Quality workflow row ${key} has an incomplete observation set.`);
     for (const [id, expected] of Object.entries(contract.outcomes)) {
@@ -120,13 +140,16 @@ export function verifyQualityReport(report, spec, { candidate, runId, runAttempt
   return problems;
 }
 
-export function verifyQualityAcceptance(record, { candidate, version, nativeRun, workflowRun, nativeArtifacts }) {
+export function verifyQualityAcceptance(record, { candidate, version, nativeRun, nativeAttempt, workflowReportSha256, nativeArtifacts, packageHashes }) {
   if (!record || record.format !== 1 || record.sourceCommit !== candidate || record.version !== version
-    || record.nativeRun !== nativeRun || record.workflowRun !== workflowRun) {
+    || !Number.isSafeInteger(nativeRun) || record.nativeRun !== nativeRun || record.nativeAttempt !== nativeAttempt
+    || !isSha256(workflowReportSha256) || record.workflowReportSha256 !== workflowReportSha256) {
     return ['Independent quality acceptance is missing or belongs to a different source, version or CI run.'];
   }
   const problems = [];
-  if (!isSha256(record.artifacts?.android) || !isSha256(record.artifacts?.windows)) problems.push('Quality acceptance must identify both exact native artifacts by SHA-256.');
+  if (!isSha256(packageHashes?.android) || !isSha256(packageHashes?.windows) || !isDeepStrictEqual(record.artifacts, packageHashes)) {
+    problems.push('Quality acceptance must match the exact Android and Windows package SHA-256 values.');
+  }
   if (!nativeArtifacts || Object.keys(nativeArtifacts).length !== 2 || Object.values(nativeArtifacts).some(digest => !isArtifactDigest(digest))
     || !isDeepStrictEqual(record.nativeArtifacts, nativeArtifacts)) problems.push('Quality acceptance must match the accepted native CI artifact digests.');
   const evidencePresent = entry => Array.isArray(entry?.evidence) && entry.evidence.length > 0
@@ -191,20 +214,26 @@ export function verifyQualityRevisions({ read, trustedRef, candidateRef, changed
     for (const file of AUTHORITY) {
       if (at(trustedRef, file) !== at(candidateRef, file)) problems.push(`Protected quality verifier ${file} changed. Record independent review before changing the trusted verifier.`);
     }
+    for (const row of trusted.workflows) {
+      const file = `scripts/quality/cases/${row.id}.mjs`;
+      if (at(trustedRef, file) !== at(candidateRef, file)) problems.push(`Protected quality case ${row.id} changed.`);
+    }
   }
-  const features = new Set((manifest.features ?? []).map(feature => feature.id));
-  const contracts = new Set((manifest.contracts ?? []).map(contract => contract.id));
+  const features = new Map((manifest.featureDetail ?? []).map(feature => [feature.id, feature]));
+  const contracts = new Map((manifest.contracts ?? []).map(contract => [contract.id, contract]));
   const tests = new Set((manifest.tests ?? []).map(test => test.id));
   for (const [area, files] of Object.entries(candidate.serviceEvidence)) {
     if (!Array.isArray(files) || !files.length || files.some(file => !tests.has(file))) problems.push(`Quality service evidence for ${area} names missing outcome tests.`);
   }
   for (const row of candidate.workflows) {
-    if (!features.has(row.feature) || !contracts.has(row.contract)) problems.push(`Quality workflow ${row.id} references an unknown feature or behavioral contract.`);
+    const feature = features.get(row.feature);
+    if (!feature?.views.includes(row.view) || contracts.get(row.contract)?.feature !== row.feature
+      || (row.action && !feature.actions.includes(row.action))) problems.push(`Quality workflow ${row.id} lacks the matching feature, route, action or behavioral contract.`);
   }
   const previousFeatures = new Map((verifiedManifest?.features ?? []).map(feature => [feature.id, feature.revision]));
   for (const feature of manifest.features ?? []) {
-    if (feature.status !== 'implemented_verified' || previousFeatures.get(feature.id) === feature.revision) continue;
-    if (!candidate.workflows.some(row => row.feature === feature.id)) problems.push(`Verified feature ${feature.id} has no outcome workflow.`);
+    if (!['implemented', 'implemented_verified'].includes(feature.status) || previousFeatures.get(feature.id) === feature.revision) continue;
+    if (!candidate.workflows.some(row => row.feature === feature.id)) problems.push(`Delivered feature ${feature.id} has no outcome workflow.`);
   }
   for (const file of changed.filter(name => /^src\/.*\.tsx$/.test(name))) {
     const before = placeholderHandlers(at(trustedRef, file) ?? '', file);
