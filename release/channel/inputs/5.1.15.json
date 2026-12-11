@@ -1,0 +1,227 @@
+{
+  "version": "5.1.15",
+  "summary": [
+    "Sync reports what is still saved locally and preserves your last confirmed position if a server reply is incomplete.",
+    "Server startup protects existing database identity and applies additive SQLite changes together. Recovery diagnostics omit private record text and storage paths."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.14",
+        "5.1.12"
+      ],
+      "windows": [
+        "5.1.14"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5",
+        "5.1.6",
+        "5.1.7",
+        "5.1.8",
+        "5.1.9",
+        "5.1.10",
+        "5.1.11",
+        "5.1.12",
+        "5.1.13",
+        "5.1.14"
+      ]
+    },
+    "notes": [
+      "The exact Android and Windows packages kept synthetic records, layouts, credentials, attachments and paused timing in isolated upgrades. Windows rollback and re-upgrade passed.",
+      "The Docker candidate passed on all 46 retained historical baselines. Both mixed 5.1.14 and 5.1.15 client and server directions confirmed a test record over protocol 2 on loopback."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "Android and Windows storage origins, IndexedDB schema 30, update database schema 2, layout format 2, SQLite storage and sync protocol 2 carry forward."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "The security, recovery and compatibility evidence uses synthetic isolated fixtures. The two mixed-version browser cases ran in disposable open mode; authenticated isolation and permissions were exercised in separate service tests.",
+    "Production-channel upgrades from 5.1.14 and the paused-timing Windows exercise are performed after promotion. Owner physical-device testing remains pending.",
+    "Windows has no Authenticode signature. The updater verifies the signed channel and exact package hash.",
+    "The npm audit identified moderate development-tool advisories in the desktop build toolchain. It reported zero high or critical findings at the accepted source."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "Owner physical-device testing on actual Android and Windows hardware remains pending."
+    ]
+  },
+  "releaseNotes": {
+    "added": [
+      "CI checks exact migration, data integrity, privacy and lockfile evidence before publication and promotion."
+    ],
+    "improved": [
+      "Sync distinguishes a local queued change from completed remote confirmation."
+    ],
+    "fixed": [
+      "Server startup rejects an unrelated or incomplete database and rolls back failed additive schema changes. Recovery diagnostics omit private values."
+    ],
+    "knownIssues": [
+      "Production-channel upgrade follow-up and owner physical-device testing remain pending at the time of promotion."
+    ]
+  },
+  "verification": {
+    "format": 1,
+    "status": "ai-verified",
+    "version": "5.1.15",
+    "sourceCommit": "700d267f435302a254a542d9ed262df6d4e1295e",
+    "verifiedAt": "2026-12-11T13:45:18.389Z",
+    "sections": [
+      {
+        "id": "tests",
+        "title": "Automated tests",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "The exact Windows run passed 1915 tests with six platform skips. Linux passed 1914 with seven platform skips. The separate Windows helper run passed 32. All 73 behavioral mutations were detected."
+        ]
+      },
+      {
+        "id": "ci",
+        "title": "Continuous integration",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "All 15 native jobs passed. The new integrity job recorded 74 tests and both locked dependency inventories. Three visual shards passed and verified all 40 visual controls."
+        ]
+      },
+      {
+        "id": "interaction-audit",
+        "title": "Interaction and notification audit",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "All 26 configurations passed with 2658 view runs, 14808 checks and zero findings."
+        ]
+      },
+      {
+        "id": "capabilities",
+        "title": "Capability preservation",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "No protected capability was removed across the retained manifests. The six preceding protection stages remain enforced."
+        ]
+      },
+      {
+        "id": "android",
+        "title": "Android 17 package",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "Exact signed build 5299 upgraded installations of 5294 and 5276. Captured records and outbox data, storage, first install, permissions and layout state survived. Packaged Tasks passed."
+        ]
+      },
+      {
+        "id": "windows",
+        "title": "Windows 11 portable",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The exact portable upgraded, rolled back and re-upgraded with exact record, settings, outbox, attachment, offline-audio and paused-timing comparisons. Packaged Tasks passed."
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Docker server",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The fail-closed gate passed 3746 of 3746 checks on 46 published baselines. Publication reused the accepted image archive."
+        ]
+      },
+      {
+        "id": "upgrade",
+        "title": "Upgrade safety",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The package upgrade and Windows rollback exercise passed. The production successor test with paused timing follows promotion."
+        ]
+      },
+      {
+        "id": "performance",
+        "title": "Performance",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Measured startup, navigation, typing, memory and bundle bytes against extracted signed 5.1.7 and 5.1.14 artifacts. Recorded 30 repeated SQLite opens per version on a shared fixture."
+        ]
+      },
+      {
+        "id": "artifacts",
+        "title": "Release files and identity",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Signed Android 5299, the Windows portable and Docker share the accepted source. Anonymous release verification checked the exact assets and published digest."
+        ]
+      },
+      {
+        "id": "integrations",
+        "title": "Data integrity, sync and workflow outcomes",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Seven browser configurations and ten fault controls passed. An independent review corrected malformed sync, stored metadata and startup privacy findings and inspected the packaged and hosted evidence."
+        ]
+      },
+      {
+        "id": "physical",
+        "title": "Owner physical-device testing",
+        "level": "physical",
+        "result": "pending",
+        "facts": [
+          "Owner physical-device evidence is pending."
+        ]
+      }
+    ],
+    "metrics": {
+      "testFiles": 179,
+      "testsPassed": 1915,
+      "testsFailed": 0,
+      "testsSkipped": 6,
+      "ciJobs": 15,
+      "ciJobsPassed": 15,
+      "interactionConfigurations": 26,
+      "interactionViewRuns": 2658,
+      "interactionChecks": 14808,
+      "interactionFindings": 0,
+      "capabilitiesRemoved": 0,
+      "dockerAssertionsPassed": 3746,
+      "dockerAssertionsTotal": 3746,
+      "dockerBaselines": 46
+    },
+    "runs": {
+      "native": "48729185786",
+      "dockerCandidate": "48729185893",
+      "dockerPublication": "48730847423"
+    }
+  }
+}
