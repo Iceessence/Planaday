@@ -39,7 +39,8 @@ export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export function verifyRuntimeRevisions({ read, trustedRef, candidateRef }) {
   const gate = 'scripts/policy/runtime-gate.mjs';
   const bootstrap = !read(trustedRef, gate);
-  const protectedFiles = [gate, POLICY, 'scripts/ci/runtime-evidence.mjs', 'scripts/interaction-audit.mjs', 'scripts/lib/workflowProbe.mjs', ...SUITES];
+  const protectedFiles = [gate, POLICY, 'scripts/ci/runtime-evidence.mjs', 'scripts/interaction-audit.mjs',
+    'scripts/lib/workflowProbe.mjs', 'scripts/lib/alarmExpiryProbe.mjs', ...SUITES];
   const problems = [];
   for (const file of protectedFiles) {
     const next = read(candidateRef, file);

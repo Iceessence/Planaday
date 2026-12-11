@@ -458,7 +458,7 @@ export const auditClockScript = (baseOffsetMs) => `(() => {
  * clock to `leadMs` before it for the next page load. Runs on the same-origin page where the application is not running.
  * The alarm copies a fixture alarm's record shape, with its own ID, title and time, no challenge and no volume ramp.
  */
-export async function plantRingingAlarm({ id, title, leadMs = 12_000, maxRingMinutes } = {}) {
+export async function plantRingingAlarm({ id, title, leadMs = 12_000 } = {}) {
   const current = Date.__auditClock?.offset ?? 0;
   const realNow = Date.now() - current;
   const pageNow = Date.now();
@@ -484,8 +484,7 @@ export async function plantRingingAlarm({ id, title, leadMs = 12_000, maxRingMin
     const record = {
       ...template, id, title, status: 'active', deletedAt: null, createdAt: nowIso, updatedAt: nowIso, rev: 1,
       payload: { ...template.payload, time, enabled: true, scheduleType: 'recurring', repeatDays: [0, 1, 2, 3, 4, 5, 6], scheduleDate: null,
-        challenge: 'none', volumeRampSec: 0, skipNext: false, skippedOccurrences: [], unskippedOccurrences: [], notes: '',
-        ...(maxRingMinutes === undefined ? {} : { volume: 5, ringingLimitV1: { minutes: maxRingMinutes, changedAtMs: target - leadMs } }) },
+        challenge: 'none', volumeRampSec: 0, skipNext: false, skippedOccurrences: [], unskippedOccurrences: [], notes: '' },
     };
     await new Promise((resolve, reject) => {
       const tx = db.transaction(['records'], 'readwrite');
@@ -498,34 +497,6 @@ export async function plantRingingAlarm({ id, title, leadMs = 12_000, maxRingMin
   }
   sessionStorage.setItem('planaday-audit-clock-offset', String(offset));
   return { time, target, offset, jumpMs: offset - current };
-}
-
-/** Observes actual elapsed expiry, then reads the exact missed occurrence from the planner's store. */
-export async function observeAlarmExpiry({ id, title, target, timeoutMs = 72_000 }) {
-  const began = performance.now();
-  const isOpen = () => [...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]')]
-    .some(node => node.getClientRects().length && node.textContent.includes(title));
-  while (isOpen() && performance.now() - began < timeoutMs) await new Promise(resolve => setTimeout(resolve, 200));
-  const elapsedMs = Math.round(performance.now() - began);
-  const database = await new Promise((resolve, reject) => {
-    const request = indexedDB.open(localStorage.getItem('planaday.active-account-database') || 'dayplana-v2');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    let record, missed;
-    while (performance.now() - began < timeoutMs) {
-      record = await new Promise((resolve, reject) => {
-        const request = database.transaction('records', 'readonly').objectStore('records').get(id);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      missed = record?.payload?.missedOccurrencesV1?.filter(occurrence => occurrence.atMs === target);
-      if (missed?.length) break;
-      await new Promise(resolve => setTimeout(resolve, 200));
-    }
-    return { elapsedMs, open: isOpen(), retainedSeries: record?.payload?.enabled === true, missed: missed ?? [] };
-  } finally { database.close(); }
 }
 
 /** Waits for the ringing dialog of the alarm titled `title` and describes it. */

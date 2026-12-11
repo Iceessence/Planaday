@@ -65,8 +65,9 @@ import { fileURLToPath } from 'node:url';
 import { probeView } from './lib/interactionProbe.mjs';
 import {
   KEYBOARD_EMULATION, adoptFocusedCreateField, countActiveRecords, fillAndSave, openCreateControl, pressBack, probeKeyboard, probeOpenOverlay, probeSearch, undoLatest,
-  auditClockScript, auditSampleState, dismissRingingAlarm, observeAlarmExpiry, plantRingingAlarm, ringingAlarmOpen, sweepAuditSamples, waitForRingingAlarm,
+  auditClockScript, auditSampleState, dismissRingingAlarm, plantRingingAlarm, ringingAlarmOpen, sweepAuditSamples, waitForRingingAlarm,
 } from './lib/workflowProbe.mjs';
+import { observeAlarmExpiry, setAuditRingingDuration } from './lib/alarmExpiryProbe.mjs';
 import {
   NOTIFICATION_MARKER, NOTIFICATION_RECORDER, completeTasks, dismissNotification, holdNotification, importMalformedLayout, isTimedNotification,
   notificationsOnScreen, placeNotificationOver, plantNotificationSources, probeNotifications, settleNotifications, takeNotifications, taskStates,
@@ -687,8 +688,9 @@ async function runAlarmRing({ cdp, appOrigin, fixture, config, settleMs, clockOf
     }
     // Keep the explicit Dismiss test above. A different occurrence must expire through the ordinary elapsed clock.
     await leaveApp({ cdp, appOrigin, config });
-    const limited = { id: 'audit-ringing-alarm-expiry', title: `${RINGING_ALARM.title} expiry`, maxRingMinutes: 1 };
+    const limited = { id: 'audit-ringing-alarm-expiry', title: `${RINGING_ALARM.title} expiry` };
     const limit = await cdp.eval(`(${plantRingingAlarm.toString()})(${JSON.stringify(limited)})`);
+    await cdp.eval(`(${setAuditRingingDuration.toString()})(${JSON.stringify({ id: limited.id, target: limit.target, minutes: 1 })})`);
     await restartApp({ cdp, appOrigin, config, view, settleMs: 0 });
     const started = await cdp.eval(`(${waitForRingingAlarm.toString()})(${JSON.stringify({ title: limited.title, timeoutMs: 45_000, target: limit.target })})`);
     checks += 1;
