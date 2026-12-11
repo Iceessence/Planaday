@@ -1,5 +1,29 @@
 # Testing and verification
 
+## Prompt 2.4.1A6 verification
+
+December 10, 2026. Exact source `7e9220a540649d20a5fa249943eabfb3bcbea76e`. [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a6--5114)
+
+| Check | Result |
+| --- | --- |
+| Application and build | Windows passed 1,899 tests and skipped six opt-in cases. Linux passed 1,898 and skipped seven. Each ran 177 files including the dedicated scale suite. The dedicated Windows helper job passed 32. Typechecks, web and server builds, production bundle and native package checks passed. [Native run](https://github.com/Iceessence/Planaday/actions/runs/48681935055) |
+| Existing protection | All 73 behavioral mutations and 40 visual fault controls detected. The strict visual shards made 264,287 checks on 61 routed views in 18 configurations. The 26 interaction configurations included seven notification configurations and made 14,809 checks in 2,658 view runs, with zero findings. The 25 registered features, 31 behavioral contracts, 62 design contracts and 26 rules remained present. |
+| A6 quality | Tasks ran in Simple, Advanced, Phone, Game Menu and Computer. Computer Chores exercised snooze, Undo, reload and CSV contents. A Settings journey kept a Phone override on Tasks and kept Chores and the shell in Computer after reload. Ten browser fault controls and nine quality gate tests supplied separate evidence. [Workflow contracts](../../release/quality/workflows.json) |
+| Independent acceptance | The reviewer raised gaps in evidence values and provenance, restart timing, actual renderer, clock and action observations. Those were corrected and independently re-reviewed at the exact candidate. Source review, engineering packages and automation are recorded separately. [Acceptance record](../../release/quality/acceptance/5.1.14.json) |
+| Exact packages | Android 17 installed release-signed 5294 over 5286. Package, signer, first-install time and grants were preserved. Windows 11 upgraded, rolled back and re-upgraded the same isolated profile. Data comparisons included record identity, outbox, timing, sign-in, attachments, offline audio, layout and history. The exact Android and Windows packages both ran the Tasks workflow end to end. The packaged Phone workflow selected All for a future-dated task after reload. |
+| Windows restart safety | A disposable signed 5.1.14-to-test-successor upgrade kept a paused timer and stopwatch lap exactly. The signed-channel scenarios held installation after a timer resumed or started late, a stopwatch resumed, a protected alarm became due, the saved stopwatch row disappeared, a second window prevented safe coordination or the countdown was cancelled late. The staged file remained identical. The harness seeded a verified signed offer in a disposable profile to exercise the installed app's startup decision. Production verification refused the disposable trust configuration. |
+| Docker | Exact candidate passed 3,668 of 3,668 on 45 baselines. The post-release run passed 3,746 of 3,746 on 46 baselines. Both included upgrade, rollback and recovery according to each historical baseline's required scenarios. |
+| Post-release native | All 14 jobs passed on `9141b64`. The A6 gate loaded the trusted release's verifier. It found zero cumulative removals across eight manifests. Seven workflow configurations and ten fault controls passed. Strict visual verification repeated all 264,287 checks and 40 controls. The interaction run reported 14,808 checks across 2,658 view runs, 26 configurations and seven notification configurations, with zero findings. [Records run](https://github.com/Iceessence/Planaday/actions/runs/48685326749) |
+| Performance | Chrome on the test host measured 45 cold loads plus a Phone workflow comparison on the exact APK web files. [Performance record](PERFORMANCE_BASELINE.md#prompt-241a6-comparison-with-5113-and-517) |
+
+### Live update evidence
+
+Android began with the public 5.1.13 APK on an isolated Android 17 emulator. Software Updates reported 5.1.14, sequence 21 and build 5294. It downloaded the signed artifact and handed off to the Android system installer. After confirmation, the installed APK hash and update history matched the release. Nine records, seven queued operations, an attachment, synthetic sign-in, audio, layout history and paused time state passed comparison. A synthetic alarm was dismissed before installation. The fixture baseline was captured after dismissal.
+
+Windows began with the public 5.1.13 portable and a copied profile. It automatically found sequence 21 and used native Ethernet with its Wi-Fi/Ethernet-only preference active. The verified stage matched the published hash. Cancellation kept it staged, and the next eligible countdown completed without another check or change to the recorded attempt time. The relaunched 5.1.14 executable and history matched the release. Thirteen records, eleven queued operations, attachment, sign-in, offline audio, layout, history and timing state passed comparison.
+
+Owner physical-device testing remains pending. The live upgrade starting from 5.1.14 is reserved for the successor release.
+
 ## Prompt 2.4.1A5 verification
 
 The release source is `bb95c77125fe8c84e678ef4abb50d07bfb142766`. The local Windows two-part suite passed 1,878 tests in 175 files. Six opt-in Windows helper scenarios were skipped in the general suite and passed in the separate 31-test Windows helper job. Linux passed 1,877 tests and skipped those six plus a Windows-only connection test. The two typechecks, client/server production builds, all 44 production chunks, requirements matrix, token lint, feature registry checks and regeneration of the six historical capability baselines passed. The [performance record](PERFORMANCE_BASELINE.md#prompt-241a5-comparison-with-5112-and-517-5113) includes a new startup-only measurement after the planner fix.

@@ -1,5 +1,11 @@
 # Database migrations
 
+## Prompt 2.4.1A6 compatibility (5.1.14)
+
+Planaday 5.1.14 retains the Android and Windows storage origins, application IndexedDB schema 30, update database schema 2, layout format 2, SQLite schemas and sync protocol 2. Its Windows installer checks the existing timer, alarm and stopwatch records before restart. The signed update metadata records `schemaChanges: false`.
+
+Exact package upgrades from 5.1.13, Windows rollback and re-upgrade, and both production-channel upgrades preserved the compared fixture data. The Windows signed disposable-channel exercise also compared the saved paused timer record and stopwatch laps across restart. The Docker records run passed on 46 historical baselines. [Packaged and live verification](TESTING_AND_VERIFICATION.md#prompt-241a6-verification)
+
 ## Prompt 2.4.1A5 compatibility (5.1.13)
 
 Planaday 5.1.13 keeps the Android and Windows origins, IndexedDB schema 30, update database schema 2, layout format 2, SQLite schemas and sync protocol 2. The published 5.1.12 packages upgraded on disposable profiles with records, outbox entries, unknown layout fields, layout history, a remembered sign-in, attachment data, downloaded audio and paused time state. On Windows 5.1.12 reopened the upgraded profile and 5.1.13 reopened it again. The production-channel updates confirmed preservation on Android and Windows, including unknown layout fields and paused time on the second Windows profile. The release records `schemaChanges: false`. [Packaged and live verification](TESTING_AND_VERIFICATION.md#prompt-241a5-verification)

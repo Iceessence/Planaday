@@ -1158,3 +1158,9 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Root cause:** `AppContext` includes paused, resumable timers in `runningTimers`. `SoftwareUpdateBootstrap` uses the entire array's length for its installation guard, and Software Updates also passes that count to the confirmation. These paths therefore describe an active timer record as ticking even when it is paused.
 - **Fixed in 5.1.14:** the guard distinguishes durable paused timers, stopwatches and laps from ticking or uncertain activity. The Windows handoff rechecks committed timer, alarm and stopwatch state after verifying the staged executable and before the helper starts.
 - **Verification:** a disposable signed channel exercised automatic installation with a paused timer and saved stopwatch lap. The restarted process retained the exact timing records and matched the offered binary hash. Timer and stopwatch resume, missing persisted timing state and late cancellation held installation and kept the staged file. Actual production-channel confirmation starting from 5.1.14 remains a follow-up when its successor is published.
+
+### D-A6-001 Restart safety relied on a cached stopwatch snapshot
+
+- **Found:** independent A6 review found that undoing a restore could remove the stored stopwatch row while paused laps remained in memory.
+- **Fixed in 5.1.14:** the Windows commitment check reads the physical stopwatch row in the same transaction as saved timers and alarms. An empty default is eligible. A missing saved row with nonempty live state causes deferral.
+- **Verification:** the focused regression test covers an empty default, matching saved pause and deleted saved pause. The packaged disposable signed channel retained the staged update when the saved row was removed during the countdown. A second workspace window also held installation when native coordination was unavailable.

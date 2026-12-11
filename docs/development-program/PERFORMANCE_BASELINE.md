@@ -23,8 +23,11 @@ The longest 5.1.14 cold sample was 193.4 ms. JavaScript grew by 4,885 B from the
 | [Docker candidate](https://github.com/Iceessence/Planaday/actions/runs/48681934954) | 287 s | 32 min |
 | [Docker publication](https://github.com/Iceessence/Planaday/actions/runs/48683817364) | 72 s | 4 min |
 | [Promotion dry run](https://github.com/Iceessence/Planaday/actions/runs/48684349969) | 87 s | 2 min |
+| [Promotion](https://github.com/Iceessence/Planaday/actions/runs/48684590385) | 125 s | 2 min |
+| [Post-release native](https://github.com/Iceessence/Planaday/actions/runs/48685326749) | 639 s | 69 min |
+| [Post-release Docker](https://github.com/Iceessence/Planaday/actions/runs/48685326751) | 279 s | 32 min |
 
-The new workflow job ran for 162 s in parallel. The last interaction shard determined the native wall time. Docker publication reused the accepted archive. The 5.1.13 historical scenario measured 12.23 s on this candidate and supplies the initial weight for 5.1.14.
+The new workflow job ran for 162 s in parallel. The last interaction shard determined the native wall time. Docker publication reused the accepted archive. The 5.1.13 historical scenario measured 12.23 s on this candidate and supplies the initial weight for 5.1.14. The post-release run measured the 5.1.14 scenario at 12.373 s.
 
 ## Prompt 2.4.1A5 comparison with 5.1.12 and 5.1.7 (5.1.13)
 
