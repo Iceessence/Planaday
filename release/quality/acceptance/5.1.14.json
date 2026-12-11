@@ -1,0 +1,139 @@
+{
+  "format": 1,
+  "version": "5.1.14",
+  "sourceCommit": "7e9220a540649d20a5fa249943eabfb3bcbea76e",
+  "nativeRun": 48681935055,
+  "nativeAttempt": 1,
+  "workflowReportSha256": "d3ef1399c802aedca2292e61f55a5c3d6e4cc6c18339a359175d8fbe5212e2f6",
+  "artifacts": {
+    "android": "4479c4e6f9842c7930a4ce244b44d923c5b87e83c06c834f320def23982800b9",
+    "windows": "74513dc6a39e05c6abc4320ea68d065aed9db6702e5c0de0d192a5f0d45f73f0"
+  },
+  "nativeArtifacts": {
+    "Planaday-Android-Signed-Release-APK": "sha256:19a088d5010114a495479df07931e8003e5e62137bdbf068530b1a6dcb84bc85",
+    "Planaday-Windows-Desktop-App": "sha256:0f841f679a48d18d3470e8f0580de1f1c6d839bb883dcae6416ee99abece8e81"
+  },
+  "dimensions": {
+    "requirements": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Requirements matrix and five A6 checkpoint records checked on the exact source."
+      ]
+    },
+    "implementation": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Exact Linux and Windows suites passed including committed stopwatch, deferred and cancelled installation tests."
+      ]
+    },
+    "preservation": {
+      "level": "ci",
+      "status": "passed",
+      "evidence": [
+        "Exact capability gate and 3668 Docker checks across 45 prior images passed."
+      ]
+    },
+    "presentation": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "The Tasks journey reported five actual module and shell presentations in workflow-quality."
+      ]
+    },
+    "designContract": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Existing feature, behavioral contract and view ownership verified. Static design gate passed."
+      ]
+    },
+    "visual": {
+      "level": "visual",
+      "status": "passed",
+      "evidence": [
+        "Three pinned shards passed 264287 checks with 40 controls detected and zero failures."
+      ]
+    },
+    "usability": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Named browser task editor, Chores snooze and Computer layout override reached their expected outcomes."
+      ]
+    },
+    "accessibility": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Named and hittable task controls passed in five presentation runs, with interaction and notification audit coverage."
+      ]
+    },
+    "performance": {
+      "level": "measured",
+      "status": "passed",
+      "evidence": [
+        "45 cold starts measured against 5.1.13 and 5.1.7. Exact candidate medians were 117, 123 and 146.4 ms in Phone, Advanced and Computer."
+      ]
+    },
+    "permissions": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Exact Android signer and grant preservation and existing permission boundaries checked."
+      ]
+    },
+    "persistence": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Workflow report verifies stable IDs, unrelated record hashes and reload. Paused timing data matched in packaged exercises."
+      ]
+    },
+    "synchronization": {
+      "level": "integration",
+      "status": "passed",
+      "evidence": [
+        "Task outbox evidence establishes the queued write. Existing sync integration tests checked transport and authorization."
+      ]
+    },
+    "documentation": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Functional Quality, behavioral contract inventory and phase record updated to reflect scope and limitations."
+      ]
+    },
+    "packages": {
+      "level": "packaged",
+      "status": "passed",
+      "evidence": [
+        "Exact signed Android package and exact Windows portable accepted in release/acceptance/5.1.14.json."
+      ]
+    },
+    "owner": {
+      "level": "owner",
+      "status": "pending",
+      "evidence": [
+        "Owner physical-device verification remains pending."
+      ]
+    }
+  },
+  "review": {
+    "kind": "separate-ai-review",
+    "reviewer": "Separate A6 source reviewer",
+    "implementer": "Codex implementing chat",
+    "sourceCommit": "7e9220a540649d20a5fa249943eabfb3bcbea76e",
+    "status": "passed",
+    "evidence": [
+      "Read-only review of the full A6 change at 61380ec and the exact three-file successor 7e9220a found no current source blocker. Rechecked committed stopwatch state, final Windows coordination, exact outcome and package provenance, and the trusted clock and renderer rules. Source review did not include package or device exercises."
+    ]
+  },
+  "limitations": [
+    "The browser suite covers representative workflows and configurations. Service and integration tests provide separate evidence.",
+    "The packaged test channel uses disposable trust. The 5.1.14 to 5.1.15 production updater confirmation is pending separate A7 authorization.",
+    "Owner physical-device testing is pending. Windows packaging follows the existing hash and signed-channel distribution policy.",
+    "Reviewer fields identify the actual review and its scope. The record itself supplies structural validation and does not authenticate a reviewer."
+  ]
+}
