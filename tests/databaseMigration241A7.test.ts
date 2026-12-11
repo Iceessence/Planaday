@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -57,6 +58,31 @@ function snapshot(database: DatabaseSync) {
 }
 
 describe('A7 SQLite migration', () => {
+  it('requires existing storage without leaving an empty database behind', () => {
+    const { directory, file } = fixture();
+    expect(() => new SyncDatabase(directory, true)).toThrow();
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it.each([
+    "DELETE FROM sync_meta WHERE key = 'server_id'",
+    "UPDATE sync_meta SET value = '1' WHERE key = 'seq'",
+    "UPDATE sync_meta SET value = 'invalid' WHERE key = 'sync_epoch'",
+  ])('refuses existing metadata damage without rewriting the database (%s)', statement => {
+    const { directory, file } = fixture();
+    const legacy = writeLegacyDatabase(file);
+    legacy.exec(statement);
+    const before = snapshot(legacy);
+    legacy.close();
+    expect(() => new SyncDatabase(directory, true)).toThrow('invalid sync metadata');
+    const retained = new DatabaseSync(file, { readOnly: true });
+    try {
+      expect(snapshot(retained)).toEqual(before);
+    } finally {
+      retained.close();
+    }
+  });
+
   it('refuses a valid SQLite file from another application without initializing it', async () => {
     const { directory, file } = fixture();
     const foreign = new DatabaseSync(file);
@@ -66,6 +92,22 @@ describe('A7 SQLite migration', () => {
     const before = fs.readFileSync(file);
     await expect(buildDayplanaServer({ dataDir: directory, requireExistingDatabase: true })).rejects.toThrow('Planaday sync schema');
     expect(fs.readFileSync(file)).toEqual(before);
+  });
+
+  it('reports a startup storage failure without exposing the storage path in the server log', () => {
+    const { directory } = fixture();
+    const privateName = 'fictional-record-name.directory';
+    const file = path.join(directory, privateName);
+    fs.writeFileSync(file, 'fixture data');
+    const started = spawnSync(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+      env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, DATA_DIR: file },
+      encoding: 'utf8', timeout: 4_000,
+    });
+    expect(started.status).toBe(1);
+    expect(started.stderr).toContain('Failed to start Planaday server:');
+    expect(started.stderr).toContain('Check the server configuration, storage and service permissions');
+    expect(started.stdout + started.stderr).not.toContain(privateName);
+    expect(fs.readFileSync(file, 'utf8')).toBe('fixture data');
   });
 
   it('rolls back an interrupted additive migration and keeps exact records and identity through retries', () => {

@@ -63,7 +63,7 @@ abstract class BaseBoundary<P extends React.PropsWithChildren<{ area: string }>>
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
     const diagnostics = sanitizeErrorDiagnostics(error, this.props.area, info?.componentStack);
     this.setState({ diagnostics });
-    // Reported, not swallowed: the console keeps the original error for developer tools and packaged log capture.
+    // Log the same private-data-free report that the recovery UI can copy.
     console.error(`Planaday: ${this.props.area} failed and was isolated`, diagnostics);
   }
   protected retry = () => {

@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 export const REPORT_ARTIFACT = 'Planaday-Integrity';
 export const JOB = 'integrity';
 export const SUITES = Object.freeze({
-  'tests/databaseMigration241A7.test.ts': 2,
+  'tests/databaseMigration241A7.test.ts': 7,
   'tests/serverDisasterRecovery112.test.ts': 13,
   'tests/sqliteBackup.test.ts': 1,
-  'tests/syncBatchIsolation20.test.ts': 6,
+  'tests/syncBatchIsolation20.test.ts': 8,
   'tests/serverDataIntegrityAndAccess.test.ts': 12,
   'tests/familySharingSecurity.test.ts': 4,
   'tests/integrityGate241A7.test.ts': 3,
@@ -51,7 +51,7 @@ export function verifyDependencyInventory(lock, sbom, audit) {
     if (!/^https:\/\/registry\.npmjs\.org\/[^?#]+$/.test(item.resolved ?? '') ||
         !/^sha512-[A-Za-z0-9+/]{86}==$/.test(item.integrity ?? '')) problems.push(`${identity} lacks a pinned registry reference and SHA-512 integrity.`);
   }
-  if (sbom?.bomFormat !== 'CycloneDX' || sbom.metadata?.component?.name !== packages['']?.name ||
+  if (sbom?.bomFormat !== 'CycloneDX' || sbom.metadata?.component?.purl !== `pkg:npm/${packages['']?.name}@${packages['']?.version}` ||
       sbom.metadata?.component?.version !== packages['']?.version || !Array.isArray(sbom.components)) {
     problems.push('The SBOM does not identify the locked application.');
   } else {

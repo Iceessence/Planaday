@@ -25,7 +25,7 @@ import {
 } from './auth.js';
 import { GpuServiceBridge } from './gpuBridge.js';
 import { MUSIC_ACCOUNT_RECORD_TYPES, MUSIC_PULL_MAX_LIMIT, MUSIC_PULL_RECORD_TYPES, MUSIC_SYNC_PROTOCOL, decideMusicOperation } from './musicSync.js';
-import { prepareServerStorage, watchStoragePath } from './runtimeStorage.js';
+import { prepareServerStorage, startupFailureMessage, StartupConfigurationError, watchStoragePath } from './runtimeStorage.js';
 import { haProxyRequest } from './homeAssistantProxy.js';
 import { openIntegrationResponse, requireIntegrationOrigin } from './localIntegrationHttp.js';
 import {
@@ -101,13 +101,13 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   const enforceAuth = options.requireAuth ?? configuredBoolean('PLANADAY_AUTH_REQUIRED', true);
   const requireExisting = options.requireExistingDatabase ?? configuredBoolean('PLANADAY_REQUIRE_EXISTING_DB', false);
   const rotationProxy = (process.env.PLANADAY_ROTATION_TLS_PROXY_IP ?? '').trim().replace(/^::ffff:/, '');
-  if (rotationProxy && !isIP(rotationProxy)) throw new Error('PLANADAY_ROTATION_TLS_PROXY_IP must be a proxy IP address.');
-  if (!dataDir.trim()) throw new Error('DATA_DIR must identify the server storage directory.');
+  if (rotationProxy && !isIP(rotationProxy)) throw new StartupConfigurationError('PLANADAY_ROTATION_TLS_PROXY_IP must be a proxy IP address.');
+  if (!dataDir.trim()) throw new StartupConfigurationError('DATA_DIR must identify the server storage directory.');
   const allowedOrigins = new Set(nativeOrigins);
   for (const entry of (options.allowedOrigins ?? process.env.PLANADAY_ALLOWED_ORIGINS ?? '').split(',')) {
     if (!entry.trim()) continue;
     const origin = parseOrigin(entry.trim());
-    if (!origin) throw new Error('PLANADAY_ALLOWED_ORIGINS must contain exact HTTP or HTTPS origins.');
+    if (!origin) throw new StartupConfigurationError('PLANADAY_ALLOWED_ORIGINS must contain exact HTTP or HTTPS origins.');
     allowedOrigins.add(origin);
   }
 
@@ -1771,7 +1771,7 @@ if (isMain) {
     }
   }
   run().catch(error => {
-    console.error('Failed to start Planaday server:', error instanceof Error ? error.message : 'Unknown startup error');
+    console.error('Failed to start Planaday server:', startupFailureMessage(error));
     process.exitCode = 1;
   });
 }

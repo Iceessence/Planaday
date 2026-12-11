@@ -171,7 +171,7 @@ describe('A7 sync delivery and confirmation', () => {
     expect((await db.records.get(existing.id))).toEqual(existing);
   });
 
-  it.each(['missing acknowledgements', 'missing pull records'])('preserves the confirmed sync position after %s', async (fault) => {
+  it.each(['missing acknowledgements', 'missing pull records', 'malformed pull entry', 'duplicate record identity'])('preserves the confirmed sync position after %s', async (fault) => {
     const env = await startServer();
     await useDevice(env, env.a);
     await createRecord('task', 'Previously confirmed task', {});
@@ -183,8 +183,11 @@ describe('A7 sync delivery and confirmation', () => {
       if (url.pathname === '/api/sync/push' && fault === 'missing acknowledgements') {
         return Response.json({ seq: cursor });
       }
-      if (url.pathname === '/api/sync/pull' && fault === 'missing pull records') {
-        return Response.json({ seq: cursor + 40 });
+      if (url.pathname === '/api/sync/pull' && fault !== 'missing acknowledgements') {
+        const reply = { seq: cursor + 40 };
+        return Response.json(fault === 'missing pull records' ? reply : {
+          ...reply, records: fault === 'malformed pull entry' ? [null] : [next, next],
+        });
       }
       return fetch(input, init);
     };

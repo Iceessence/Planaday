@@ -1497,10 +1497,11 @@ async function pushPendingOperations(
     const offeredOpIds = new Set(chunk.map(op => op.opId));
     const offeredRecordIds = new Set(chunk.map(op => op.recordId));
     if (!pushJson || !Array.isArray(pushJson.acceptedOpIds) ||
+        new Set(pushJson.acceptedOpIds).size !== pushJson.acceptedOpIds.length ||
         pushJson.acceptedOpIds.some(id => !offeredOpIds.has(id)) ||
         (pushJson.conflicts !== undefined && (!Array.isArray(pushJson.conflicts) ||
           pushJson.conflicts.some(conflict => !conflict || !offeredRecordIds.has(conflict.recordId) ||
-            !conflict.serverRecord || typeof conflict.serverRecord !== 'object')))) {
+            !conflict.serverRecord || typeof conflict.serverRecord !== 'object' || Array.isArray(conflict.serverRecord))))) {
       throw new Error('The server returned an invalid sync acknowledgement. Local changes remain queued.');
     }
     serverId = pushJson.serverId ?? serverId;
@@ -1533,10 +1534,18 @@ interface SyncPullResponse {
 
 async function readSyncPull(response: Response): Promise<SyncPullResponse> {
   const data = await response.json() as SyncPullResponse | null;
+  const records = new Set<string>();
   if (!data || !Number.isSafeInteger(data.seq) || data.seq < 0 || !Array.isArray(data.records) ||
       (data.revokedRecordIds !== undefined &&
         (!Array.isArray(data.revokedRecordIds) || !data.revokedRecordIds.every(validRecordId)))) {
     throw new Error('The server returned an incomplete sync response. The last confirmed sync position is unchanged.');
+  }
+  for (const record of data.records) {
+    if (!record || typeof record !== 'object' || Array.isArray(record) || records.has(record.id)) {
+      throw new Error('The server returned invalid or duplicate sync records. The last confirmed sync position is unchanged.');
+    }
+    // Malformed record objects still reach the existing repair path, including records without a usable identity.
+    if (validRecordId(record.id)) records.add(record.id);
   }
   return data;
 }
@@ -1742,7 +1751,6 @@ async function syncAgainstBase(
   await db.transaction('rw', [db.records, db.outbox, db.syncConflicts, db.blobs, db.drafts, db.revisions,
     db.searchIndex, db.undoStack, db.redoStack], async () => {
   for (const [index, remoteRec] of (pullJson.records ?? []).entries()) {
-    if (!remoteRec || typeof remoteRec !== 'object') continue;
     // Prompt 1.8: bulk music history never enters the planner database (an older server can still send it).
     if (remoteRec.type === 'music_listen' || remoteRec.type === 'music_rating') continue;
     if (remoteRec.type === 'music_artist_credit' && (pullJson.artistCreditVersion !== 1 || remoteRec.ownerUserId !== settings.signedInUserId ||

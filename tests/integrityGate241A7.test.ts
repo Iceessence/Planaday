@@ -13,7 +13,8 @@ const lock = {
   },
 };
 const sbom = {
-  bomFormat: 'CycloneDX', metadata: { component: lock.packages[''] }, components: [{ name: 'example', version: '1.2.3' }],
+  bomFormat: 'CycloneDX', metadata: { component: { ...lock.packages[''], purl: 'pkg:npm/fixture-app@1.0.0' } },
+  components: [{ name: 'example', version: '1.2.3' }],
 };
 
 describe('A7 trusted integrity evidence', () => {

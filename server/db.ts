@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { StartupConfigurationError } from './runtimeStorage.js';
 
 import type { IncomingOp, ServerLifeRecord } from './syncValidation.js';
 export { validateIncomingSyncPayload, type IncomingOp, type ServerLifeRecord } from './syncValidation.js';
@@ -46,12 +48,25 @@ export class SyncDatabase {
     fs.mkdirSync(dataDir, { recursive: true });
     this.dbPath = path.join(dataDir, 'dayplana.sqlite');
     const openingExisting = requireExisting || fs.existsSync(this.dbPath);
-    this.db = new DatabaseSync(this.dbPath);
+    const uri = pathToFileURL(this.dbPath);
+    if (openingExisting) uri.searchParams.set('mode', 'rw');
+    this.db = new DatabaseSync(uri);
     try {
       this.db.exec('PRAGMA busy_timeout = 5000');
       if (openingExisting) {
         const tables = this.db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('records', 'sync_meta')").all();
-        if (tables.length !== 2) throw new Error('The configured database does not contain the Planaday sync schema. Check the database volume before restarting.');
+        if (tables.length !== 2) throw new StartupConfigurationError('The configured database does not contain the Planaday sync schema. Check the database volume before restarting.');
+        const metadata = this.db.prepare("SELECT key, value FROM sync_meta WHERE key IN ('server_id', 'seq', 'sync_epoch')").all() as { key: string; value: string }[];
+        const values = new Map(metadata.map(item => [item.key, item.value]));
+        const serverId = values.get('server_id');
+        const seq = values.get('seq') ?? '';
+        const epoch = values.get('sync_epoch') ?? '';
+        const newest = this.db.prepare('SELECT MAX(seq) AS seq FROM records').get()?.seq;
+        if (!serverId?.trim() || !/^\d+$/.test(seq) || !Number.isSafeInteger(Number(seq)) ||
+            (typeof newest === 'number' && Number(seq) < newest) ||
+            !/^[1-9]\d*$/.test(epoch) || !Number.isSafeInteger(Number(epoch))) {
+          throw new StartupConfigurationError('The existing Planaday database has invalid sync metadata. Verify the database and backup before restarting.');
+        }
       }
       this.db.exec(`
         PRAGMA journal_mode = WAL;
