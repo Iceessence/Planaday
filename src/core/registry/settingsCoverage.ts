@@ -181,6 +181,7 @@ export const NON_SETTING_FIELDS: Readonly<Record<string, NonSettingField>> = {
   'device.presentationMode': layout('The application-wide layout on this device, chosen on the Presentation modes page.'),
   'device.layout': layout('Per-module layouts, customizations and shell options on this device, edited in the Layout Explorer.'),
   'device.alarmPins': state('Alarms pinned to notifications or the app top bar on this device, switched per alarm in its editor, its quick actions and the Time Suite bar.'),
+  'device.alarmDelivery': state('Device-local occurrence claims and pending snoozes used by local alarm recovery.'),
   // Containers whose fields are audited one by one above
   'settings.calendarPrefs': state('Calendar preferences: each field is audited separately.'),
   'settings.modulePrefs': state('Module preferences: each field is audited separately.'),

@@ -164,6 +164,7 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
             // Capture scheduling provenance before deliver() mutates active/snooze state.
             PlanadayAlarmLedger.Entry preEntry = PlanadayAlarmScheduler.ledger(context).entry(alertId);
             String scheduleApi = preEntry != null ? preEntry.scheduleApi : "";
+            String localKey = preEntry == null ? "" : PlanadayAlarmLedger.deliveryKey(preEntry, kind, occurrence);
 
             if (!PlanadayAlarmScheduler.deliver(context, alertId, revision, kind, occurrence, receiverWallMs)) return;
             PlanadayAlarmLedger.Entry entry = PlanadayAlarmScheduler.ledger(context).entry(alertId);
@@ -206,6 +207,7 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_REVISION, revision);
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_KIND, kind);
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, occurrence);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_LOCAL_KEY, localKey);
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_TITLE, (snoozed ? "Snoozed: " : "") + entry.param("title", isTimer ? "Timer Finished" : "Planaday Alarm"));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_BODY, entry.param("body", isTimer ? "Countdown complete" : "Scheduled alarm"));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_USAGE, isTimer ? entry.param("usage", "alarm") : "alarm");
@@ -221,6 +223,8 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_DUCK_LEVEL, number(entry.param("duckLevel", "0.25"), 0.25f));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_AUTO_RESUME, !"false".equals(entry.param("autoResume", "true")));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_SNOOZE_MIN, entry.param("snoozeMin", "9"));
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_MAX_RING_MS, (long) number(entry.param("maxRingMs", "0"), 0f));
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_AUTO_SNOOZE_ON_EXPIRY, "true".equals(entry.param("autoSnoozeOnExpiry", "false")));
 
             // Timing telemetry extras (no titles or sensitive content)
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_SCHEDULE_API, scheduleApi);
@@ -236,7 +240,13 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_APP_ATTACHED, appAttached);
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_TIMEZONE_ID, TimeZone.getDefault().getID());
 
-            ContextCompat.startForegroundService(context, svc);
+            try {
+                ContextCompat.startForegroundService(context, svc);
+            } catch (RuntimeException denied) {
+                releaseHandoffWakeLock();
+                PlanadayAlarmScheduler.missed(context, alertId, revision, kind, occurrence, localKey, false, false);
+                return;
+            }
             PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "fired");
         }
     }

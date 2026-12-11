@@ -7,6 +7,7 @@ What each registered feature must keep doing, the tests that show it, and the co
 | Contract | Feature | Categories | Tagged tests | Assertions | Mutants | Platforms |
 | --- | --- | --- | --- | --- | --- | --- |
 | `actions.execution.safe` | `actions.safeExecution` | behavior, permission, offline, presentation, workflow | 6 | 22 | 3 | android, windows, web |
+| `alarm.ringing.lifecycle` | `alarms.ringingRecovery` | behavior, validation, sync, offline, native, presentation, accessibility | 8 | 32 | 2 | android, windows, web |
 | `alarms.dst.skippedHour` | `alarms.schedule.daylightSaving` | behavior | 3 | 17 | 1 | android, windows, web |
 | `alarms.pins.independent` | `alarms.pins` | behavior, native, presentation, persistence | 19 | 113 | 2 | android, windows, web |
 | `alarms.ringing.back` | `alarms.ringing.backProtection` | behavior, presentation | 2 | 8 | 1 | android, windows, web |
@@ -66,6 +67,38 @@ Moving an action never changes what it does or what it is allowed to do.
 | `actions.ownerBypass` | bypass-authorization | Owner-only actions run for anyone. | `src/core/registry/actionRegistry.ts` |
 | `actions.previewRuns` | remove-branch | Actions run while a layout is only being previewed. | `src/core/registry/actionRegistry.ts` |
 | `actions.offlineRuns` | remove-branch | An action that needs a connection runs offline. | `src/core/registry/actionRegistry.ts` |
+
+## `alarm.ringing.lifecycle` — An occurrence is delivered at most once and a limited ring expires into missed history
+
+Keep alarm delivery, recovery and legacy sync consistent across windows and versions.
+
+- **Feature:** `alarms.ringingRecovery`; verifies `alarms.ringingRecovery#limit`, `alarms.ringingRecovery#expiry`, `alarms.ringingRecovery#duplicate`, `alarms.ringingRecovery#missed`, `alarms.ringingRecovery#recovery`, `alarms.ringingRecovery#legacy`
+- **Preconditions:** An enabled alarm and one eligible scheduled occurrence.
+- **Actions:** Choose a duration, deliver the same occurrence concurrently, let its configured time expire, and reopen history.
+- **Expected:** The elapsed deadline ends the same occurrence once. History distinguishes a missed occurrence and preserves repeating schedules. Old clients keep extended alarm state when they edit an alarm.
+- **Persisted:** alarm.ringingLimitV1, alarm.missedOccurrencesV1, device.alarmDelivery
+- **Failures:** A stale or duplicate delivery has no effect. An alarm that cannot ring within the grace window is recorded as missed.
+- **Offline:** Delivery and history are durable locally, then history is synchronized when available.
+- **Sync:** The current server preserves fields missing in older clients and merges missed occurrences by identity.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** The exact scheduled instant, the independent elapsed clock in the contract test, and the stored result after replay and an older client edit.
+- **Implementation (never mocked by its tests):** `src/core/alarmDeadline.ts`, `src/core/alarmRuntime.ts`, `server/alarmOccurrenceState.ts`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/alarmRingingSettings241A8.test.tsx › A8 shared alarm settings › shares a named duration control and its stored value across both settings surfaces [contract:alarm.ringing.lifecycle:presentation,accessibility] | accessibility, behavior, presentation | 6 |
+| tests/alarmRuntime241A8.test.ts › A8 alarm occurrence recovery › honors inheritance, explicit unlimited and all supported durations [contract:alarm.ringing.lifecycle:validation] | behavior, validation | 4 |
+| tests/alarmRuntime241A8.test.ts › A8 alarm occurrence recovery › owns one elapsed deadline across repeated resume and clears its timer [contract:alarm.ringing.lifecycle:behavior] | behavior | 4 |
+| tests/alarmRuntime241A8.test.ts › A8 alarm occurrence recovery › claims an occurrence once across competing windows and restart [contract:alarm.ringing.lifecycle:behavior] | behavior | 3 |
+| tests/alarmRuntime241A8.test.ts › A8 alarm occurrence recovery › persists expiry exactly once, preserves recurrence and consumes a one-time alarm [contract:alarm.ringing.lifecycle:behavior] | behavior | 7 |
+| tests/alarmRuntime241A8.test.ts › A8 alarm occurrence recovery › recovers an eligible overdue occurrence without inventing history or reviving a delivered alarm [contract:alarm.ringing.lifecycle:offline] | behavior, offline | 3 |
+| tests/alarmRuntime241A8.test.ts › A8 alarm occurrence recovery › retains additive fields when an older client submits a current revision [contract:alarm.ringing.lifecycle:sync] | behavior, sync | 4 |
+| tests/nativeAlarmLedger.test.ts › native alarm ledger › keeps deleted alarms silent and valid alarms armed [contract:alarm.ringing.lifecycle:native] (conditional) | behavior, native | 1 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `alarm.expiryNoStop` | remove-branch | The deadline clears without ending the ring. | `src/core/alarmDeadline.ts` |
+| `alarm.reopenClaims` | remove-branch | A second window can claim the same delivery. | `src/core/alarmRuntime.ts` |
 
 ## `alarms.dst.skippedHour` — An alarm in a skipped hour rings once, at the time the clock shows
 

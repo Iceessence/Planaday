@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -61,8 +62,10 @@ final class PlanadayAlarmScheduler {
             ledger.setPinned(pins);
         }
         long nowMs = System.currentTimeMillis();
+        Set<PlanadayAlarmLedger.Event> priorEvents = new HashSet<>(ledger.events());
         PlanadayAlarmLedger.Plan plan = ledger.apply(scope, seq, requests, nowMs, runningTimers);
         save(context, ledger);
+        showNewMissed(context, ledger, priorEvents);
         for (String id : knownIds) cancelLegacy(context, id);
         execute(context, ledger, plan);
         for (String id : plan.stop) PlanadayUpcomingAlarmNotifier.cancelForAlarm(context, id);
@@ -194,9 +197,12 @@ final class PlanadayAlarmScheduler {
     /** Decide on a callback, record it, and register the alarm's following occurrence. */
     static synchronized boolean deliver(Context context, String alarmId, String revision, String kind, long atMs, long receiverWallMs) {
         PlanadayAlarmLedger ledger = ledger(context);
+        Set<PlanadayAlarmLedger.Event> priorEvents = new HashSet<>(ledger.events());
         PlanadayAlarmLedger.Decision decision = ledger.decide(alarmId, revision, kind, atMs, receiverWallMs);
         saveQuietly(context, ledger);
         if (!decision.fire) {
+            if (PlanadayAlarmLedger.MISSED_OVERDUE.equals(decision.reason)) execute(context, ledger, ledger.armFollowing(alarmId, receiverWallMs));
+            showNewMissed(context, ledger, priorEvents);
             PlanadayUpcomingAlarmNotifier.cancelForOccurrence(context, alarmId, atMs);
             PlanadayUpcomingAlarmNotifier.refresh(context, ledger, receiverWallMs);
             return false;
@@ -205,6 +211,71 @@ final class PlanadayAlarmScheduler {
         execute(context, ledger, ledger.armFollowing(alarmId, receiverWallMs));
         PlanadayUpcomingAlarmNotifier.refresh(context, ledger, receiverWallMs);
         return true;
+    }
+
+    static synchronized void confirmDelivery(Context context, String alarmId, String revision, long atMs) {
+        PlanadayAlarmLedger ledger = ledger(context);
+        PlanadayAlarmLedger.Entry entry = ledger.entry(alarmId);
+        if (entry != null && revision.equals(entry.revision) && ledger.confirmDelivery(entry, atMs)) saveQuietly(context, ledger);
+    }
+
+    static synchronized void missed(Context context, String alarmId, String revision, String kind, long atMs, String key,
+            boolean expired, boolean allowAutoSnooze) {
+        PlanadayAlarmLedger ledger = ledger(context);
+        PlanadayAlarmLedger.Entry entry = ledger.entry(alarmId);
+        if (entry == null || revision == null || !revision.equals(entry.revision)) return;
+        Set<PlanadayAlarmLedger.Event> priorEvents = new HashSet<>(ledger.events());
+        String reason = expired ? PlanadayAlarmLedger.MISSED_DURATION : PlanadayAlarmLedger.MISSED_OVERDUE;
+        if (!ledger.recordMissed(entry, atMs, key == null || key.isEmpty() ? PlanadayAlarmLedger.deliveryKey(entry, kind, atMs) : key, reason)) return;
+        long nowMs = System.currentTimeMillis();
+        PlanadayAlarmLedger.Plan plan = null;
+        if (expired && allowAutoSnooze && PlanadayAlarmLedger.KIND_MAIN.equals(kind) && entry.snoozeAtMs == 0) {
+            try {
+                long minutes = Math.max(1, Math.min(1440, Long.parseLong(entry.param("snoozeMin", "9"))));
+                plan = ledger.snooze(alarmId, nowMs + minutes * 60_000L, nowMs);
+            } catch (NumberFormatException ignored) { /* the occurrence is still missed */ }
+        }
+        try {
+            save(context, ledger);
+        } catch (IOException failure) {
+            return;
+        }
+        if (plan != null) execute(context, ledger, plan);
+        showNewMissed(context, ledger, priorEvents);
+        PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alarmId, "missed");
+    }
+
+    private static void showNewMissed(Context context, PlanadayAlarmLedger ledger, Set<PlanadayAlarmLedger.Event> previous) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return;
+        for (PlanadayAlarmLedger.Event event : ledger.events()) {
+            if (previous.contains(event) || !PlanadayAlarmLedger.isMissedEvent(event.kind)) continue;
+            String tag = "planaday:missed:" + event.alarmId;
+            PlanadayAlarmAudioService.ensureChannels(context);
+            Notification notification = new NotificationCompat.Builder(context, PlanadayAlarmAudioService.REMINDER_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle("Missed alarm")
+                    .setContentText(PlanadayAlarmLedger.MISSED_DURATION.equals(event.kind)
+                            ? "The ringing limit was reached. Tap to view the alarm." : "A scheduled alarm could not ring on time. Tap to view the alarm.")
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setSilent(true)
+                    .setAutoCancel(true)
+                    .setWhen(event.atMs)
+                    .setShowWhen(true)
+                    .setContentIntent(missedAlarmIntent(context, event.alarmId))
+                    .build();
+            try { manager.notify(tag, REVIEW_NOTIFICATION_ID, notification); } catch (SecurityException ignored) { /* permission changed */ }
+        }
+    }
+
+    private static PendingIntent missedAlarmIntent(Context context, String alarmId) {
+        Intent intent = new Intent(context, MainActivity.class)
+                .setAction("com.dayplana.planner.OPEN_ALARM")
+                .setData(new Uri.Builder().scheme("planaday-alarm").authority("missed").appendPath(alarmId).build())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("planaday_action", "open_alarm")
+                .putExtra("planaday_alarm_id", alarmId);
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     static synchronized void recordDeliveryTiming(Context context, PlanadayAlarmLedger.TimingSample sample) {
@@ -244,10 +315,12 @@ final class PlanadayAlarmScheduler {
             if (ledger.corrupt || show != null && context.getPackageName().equals(show.getCreatorPackage())) showReviewNotice(context);
             return;
         }
+        Set<PlanadayAlarmLedger.Event> priorEvents = new HashSet<>(ledger.events());
         PlanadayAlarmLedger.Plan plan = ledger.rearm(
                 zoneChanged, registrationsLost, TimeZone.getDefault(), nowWall, SystemClock.elapsedRealtime());
         saveQuietly(context, ledger);
         execute(context, ledger, plan);
+        showNewMissed(context, ledger, priorEvents);
         PlanadayUpcomingAlarmNotifier.refresh(context, ledger, nowWall);
     }
 

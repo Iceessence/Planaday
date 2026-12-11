@@ -86,6 +86,21 @@
       }
     },
     {
+      "id": "alarms.ringing-limit",
+      "feature": "alarms.ringingRecovery",
+      "contract": "alarm.ringing.lifecycle",
+      "view": "settings",
+      "action": null,
+      "configurations": ["phone@390x844:bottom", "computer@1440x900:bottom"],
+      "identity": { "phases": ["save", "reload"], "type": "fixture", "value": "app-settings" },
+      "unrelatedRecords": 290,
+      "proof": { "save": { "minutes": 2 }, "reload": { "minutes": 2 } },
+      "outcomes": {
+        "save": "The Time Suite setting persists the requested two-minute ringing limit without editing any alarm.",
+        "reload": "The same stored value is present and the settings control shows it after restart."
+      }
+    },
+    {
       "id": "layouts.module-override",
       "feature": "layouts.moduleOverride",
       "contract": "layouts.override.independent",
@@ -114,6 +129,7 @@
     { "id": "task-called-wrong-action", "scenario": "tasks.create-and-recover", "failure": "discoverable" },
     { "id": "chores-empty-export", "scenario": "chores.snooze-and-recover", "failure": "export" },
     { "id": "task-undo-wrong-record", "scenario": "tasks.create-and-recover", "failure": "undo" },
-    { "id": "layout-override-no-effect", "scenario": "layouts.module-override", "failure": "save" }
+    { "id": "layout-override-no-effect", "scenario": "layouts.module-override", "failure": "save" },
+    { "id": "alarm-ringing-limit-discarded", "scenario": "alarms.ringing-limit", "failure": "save" }
   ]
 }

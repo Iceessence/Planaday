@@ -10,6 +10,11 @@ import { audioEngine } from '../../core/audio';
 import { IntegerInput } from '../../components/Common/Fields';
 import type { ChimeStyle, ChronometerNotificationAction, ModuleCustomizationPrefs } from '../../core/types';
 import { TimeBarSettings } from './TimeBarSettings';
+import { settingsForModule } from '../../core/registry/settingsRegistry';
+import { SettingList } from '../../components/Settings/center/SettingControl';
+
+const alarmExpirySettings = settingsForModule('time_suite').filter(setting =>
+  setting.id === 'time_suite.alarm.ringingLimit' || setting.id === 'time_suite.alarm.autoSnoozeOnExpiry');
 
 const CHRONO_ACTION_OPTIONS: Array<{ id: ChronometerNotificationAction; label: string }> = [
   { id: 'pause_resume', label: 'Pause / Resume' },
@@ -172,6 +177,7 @@ export default function TimeSuiteSettings(): React.ReactElement {
             <span>⏰ Upcoming Alarms Overview Notification</span>
           </label>
         </div>
+        <SettingList settings={alarmExpirySettings} showScope={false} />
         {/* Prompt 2.4-F1: Rolling upcoming alarms overview & independent pre-alarm reminder settings */}
         <div className="dp-stack" style={{ gap: 8, padding: '8px 10px', borderRadius: 8, background: 'var(--dp-surface-2)' }}>
           <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>

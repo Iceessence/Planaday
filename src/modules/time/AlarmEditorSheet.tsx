@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Square, Upload, Volume2 } from 'lucide-react';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { ConfirmSheet } from '../../components/Common/Mobile';
-import { IntegerInput, PercentageInput, TextInput } from '../../components/Common/Fields';
+import { IntegerInput, PercentageInput, SelectInput, TextInput } from '../../components/Common/Fields';
 import { AndroidAlarmVolume } from '../../components/Common/AndroidAlarmVolume';
 import { ALARM_RINGTONES, ALARM_SOUND_CATEGORIES } from '../../core/audio';
 import { audioCoordinator } from '../../core/audioCoordinator';
@@ -16,6 +16,8 @@ import { DAY_SHORT_LABELS, normalizeAlarmPayload } from '../../core/alarmSchedul
 import { storeBlob } from '../../core/db';
 import type { AppSettings, LifeRecord } from '../../core/types';
 import { AlarmPinToggles } from './AlarmPinControls';
+import { isAlarmRingMinutes, readAlarmRingingLimit, type AlarmRingMinutes } from '../../../server/alarmOccurrenceState.js';
+import { ALARM_RING_DURATION_OPTIONS } from '../../core/registry/settingsRegistry';
 
 export const ALARM_PROFILES = ['Workday', 'Weekend', 'Travel', 'Early Flight', 'Power Nap'] as const;
 
@@ -25,6 +27,10 @@ const ALARM_VOLUME_PRESETS = [
 ] as const;
 
 const ALARM_RAMP_PRESETS = [0, 5, 10, 15, 30, 60, 90, 120, 180, 300];
+const alarmDurationOptions = [
+  { value: 'inherit', label: 'Use global setting' },
+  ...ALARM_RING_DURATION_OPTIONS.map(option => ({ ...option, value: String(option.value) })),
+];
 
 export interface AlarmDraft {
   title: string;
@@ -41,6 +47,7 @@ export interface AlarmDraft {
   challenge: 'none' | 'math' | 'affirmation' | 'memory';
   volumeRampSec: number;
   snoozeMin: number;
+  maxRingMinutes?: AlarmRingMinutes | null;
   maxSnoozes: number;
   notes: string;
   /** Prompt 2.4.1A1: this device's two independent pins, saved with the alarm. Never part of the alarm record. */
@@ -69,6 +76,7 @@ export function createDefaultAlarmDraft(opts: {
     challenge: 'none',
     volumeRampSec: opts.defaultRampSec,
     snoozeMin: opts.defaultSnoozeMin,
+    maxRingMinutes: null,
     maxSnoozes: 3,
     notes: '',
     // A new alarm is never pinned unless the user switches a pin on.
@@ -98,6 +106,7 @@ export function alarmRecordToDraft(
     challenge: p.challenge,
     volumeRampSec: p.volumeRampSec,
     snoozeMin: p.snoozeMin,
+    maxRingMinutes: readAlarmRingingLimit((record.payload as Record<string, unknown>).ringingLimitV1)?.minutes ?? null,
     maxSnoozes: p.maxSnoozes,
     notes: p.notes || '',
     pinNotification: pins.notification,
@@ -742,6 +751,13 @@ export const AlarmEditorSheet: React.FC<AlarmEditorSheetProps> = ({
                   onCommit={(next) => { if (next !== null) updateDraft({ maxSnoozes: next }); }}
                 />
               </div>
+              <SelectInput label="Maximum ringing duration" options={alarmDurationOptions}
+                value={draft.maxRingMinutes == null ? 'inherit' : String(draft.maxRingMinutes)}
+                onChange={(value) => {
+                  const minutes = Number(value);
+                  if (value === 'inherit') updateDraft({ maxRingMinutes: null });
+                  else if (isAlarmRingMinutes(minutes)) updateDraft({ maxRingMinutes: minutes });
+                }} />
               <TextInput
                 label="Wake-up note"
                 placeholder="Optional wake-up note shown when ringing…"

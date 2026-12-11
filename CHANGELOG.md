@@ -4,6 +4,12 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.16] — December 11, 2026 — Alarm ringing limits and missed alarms (Prompt 2.4.1A8)
+
+- Clock & Alarms settings has a maximum ringing duration, and each alarm can inherit or override it. Until dismissed remains the default. Optional automatic snooze allows one additional ring after the original occurrence expires.
+- The Missed view shows the alarm, its scheduled time and the known outcome. A missed occurrence keeps the next repeating occurrence and consumes an eligible one-time alarm.
+- Runtime verification checks occurrence recovery, duplicate delivery and application footprint alongside the existing release protections.
+
 ## [5.1.15] — December 10, 2026 — Safer startup and clearer sync status (Prompt 2.4.1A7)
 
 - Planaday distinguishes changes saved on this device from changes confirmed by the server. An incomplete server reply leaves the last confirmed sync position intact.

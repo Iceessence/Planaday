@@ -1053,6 +1053,8 @@ export interface DeviceLocalPrefs {
    * definition, never one occurrence). Read through normalizeAlarmPins() in src/core/alarmPins.ts.
    */
   alarmPins?: Record<string, unknown>;
+  /** Device-local delivery claims prevent duplicate alarms across this account's windows and restarts. */
+  alarmDelivery?: import('./alarmRuntime').AlarmDeliveryState;
   /** Prompt 2.4.1A1 (OWNER-FIX-06): what the Time Suite bar shows on this device. Read through normalizeTimeBarPrefs(). */
   timeBar?: Record<string, unknown>;
 }

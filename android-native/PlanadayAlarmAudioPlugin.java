@@ -71,7 +71,7 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     private static volatile String pendingRoute = null;
     private static final ConcurrentLinkedQueue<JSObject> pendingEvents = new ConcurrentLinkedQueue<>();
     private static final String[] ALARM_PARAMS = {"title", "plainTitle", "body", "usage", "soundId", "volume", "configuredVolume", "rampSec", "loop",
-            "vibrate", "musicPolicy", "duckLevel", "autoResume", "snoozeMin", "repeatSummary", "profile"};
+            "vibrate", "musicPolicy", "duckLevel", "autoResume", "snoozeMin", "maxRingMs", "autoSnoozeOnExpiry", "repeatSummary", "profile"};
     private static final Handler audioHandler = new Handler(Looper.getMainLooper());
     private static PlanadayAlertPlayer previewPlayer;
     private static boolean editorPreview;
@@ -600,6 +600,16 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         svc.putExtra(PlanadayAlarmAudioService.EXTRA_MUSIC_POLICY, call.getString("musicPolicy", "duck"));
         svc.putExtra(PlanadayAlarmAudioService.EXTRA_DUCK_LEVEL, call.getFloat("duckLevel", 0.25f));
         svc.putExtra(PlanadayAlarmAudioService.EXTRA_AUTO_RESUME, Boolean.TRUE.equals(call.getBoolean("autoResume", true)));
+        JSObject delivery = call.getObject("delivery");
+        if (delivery != null) {
+            String key = delivery.optString("key", "");
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_LOCAL_KEY, key);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_PLANNER_REVISION, delivery.optString("revision", ""));
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, delivery.optLong("atMs", 0L));
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_KIND, key.startsWith("snooze:") ? PlanadayAlarmLedger.KIND_SNOOZE : PlanadayAlarmLedger.KIND_MAIN);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_MAX_RING_MS, delivery.optLong("maxRingMs", 0L));
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_AUTO_SNOOZE_ON_EXPIRY, delivery.optBoolean("autoSnooze", false));
+        }
         try {
             ContextCompat.startForegroundService(ctx, svc);
             call.resolve(new JSObject().put("ok", true));
@@ -756,6 +766,7 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
             long now = System.currentTimeMillis();
             JSArray results = new JSArray();
             JSArray fired = new JSArray();
+            JSArray missed = new JSArray();
             JSArray pendingSkipsArr = new JSArray();
             JSArray pendingUnpinsArr = new JSArray();
             JSArray pinnedShownArr = new JSArray();
@@ -765,6 +776,15 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
             for (String alarmId : plan.stop) cancelled.put(alarmId);
             synchronized (PlanadayAlarmScheduler.class) {
                 PlanadayAlarmLedger ledger = PlanadayAlarmScheduler.ledger(getContext());
+                String scope = call.getString("scope", "");
+                for (PlanadayAlarmLedger.Event event : ledger.events()) {
+                    if (!PlanadayAlarmLedger.isMissedEvent(event.kind)) continue;
+                    String[] fields = event.detail.split(";", 3);
+                    if (fields.length != 3 || !scope.equals(fields[2])) continue;
+                    missed.put(new JSObject().put("alarmId", event.alarmId).put("key", fields[0])
+                            .put("atMs", event.atMs).put("revision", fields[1])
+                            .put("reason", PlanadayAlarmLedger.MISSED_DURATION.equals(event.kind) ? "duration_expired" : "overdue"));
+                }
                 for (PlanadayAlarmLedger.Request request : requests) {
                     PlanadayAlarmLedger.Entry entry = ledger.entry(request.alarmId);
                     JSObject result = new JSObject().put("alarmId", request.alarmId);
@@ -807,7 +827,7 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 }
             }
             call.resolve(new JSObject().put("ok", true).put("results", results)
-                    .put("cancelled", cancelled).put("fired", fired)
+                    .put("cancelled", cancelled).put("fired", fired).put("missed", missed)
                     .put("pendingSkips", pendingSkipsArr).put("snoozes", snoozesArr)
                     .put("pendingUnpins", pendingUnpinsArr)
                     .put("pinnedNotifications", new JSObject().put("allowed", pinsAllowed).put("shown", pinnedShownArr)));

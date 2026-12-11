@@ -29,6 +29,7 @@ import {
 } from './connectionManager';
 import { endpointProofTokenHash, requestEndpointProof } from './syncEndpointProof';
 import { alarmScheduleRevision, mergeAlarmSkipState } from './alarmSchedule';
+import { mergeAlarmOccurrenceFields } from '../../server/alarmOccurrenceState.js';
 import { replayApprovedAlarms } from './alarmRecovery';
 import { notifyRevokedRecords, purgeRevokedDraftsFromDb } from './draftKeys';
 import { pendingOperationIssue, preservedJson, recordRenderIssue, validRecordId } from './recordValidation';
@@ -1379,6 +1380,7 @@ function keepAlarmCancellation(local: LifeRecord, remote: LifeRecord, merged: Li
   // so late offline sync never resurrects a skipped alarm occurrence.
   const rev = alarmScheduleRevision(payload);
   const mergedSkips = mergeAlarmSkipState(left, right, rev);
+  Object.assign(payload, mergeAlarmOccurrenceFields(left, right));
   if (mergedSkips.skippedOccurrences?.length) payload.skippedOccurrences = mergedSkips.skippedOccurrences;
   else delete payload.skippedOccurrences;
   if (mergedSkips.unskippedOccurrences?.length) payload.unskippedOccurrences = mergedSkips.unskippedOccurrences;
@@ -1889,7 +1891,10 @@ async function syncAgainstBase(
     if (conflicts.some(c => !c.resolved)) continue;
     const pending = await db.outbox.where('recordId').equals(remoteRec.id).toArray();
     if (!pending.length && remoteRec.rev >= localRec.rev) {
-      await db.records.put(remoteRec);
+      const recordToStore = remoteRec.type === 'alarm' && localRec.type === 'alarm' && localRec.workspaceId === remoteRec.workspaceId
+        ? { ...remoteRec, payload: { ...remoteRec.payload, ...mergeAlarmOccurrenceFields(localRec.payload, remoteRec.payload) } }
+        : remoteRec;
+      await db.records.put(recordToStore);
     } else if (pending.length && pending.some(op => op.baseRev < remoteRec.rev)) {
       await applyRemoteConflict(localRec, remoteRec, settings.deviceId);
     }

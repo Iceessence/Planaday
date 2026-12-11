@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.16',
+    date: '2026-12-11',
+    title: 'Alarm ringing limits and missed alarms',
+    highlights: ['Set a global ringing limit in Clock & Alarms settings. An individual alarm can use a different limit or ring until dismissed.'],
+    bugFixes: ['A second window or a restart cannot claim the same scheduled alarm again. Alarms that could not ring on time appear in Missed.'],
+    performanceAndSync: ['Missed occurrences keep their scheduled time and preserve a repeating alarm’s schedule.'],
+    mobileAndUx: ['Open a missed occurrence to view its alarm. On Android, a missed-alarm notification can open it directly.'],
+    storageAndData: ['Existing alarms use the default of Until dismissed. One automatic snooze after expiry is optional and off by default.'],
+    knownLimitations: ['Owner physical-device testing remains pending. The cause of an overdue alarm may be unknown.'],
+  },
+  {
     version: '5.1.15',
     date: '2026-12-10',
     title: 'Safer startup and clearer sync status',

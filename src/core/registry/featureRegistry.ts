@@ -235,6 +235,8 @@ export interface FeatureDefinition {
 
 const LIVE_EVERYWHERE = 'Opens the module and starts it there; the module runs its own editor, validation and confirmation.';
 
+export const LIVE_PRESENTATIONS = ['simple', 'advanced', 'phone', 'game_menu', 'computer'] as const satisfies readonly PresentationModeId[];
+
 const futurePresentations = {
   minimalist: { kind: 'future_dependency', where: 'Not delivered.', dependsOn: 'Prompt 2.5 (Minimalist)', justification: 'Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode.' },
   custom: { kind: 'future_dependency', where: 'Not delivered.', dependsOn: 'Prompt 2.6 (Custom Layout Editor)', justification: 'Custom is a reserved mode; the Custom Layout Editor will place this feature as a component.' },
@@ -410,6 +412,76 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     migration: ['Alarms from before 5.1.6 have no skippedOccurrences and read as none; malformed or excess entries are dropped when read (normalizeAlarmPayload), never written back unasked.'],
     docs: ['docs/development-program/phases/02.md'],
     sources: ['src/core/alarmSchedule.ts', 'src/modules/time/TimeSuiteView.tsx'],
+  },
+  {
+    id: 'alarms.ringingRecovery',
+    title: 'Ringing limit and missed alarms',
+    summary: 'Choose how long an alarm may ring and review missed occurrences from the Alarms screen.',
+    owner: 'time_suite', parent: 'alarms.schedule',
+    introduced: '5.1.16', lastModified: '5.1.16', revision: 1, status: 'implemented',
+    classification: ['persistent_configuration', 'record_editing', 'background_operation', 'secondary_action'],
+    capabilities: [
+      { key: 'limit', text: 'The global ringing limit has an optional per-alarm override and defaults to until dismissed.' },
+      { key: 'expiry', text: 'One elapsed deadline ends each limited ring.' },
+      { key: 'duplicate', text: 'A repeated delivery on the same device cannot ring the same occurrence twice.' },
+      { key: 'missed', text: 'A missed occurrence has its own history entry and repeating schedules continue.' },
+      { key: 'recovery', text: 'An eligible overdue alarm is recorded when the planner recovers its schedule.' },
+      { key: 'legacy', text: 'An edit from an older client preserves the alarm limits and history already known to the current sync server.' },
+    ],
+    settings: ['time_suite.alarm.ringingLimit', 'time_suite.alarm.autoSnoozeOnExpiry'],
+    actions: ['time.missedAlarms'],
+    records: [{ type: 'alarm', fields: ['ringingLimitV1', 'missedOccurrencesV1'] }],
+    preferences: ['device.alarmDelivery'],
+    dependencies: [{ feature: 'alarms.schedule', kind: 'requires' }],
+    views: ['alarms', 'settings'],
+    platforms: { android: 'full', windows: 'full', web: 'partial' },
+    platformNote: 'Android also records native background outcomes. Browser notification permissions and operating system scheduling remain separate.',
+    presentations: {
+      simple: { kind: 'nested_destination', where: 'Clock & Alarms → Alarms → Missed, or Settings Center.', condition: 'Clock & Alarms must be enabled.' },
+      advanced: { kind: 'nested_destination', where: 'Clock & Alarms → Alarms → Missed, or Settings Center.' },
+      phone: { kind: 'nested_destination', where: 'Alarms → Missed, or Settings Center.' },
+      game_menu: { kind: 'nested_destination', where: 'Clock & Alarms tile → Alarms → Missed, or Settings Center.' },
+      computer: { kind: 'nested_destination', where: 'Clock & Alarms → Alarms → Missed, or Settings Center.' },
+      ...futurePresentations,
+    },
+    integrationReview: {
+      reviewedIn: '5.1.16',
+      inspected: {
+        module: 'Clock & Alarms and Settings Center', presentations: 'Simple, Advanced, Phone, Game Menu and Computer use the shared alarm editor and view.',
+        contracts: ['design.alarms', 'design.settings'], workflows: 'Edit one alarm, adjust global defaults, ring, and return to a missed occurrence.',
+        controls: 'Existing alarm tabs, editor More options, shared setting rows and protected ringing dialog.',
+        settings: 'One installation setting and a record-scoped override.', navigation: 'Alarms action and the existing open-alarm route.',
+        responsive: 'The tab row can wrap and each missed item retains its timestamp and action on narrow screens.',
+        screenshots: 'Published alarm and settings design references cover the existing default states.',
+        customization: 'No stable placement is moved. The missed action can be discovered through the action registry.',
+        permissions: 'History is available in app. Native notification delivery follows existing permission and account scope.',
+        platforms: 'Android native scheduling and the Windows/web planner alarm renderer.',
+      },
+      alternatives: [
+        { option: 'Existing alarm sub-view, record editor and Time Suite settings panel', chosen: true, reason: 'Keeps history next to scheduled alarms and values in their existing editing context.' },
+        { option: 'A separate missed-alarm module with a new settings page', chosen: false, reason: 'Splits a time workflow and creates redundant navigation.' },
+      ],
+      plans: Object.fromEntries(LIVE_PRESENTATIONS.map(mode => [mode, {
+        location: `${mode === 'phone' ? 'Alarms' : 'Clock & Alarms → Alarms'} has the missed view and record sheet. Settings Center hosts the global settings.`,
+        reason: 'History and editing use the existing alarm context.', defaultVisibility: 'contextual',
+        configurable: 'The action can be discovered and placed through the existing registry. The settings remain available in Settings Center.',
+        alternatives: 'The command also opens the missed view before any occurrences are present.',
+        recordContext: 'The history row leads to its existing alarm record editor.', interaction: 'Use named controls, the existing confirmation flow and the protected ringing dialog.',
+        responsive: 'Tabs and rows wrap and the editor continues to use its responsive sheet.', navigation: 'Use the missed action or open a notification to the alarm.',
+        permissions: 'Record editing and notifications follow the current alarm scope and platform permission.',
+        effectOnControls: 'Create, snooze, skip, pin and dismiss retain their existing controls.',
+        effectOnWorkflows: 'Alarm scheduling and other Time Suite workflows retain their current entry points.',
+        documentation: 'Alarm reliability and recovery record.', verification: 'Alarm runtime tests and the packaged alarm exercise.',
+      }])) as IntegrationReview['plans'],
+      material: false,
+      ownerReview: { required: false, status: 'not_required', note: 'Uses existing alarm tabs, editor and settings panel within the authorized A8 addition.' },
+    },
+    offline: 'full', sync: 'synced', visibility: 'optional',
+    accessibility: [{ key: 'historyControls', text: 'Missed history has a heading, occurrence times and named actions that open the alarm.' }],
+    verification: { tests: ['tests/alarmRuntime241A8.test.ts', 'tests/alarmRingingSettings241A8.test.tsx', 'tests/nativeAlarmLedger.test.ts'], audits: ['audit:alarms'], physical: 'pending' },
+    migration: ['Legacy alarms inherit the global default. Additive fields retain format compatibility and unknown fields are preserved.'],
+    docs: ['docs/development-program/RUNTIME_RELIABILITY.md'],
+    sources: ['src/core/alarmRuntime.ts', 'src/core/alarmDeadline.ts', 'src/modules/time/TimeSuiteView.tsx'],
   },
   {
     id: 'alarms.pins',
@@ -1062,6 +1134,5 @@ export function featureDefinition(id: string): FeatureDefinition | undefined {
   return BY_ID.get(id);
 }
 
-export const LIVE_PRESENTATIONS = ['simple', 'advanced', 'phone', 'game_menu', 'computer'] as const satisfies readonly PresentationModeId[];
 export const FUTURE_PRESENTATIONS = ['minimalist', 'custom'] as const satisfies readonly PresentationModeId[];
 export { LIVE_EVERYWHERE };

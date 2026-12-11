@@ -1,6 +1,7 @@
 // Pure Alarm Scheduling & Next-Trigger Computation Utilities
 // Shared by TimeSuiteView, AppContext global alarm loop, and Capacitor native OS scheduling.
 import { alarmRampSeconds, alarmVolumePercent } from './alarmVolume';
+import { mergeMissedAlarmOccurrences } from '../../server/alarmOccurrenceState.js';
 
 export type AlarmRingtoneId =
   | 'sunrise_harp'
@@ -468,6 +469,9 @@ export function doesAlarmMatchMoment(
   // the clock shows at that instant (03:30), where computeNextAlarmTrigger and Android schedule it (Prompt 2.4.1A2).
   if (alarm.time !== hhmm && localAlarmTimeOn(dateIso, alarm.time) !== hhmm) return false;
   if (isAlarmOccurrenceSkipped(raw, alarmOccurrenceKey(dateIso, alarm.time))) return false;
+  const occurrenceKey = alarmOccurrenceKey(dateIso, alarm.time);
+  const planned = occurrenceKeyToEpochMs(occurrenceKey);
+  if (mergeMissedAlarmOccurrences(raw.missedOccurrencesV1).some(item => item.key === occurrenceKey && item.atMs === planned)) return false;
 
   if (alarm.scheduleType === 'once') {
     if (alarm.scheduleDate) {
@@ -495,6 +499,7 @@ export function computeNextAlarmTrigger(
   const hour = Number.isFinite(hh) ? hh : 7;
   const minute = Number.isFinite(mm) ? mm : 0;
   const skippedMap = activeSkippedOccurrencesMap(raw);
+  const missedKeys = new Set(mergeMissedAlarmOccurrences(raw.missedOccurrencesV1).map(item => `${item.key}/${item.atMs}`));
 
   if (alarm.scheduleType === 'once') {
     if (alarm.scheduleDate && /^\d{4}-\d{2}-\d{2}$/.test(alarm.scheduleDate)) {
@@ -502,6 +507,7 @@ export function computeNextAlarmTrigger(
       const target = new Date(y, (m || 1) - 1, d || 1, hour, minute, 0, 0);
       if (target.getFullYear() !== y || target.getMonth() !== m - 1 || target.getDate() !== d || target.getTime() <= now.getTime()) return null;
       if (skippedMap.has(alarmOccurrenceKey(alarm.scheduleDate, alarm.time))) return null;
+      if (missedKeys.has(`${alarmOccurrenceKey(alarm.scheduleDate, alarm.time)}/${target.getTime()}`)) return null;
       return {
         nextFireMs: target.getTime(),
         countdownText: formatCountdownMs(target.getTime() - now.getTime()),
@@ -514,7 +520,7 @@ export function computeNextAlarmTrigger(
       target.setDate(target.getDate() + 1);
     }
     const iso = parseLocalDateIso(target);
-    if (skippedMap.has(alarmOccurrenceKey(iso, alarm.time))) return null;
+    if (skippedMap.has(alarmOccurrenceKey(iso, alarm.time)) || missedKeys.has(`${alarmOccurrenceKey(iso, alarm.time)}/${target.getTime()}`)) return null;
     return {
       nextFireMs: target.getTime(),
       countdownText: formatCountdownMs(target.getTime() - now.getTime()),
@@ -534,6 +540,7 @@ export function computeNextAlarmTrigger(
     if (!allowedDays.includes(cand.getDay())) continue;
     const iso = parseLocalDateIso(cand);
     if (skippedMap.has(alarmOccurrenceKey(iso, alarm.time))) continue;
+    if (missedKeys.has(`${alarmOccurrenceKey(iso, alarm.time)}/${cand.getTime()}`)) continue;
     if (alarm.skipNext && !skippedOne) {
       skippedOne = true;
       continue;
@@ -627,6 +634,7 @@ export function computeUpcomingAlarmsInWindow(
     if (!alarm.enabled) continue;
     const rev = alarmScheduleRevision(raw);
     const skippedMap = activeSkippedOccurrencesMap(raw, rev);
+    const missedKeys = new Set(mergeMissedAlarmOccurrences(raw.missedOccurrencesV1).map(item => `${item.key}/${item.atMs}`));
     const repeatSummary = formatRepeatDaysSummary(alarm.repeatDays, alarm.scheduleType, alarm.scheduleDate);
     const [hh, mm] = alarm.time.split(':').map(Number);
     const hour = Number.isFinite(hh) ? hh : 7;
@@ -634,7 +642,7 @@ export function computeUpcomingAlarmsInWindow(
 
     // 1. Optional active snooze falling inside the window
     const snoozeAtMs = readSnooze(record.id);
-    if (snoozeAtMs !== undefined && snoozeAtMs > nowMs && snoozeAtMs <= endMs) {
+    if (snoozeAtMs !== undefined && snoozeAtMs > nowMs && snoozeAtMs <= endMs && !missedKeys.has(`${snoozeOccurrenceKey(snoozeAtMs)}/${snoozeAtMs}`)) {
       const sKey = snoozeOccurrenceKey(snoozeAtMs);
       const skipEntry = skippedMap.get(sKey);
       const isSkipped = Boolean(skipEntry);
@@ -687,7 +695,7 @@ export function computeUpcomingAlarmsInWindow(
       }
       if (target) {
         const atMs = target.getTime();
-        if (atMs > nowMs && atMs <= endMs) {
+        if (atMs > nowMs && atMs <= endMs && !missedKeys.has(`${alarmOccurrenceKey(dateIso, alarm.time)}/${atMs}`)) {
           const localKey = alarmOccurrenceKey(dateIso, alarm.time);
           const skipEntry = skippedMap.get(localKey);
           const isSkipped = Boolean(skipEntry) || Boolean(alarm.skipNext);
@@ -737,6 +745,7 @@ export function computeUpcomingAlarmsInWindow(
       if (lastDateIso === dateIso) continue;
       lastDateIso = dateIso;
       const localKey = alarmOccurrenceKey(dateIso, alarm.time);
+      if (missedKeys.has(`${localKey}/${atMs}`)) continue;
       const skipEntry = skippedMap.get(localKey);
       let isSkipped = Boolean(skipEntry);
       if (!isSkipped && alarm.skipNext && !consumedLegacySkipNext) {

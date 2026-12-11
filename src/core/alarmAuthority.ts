@@ -22,6 +22,8 @@ import { isRecordVisibleForProfile } from './recordVisibility';
 import { recordRenderIssue } from './recordValidation';
 import { registerAlarmChangeHook, type AlarmChange } from './repository';
 import type { AppSettings, LifeRecord } from './types';
+import { alarmRingingLimitMs, isMissedAlarmOccurrence, mergeMissedAlarmOccurrences, type MissedAlarmOccurrence } from '../../server/alarmOccurrenceState.js';
+import { persistMissedAlarm } from './alarmRuntime';
 
 const OCCURRENCES_PER_ALARM = 64;
 const RETRY_DELAYS_MS = [5_000, 30_000, 120_000];
@@ -121,6 +123,7 @@ interface NativeAlarmScheduler {
     ok: boolean;
     results?: Array<{ alarmId: string; armed: boolean; exact?: boolean; scheduleApi?: string; atMs?: number; error?: string }>;
     fired?: Array<{ alarmId: string; revision: string; atMs: number }>;
+    missed?: Array<MissedAlarmOccurrence & { alarmId: string; revision: string }>;
     pendingSkips?: NativePendingSkip[];
     snoozes?: Array<{ alarmId: string; atMs: number }>;
     pendingUnpins?: NativeUnpin[];
@@ -382,6 +385,8 @@ async function runReconcile(): Promise<void> {
           duckLevel: String(Math.max(0.05, Math.min(0.8, routing.duckLevelPct / 100))),
           autoResume: String(routing.autoResumeMusicAfterAlert),
           snoozeMin: String(p.snoozeMin),
+          maxRingMs: String(alarmRingingLimitMs(payload.ringingLimitV1, settings.notificationPrefs.alarmMaxRingMinutes)),
+          autoSnoozeOnExpiry: String(settings.notificationPrefs.alarmAutoSnoozeOnExpiry === true && p.maxSnoozes > 0),
         });
       } catch (error) {
         // One alarm whose schedule cannot be computed must not stop every other alarm from being scheduled.
@@ -430,6 +435,17 @@ async function runReconcile(): Promise<void> {
         pinnedNotificationsAllowed: Boolean(result.pinnedNotifications.allowed),
         pinnedNotificationIds: Array.isArray(result.pinnedNotifications.shown) ? result.pinnedNotifications.shown.filter(id => typeof id === 'string') : [],
       });
+    }
+    if (Array.isArray(result.missed)) {
+      const byId = new Map(records.map(record => [record.id, record]));
+      for (const item of result.missed) {
+        if (!isMissedAlarmOccurrence(item) || typeof item.alarmId !== 'string' || typeof item.revision !== 'string') continue;
+        const record = byId.get(item.alarmId);
+        if (!record || !belongsToAccount(record, settings) || conflicts.has(item.alarmId)) continue;
+        const previous = mergeMissedAlarmOccurrences(record.payload.missedOccurrencesV1);
+        if (previous.some(value => value.key === item.key && value.atMs === item.atMs && (value.reason === item.reason || value.reason === 'duration_expired'))) continue;
+        await persistMissedAlarm(item.alarmId, item, item.reason);
+      }
     }
     await recordCompletedOnce(result.fired ?? [], records);
     if (ingestedSkips > 0) again = true;

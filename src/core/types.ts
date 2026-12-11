@@ -1374,6 +1374,9 @@ export interface NotificationPreferences {
   persistentTimerNotification?: boolean;
   persistentStopwatchNotification?: boolean;
   persistentUpcomingAlarmNotification?: boolean;
+  /** Zero keeps ringing until an explicit action. */
+  alarmMaxRingMinutes?: import('../../server/alarmOccurrenceState.js').AlarmRingMinutes;
+  alarmAutoSnoozeOnExpiry?: boolean;
   /** Prompt 2.4-F1: rolling window duration in hours for the upcoming-alarm overview (default 12, range 1..48). */
   upcomingAlarmWindowHours?: number;
   /** Prompt 2.4-F1: show individual native `Skip this one` actions on Android upcoming alarm notifications (default true). */

@@ -228,6 +228,13 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
     report.failures.push(...integrity.verifyIntegrityRevisions({ read: show, trustedRef: trustedSha, candidateRef: sha }));
   }
 
+  const runtimeFile = chain('scripts/policy/runtime-gate.mjs');
+  const runtime = runtimeFile && await import(pathToFileURL(cached(runtimeFile.ref, 'runtime-gate.mjs', runtimeFile.bytes)).href);
+  if (runtime) {
+    report.runtime = { gate: `${runtimeFile.label} ${runtimeFile.ref.slice(0, 12)}`, report: null };
+    report.failures.push(...runtime.verifyRuntimeRevisions({ read: show, trustedRef: trustedSha, candidateRef: sha }));
+  }
+
   const evidence = { collectedBy: 'policy-gate', candidateSha: sha, runs: [] };
   if (mode === 'release' || mode === 'promote') {
     const runs = gh('api', `repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs ?? [];
@@ -241,6 +248,28 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
     const commitTime = Date.parse(git('show', '-s', '--format=%cI', sha));
     report.failures.push(...gate.verifyEvidence(evidence, { candidateSha: sha, required: checks.workflows, trustedWorkflows: checks.workflows.map(w => w.path), commitTime, maxAgeDays: checks.maxEvidenceAgeDays }));
     report.evidence = evidence.runs.map(r => ({ id: r.id, path: r.path, conclusion: r.conclusion }));
+    if (runtime) {
+      const acceptance = parseAt(recordsRef, `release/acceptance/${manifest.release.version}.json`);
+      const run = evidence.runs.find(r => r.id === acceptance?.native?.run && r.attempt === acceptance.native.attempt
+        && r.path === '.github/workflows/build-apps.yml' && r.headSha === sha && r.conclusion === 'success'
+        && r.jobs.some(job => job.name === runtime.JOB && job.conclusion === 'success'));
+      if (!run) report.failures.push('Runtime evidence must come from the successful exact accepted native run and attempt.');
+      else {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-runtime-evidence-'));
+        try {
+          execFileSync('gh', ['run', 'download', String(run.id), '--repo', REPO, '--name', runtime.ARTIFACT, '--dir', dir], { cwd: ROOT, stdio: 'pipe' });
+          const result = JSON.parse(fs.readFileSync(path.join(dir, 'runtime-report.json'), 'utf8'));
+          const problems = runtime.verifyRuntimeReport(result, {
+            candidate: sha, runId: run.id, runAttempt: run.attempt, budget: show(sha, runtime.POLICY),
+            testHashes: Object.fromEntries(runtime.SUITES.map(file => [file, runtime.digest(show(sha, file))])),
+          });
+          report.failures.push(...problems);
+          report.runtime.report = { run: run.id, attempt: run.attempt, passed: problems.length === 0 };
+        } catch {
+          report.failures.push(`Runtime evidence could not be verified from native run ${run.id}.`);
+        } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+      }
+    }
     if (integrity) {
       const acceptance = parseAt(recordsRef, `release/acceptance/${manifest.release.version}.json`);
       const run = evidence.runs.find(r => r.id === acceptance?.native?.run && r.attempt === acceptance.native.attempt

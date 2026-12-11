@@ -65,7 +65,7 @@ import { fileURLToPath } from 'node:url';
 import { probeView } from './lib/interactionProbe.mjs';
 import {
   KEYBOARD_EMULATION, adoptFocusedCreateField, countActiveRecords, fillAndSave, openCreateControl, pressBack, probeKeyboard, probeOpenOverlay, probeSearch, undoLatest,
-  auditClockScript, auditSampleState, dismissRingingAlarm, plantRingingAlarm, ringingAlarmOpen, sweepAuditSamples, waitForRingingAlarm,
+  auditClockScript, auditSampleState, dismissRingingAlarm, observeAlarmExpiry, plantRingingAlarm, ringingAlarmOpen, sweepAuditSamples, waitForRingingAlarm,
 } from './lib/workflowProbe.mjs';
 import {
   NOTIFICATION_MARKER, NOTIFICATION_RECORDER, completeTasks, dismissNotification, holdNotification, importMalformedLayout, isTimedNotification,
@@ -684,6 +684,24 @@ async function runAlarmRing({ cdp, appOrigin, fixture, config, settleMs, clockOf
       checks += 1;
       if (!ring.dismiss.clicked) findings.push({ kind: 'ringing-alarm-no-dismiss', detail: `the ringing dialog offers no Dismiss button (buttons: ${ring.seen.buttons.join(', ')})` });
       else if (ring.dismiss.stillOpen) findings.push({ kind: 'ringing-alarm-not-dismissed', detail: `"${ring.dismiss.label}" left the ringing dialog open` });
+    }
+    // Keep the explicit Dismiss test above. A different occurrence must expire through the ordinary elapsed clock.
+    await leaveApp({ cdp, appOrigin, config });
+    const limited = { id: 'audit-ringing-alarm-expiry', title: `${RINGING_ALARM.title} expiry`, maxRingMinutes: 1 };
+    const limit = await cdp.eval(`(${plantRingingAlarm.toString()})(${JSON.stringify(limited)})`);
+    await restartApp({ cdp, appOrigin, config, view, settleMs: 0 });
+    const started = await cdp.eval(`(${waitForRingingAlarm.toString()})(${JSON.stringify({ title: limited.title, timeoutMs: 45_000, target: limit.target })})`);
+    checks += 1;
+    if (!started.rang) findings.push({ kind: 'limited-alarm-did-not-ring', detail: 'The one-minute alarm never rang.' });
+    else {
+      ring.expiry = await cdp.eval(`(${observeAlarmExpiry.toString()})(${JSON.stringify({ ...limited, target: limit.target })})`);
+      checks += 2;
+      if (ring.expiry.open || ring.expiry.elapsedMs < 55_000 || ring.expiry.elapsedMs > 67_000) {
+        findings.push({ kind: 'ringing-limit-not-observed', detail: `open=${ring.expiry.open}, elapsed=${ring.expiry.elapsedMs} ms` });
+      }
+      if (!ring.expiry.retainedSeries || ring.expiry.missed.length !== 1 || ring.expiry.missed[0].reason !== 'duration_expired') {
+        findings.push({ kind: 'alarm-expiry-state-wrong', detail: 'The recurring alarm did not retain one observed expired occurrence.' });
+      }
     }
   } finally {
     // Back to the configuration's own clock, then remove the alarm and check that it is gone.

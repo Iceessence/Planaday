@@ -559,6 +559,22 @@ public final class AlarmLedgerTest {
         check("damaged file fails closed", loaded.corrupt && !loaded.initialized && !fires(loaded, "b", "r1", NOW + HOUR, NOW + HOUR));
         check("damaged file can be rebuilt", loaded.apply("account", 40, Collections.singletonList(request("b", "r1", NOW + HOUR)), NOW).arm.size() == 1 && !loaded.corrupt);
 
+        String timeRevision = "recurring|08:00|0123456|";
+        ledger = new PlanadayAlarmLedger();
+        ledger.apply("account", 1, Collections.singletonList(request("limit", timeRevision, NOW + HOUR, NOW + 25 * HOUR)), NOW);
+        check("a callback outside the grace window stays silent", !fires(ledger, "limit", timeRevision, NOW + HOUR, NOW + HOUR + 300_001));
+        check("late callback creates a missed outcome", ledger.events().stream().anyMatch(event ->
+                PlanadayAlarmLedger.MISSED_OVERDUE.equals(event.kind) && event.alarmId.equals("limit") && event.atMs == NOW + HOUR));
+        check("late occurrence does not cancel tomorrow", has(ledger.armFollowing("limit", NOW + HOUR + 300_001).arm, "limit", "main", NOW + 25 * HOUR));
+        check("scheduled second day still rings", fires(ledger, "limit", timeRevision, NOW + 25 * HOUR, NOW + 25 * HOUR));
+        check("expiry is independently journaled", ledger.recordMissed(ledger.entry("limit"), PlanadayAlarmLedger.KIND_MAIN,
+                NOW + 25 * HOUR, PlanadayAlarmLedger.MISSED_DURATION));
+        check("duplicate expiry does not change the missed outcome", !ledger.recordMissed(ledger.entry("limit"), PlanadayAlarmLedger.KIND_MAIN,
+                NOW + 25 * HOUR, PlanadayAlarmLedger.MISSED_DURATION));
+        ledger.write(file);
+        check("format 4 retains both missed outcomes across reopen", PlanadayAlarmLedger.read(file).events().stream()
+                .filter(event -> PlanadayAlarmLedger.isMissedEvent(event.kind)).count() == 2);
+
         ledger = new PlanadayAlarmLedger();
         List<PlanadayAlarmLedger.Request> many = new ArrayList<>();
         for (int i = 0; i < 500; i++) many.add(request("id" + i, "r", NOW + HOUR));

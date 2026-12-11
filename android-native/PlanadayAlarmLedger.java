@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
@@ -51,6 +52,12 @@ final class PlanadayAlarmLedger {
     /** Format 4 (5.1.8) appends the alarms pinned to notifications, unacknowledged Unpin taps and dismissed pins. */
     private static final int FORMAT = 4;
     private static final int MAX_EVENTS = 60;
+    private static final int MAX_MISSED_EVENTS = 120;
+    static final long ALARM_LATE_GRACE_MS = 300_000L;
+    private static final long MISSED_LOOKBACK_MS = 7L * 86_400_000L;
+    static final String MISSED_DURATION = "alarm_missed_duration";
+    static final String MISSED_OVERDUE = "alarm_missed_overdue";
+    private static final String PENDING_DELIVERY = "alarm_delivery_pending";
     private static final int MAX_FIRED = 24;
     private static final int MAX_TIMING_SAMPLES = 30;
     private static final int MAX_SKIPS_PER_ENTRY = 64;
@@ -429,7 +436,81 @@ final class PlanadayAlarmLedger {
 
     void log(long nowMs, String alarmId, String kind, String detail) {
         events.add(new Event(nowMs, alarmId, kind, detail));
-        while (events.size() > MAX_EVENTS) events.remove(0);
+        boolean missed = isLifecycleEvent(kind);
+        int allowed = missed ? MAX_MISSED_EVENTS : MAX_EVENTS;
+        for (int i = events.size() - 1; i >= 0; i--) {
+            if (isLifecycleEvent(events.get(i).kind) == missed && --allowed < 0) events.remove(i);
+        }
+    }
+
+    static boolean isMissedEvent(String kind) {
+        return MISSED_DURATION.equals(kind) || MISSED_OVERDUE.equals(kind);
+    }
+
+    static boolean isLifecycleEvent(String kind) {
+        return PENDING_DELIVERY.equals(kind) || isMissedEvent(kind);
+    }
+
+    boolean recordMissed(Entry entry, String deliveryKind, long atMs, String reason) {
+        return recordMissed(entry, atMs, entry == null ? "" : deliveryKey(entry, deliveryKind, atMs), reason);
+    }
+
+    static String deliveryKey(Entry entry, String kind, long atMs) {
+        String key = KIND_SNOOZE.equals(kind) ? "snooze:" + atMs : localKeyForEpoch(entry, atMs);
+        // Reconciliation may already have replaced the expired occurrence with the next scheduled one.
+        if (key.isEmpty()) {
+            String[] revision = entry.revision.split("\\|", -1);
+            if (revision.length < 2 || !revision[1].matches("\\d{2}:\\d{2}")) return "";
+            Calendar when = Calendar.getInstance();
+            when.setTimeInMillis(atMs);
+            key = String.format(Locale.ROOT, "%04d-%02d-%02dT%s", when.get(Calendar.YEAR), when.get(Calendar.MONTH) + 1,
+                    when.get(Calendar.DAY_OF_MONTH), revision[1]);
+        }
+        return key;
+    }
+
+    boolean recordMissed(Entry entry, long atMs, String key, String reason) {
+        if (entry == null || atMs <= 0 || !entry.active || TYPE_TIMER.equals(entry.entryType) || key == null || key.isEmpty()) return false;
+        if (entry.skippedLocals.containsKey(key)) return false;
+        String detail = key + ";" + entry.revision + ";" + entry.scope;
+        for (Event prior : events) {
+            if (isMissedEvent(prior.kind) && prior.atMs == atMs && prior.alarmId.equals(entry.alarmId) && prior.detail.equals(detail)) return false;
+        }
+        confirmDelivery(entry, atMs);
+        markFired(entry, atMs);
+        log(atMs, entry.alarmId, reason, detail);
+        return true;
+    }
+
+    private void claimDelivery(Entry entry, String kind, long atMs) {
+        String key = deliveryKey(entry, kind, atMs);
+        if (!key.isEmpty()) log(atMs, entry.alarmId, PENDING_DELIVERY, key + ";" + entry.revision + ";" + entry.scope);
+    }
+
+    boolean confirmDelivery(Entry entry, long atMs) {
+        String suffix = ";" + entry.revision + ";" + entry.scope;
+        return events.removeIf(event -> PENDING_DELIVERY.equals(event.kind) && event.atMs == atMs
+                && event.alarmId.equals(entry.alarmId) && event.detail.endsWith(suffix));
+    }
+
+    private void recordOverdue(Entry entry, long nowMs, long graceMs) {
+        long since = Math.max(entry.changedAtMs, nowMs - MISSED_LOOKBACK_MS);
+        String suffix = ";" + entry.revision + ";" + entry.scope;
+        for (Event event : new ArrayList<>(events)) {
+            if (PENDING_DELIVERY.equals(event.kind) && event.alarmId.equals(entry.alarmId) && event.detail.endsWith(suffix)
+                    && event.atMs >= since && nowMs - event.atMs > graceMs) {
+                recordMissed(entry, event.atMs, event.detail.substring(0, event.detail.length() - suffix.length()), MISSED_OVERDUE);
+            }
+        }
+        for (Occurrence occurrence : entry.occurrences) {
+            if (occurrence.atMs >= since && nowMs - occurrence.atMs > graceMs && !entry.fired.contains(occurrence.atMs)) {
+                recordMissed(entry, KIND_MAIN, occurrence.atMs, MISSED_OVERDUE);
+            }
+        }
+        if (entry.snoozeAtMs > 0 && nowMs - entry.snoozeAtMs > graceMs) {
+            recordMissed(entry, KIND_SNOOZE, entry.snoozeAtMs, MISSED_OVERDUE);
+            entry.snoozeAtMs = 0;
+        }
     }
 
     void recordTiming(TimingSample sample) {
@@ -490,6 +571,7 @@ final class PlanadayAlarmLedger {
             if (same) {
                 collectDue(entry, nowMs);
                 mergeIncomingSkipState(entry, request, nowMs);
+                recordOverdue(entry, nowMs, ALARM_LATE_GRACE_MS);
             } else {
                 cancelHandles(entry, plan);
                 if (entry.active) plan.stop.add(entry.alarmId);
@@ -608,7 +690,16 @@ final class PlanadayAlarmLedger {
             log(nowMs, alarmId, "suppressed", refusal);
             return new Decision(false, refusal, latencyMs);
         }
+        if ((KIND_MAIN.equals(kind) || KIND_SNOOZE.equals(kind)) && latencyMs > ALARM_LATE_GRACE_MS) {
+            recordMissed(entry, kind, atMs, MISSED_OVERDUE);
+            if (KIND_SNOOZE.equals(kind)) {
+                entry.snoozeAtMs = 0;
+                entry.armedSnooze = 0;
+            }
+            return new Decision(false, MISSED_OVERDUE, latencyMs);
+        }
         if (KIND_SNOOZE.equals(kind)) {
+            claimDelivery(entry, kind, atMs);
             entry.snoozeAtMs = 0;
             entry.armedSnooze = 0;
         } else if (KIND_ADVANCE.equals(kind)) {
@@ -622,6 +713,7 @@ final class PlanadayAlarmLedger {
             entry.reason = "completed";
             entry.changedAtMs = nowMs;
         } else {
+            claimDelivery(entry, kind, atMs);
             markFired(entry, atMs);
             entry.armedMain.remove(atMs);
             entry.armedAdvance.remove(atMs);
@@ -644,7 +736,7 @@ final class PlanadayAlarmLedger {
             entry.active = false;
             entry.reason = "completed";
             entry.changedAtMs = nowMs;
-        }
+        } else claimDelivery(entry, KIND_MAIN, atMs);
         log(nowMs, alarmId, "delivered", "app");
         return true;
     }
@@ -859,9 +951,7 @@ final class PlanadayAlarmLedger {
                 continue;
             }
             if (registrationsLost) {
-                for (Long atMs : entry.armedMain) {
-                    if (atMs <= nowMs && !entry.fired.contains(atMs)) log(nowMs, entry.alarmId, "missed", "device off");
-                }
+                recordOverdue(entry, nowMs, ALARM_LATE_GRACE_MS);
                 entry.armedMain.clear();
                 entry.armedAdvance.clear();
                 entry.due.clear();
@@ -878,6 +968,25 @@ final class PlanadayAlarmLedger {
                 entry.occurrences = moved;
             } else if (!registrationsLost) {
                 collectDue(entry, nowMs);
+                recordOverdue(entry, nowMs, ALARM_LATE_GRACE_MS);
+            }
+            if (registrationsLost) {
+                long recent = 0L;
+                for (Occurrence occurrence : entry.occurrences) {
+                    if (occurrence.atMs <= nowMs && nowMs - occurrence.atMs <= ALARM_LATE_GRACE_MS
+                            && !entry.fired.contains(occurrence.atMs) && !entry.skippedLocals.containsKey(occurrence.local)) {
+                        recent = Math.max(recent, occurrence.atMs);
+                    }
+                }
+                if (recent > 0L) {
+                    entry.due.add(recent);
+                    entry.armedMain.add(recent);
+                    plan.arm.add(new Handle(entry.alarmId, KIND_MAIN, recent));
+                }
+                if (entry.snoozeAtMs > 0L && entry.snoozeAtMs <= nowMs && nowMs - entry.snoozeAtMs <= ALARM_LATE_GRACE_MS
+                        && !entry.skippedLocals.containsKey("snooze:" + entry.snoozeAtMs)) {
+                    plan.arm.add(new Handle(entry.alarmId, KIND_SNOOZE, entry.snoozeAtMs));
+                }
             }
             armNext(entry, nowMs, plan);
         }

@@ -76,7 +76,7 @@ The owner expanded Consolidated Prompt 02 into sub-prompts 2.0–2.8 on December
 | 2.4.1A5 | 5.1.13 | Protection | Design contracts and visual integrity | 2.4.1A4 | Published and AI Verified, sequence 20. [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113) |
 | 2.4.1A6 | 5.1.14 | Protection | Functional quality and independent acceptance | 2.4.1A5 | [Released](https://github.com/Iceessence/Planaday/releases/tag/v5.1.14-rc.1), AI Verified sequence 21 |
 | 2.4.1A7 | 5.1.15 | Protection | Data integrity, security and compatibility | 2.4.1A6 | [Released](https://github.com/Iceessence/Planaday/releases/tag/v5.1.15-rc.1), AI Verified sequence 22 |
-| 2.4.1A8 | 5.1.16 | Protection | Runtime reliability, performance and recovery | 2.4.1A7 | Not started |
+| 2.4.1A8 | 5.1.16 | Protection | Runtime reliability, performance and recovery | 2.4.1A7 | Authorized, implementation in progress |
 | 2.4.1A9 | 5.1.17 | Protection | Offline Help Center foundation | 2.4.1A8 | Not started |
 | 2.4.1A10 | 5.1.18 | Protection | Complete application documentation | 2.4.1A9 | Not started |
 | 2.4.1A11 | 5.1.19 | Protection | Complete protection system and mandatory enforcement (pause before 2.4.2) | 2.4.1A10 | Not started |

@@ -12,6 +12,8 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
@@ -68,6 +70,9 @@ public class PlanadayAlarmAudioService extends Service {
     public static final String EXTRA_OCCURRENCE = "occurrence";
     public static final String EXTRA_LOCAL_KEY = "local_key";
     public static final String EXTRA_SNOOZE_MIN = "snooze_min";
+    public static final String EXTRA_MAX_RING_MS = "max_ring_ms";
+    public static final String EXTRA_AUTO_SNOOZE_ON_EXPIRY = "auto_snooze_on_expiry";
+    public static final String EXTRA_PLANNER_REVISION = "planner_revision";
 
     /** Timing telemetry extras carried from PlanadayAlarmReceiver. */
     public static final String EXTRA_SCHEDULE_API = "schedule_api";
@@ -97,6 +102,8 @@ public class PlanadayAlarmAudioService extends Service {
     private boolean coordinatedWithMusic = false;
     private boolean autoResumeMusic = true;
     private Notification activeNotification = null;
+    private final Handler deadlineHandler = new Handler(Looper.getMainLooper());
+    private Runnable deadlineTask;
 
     public static String getActiveAlertId() {
         return activeAlertId;
@@ -267,6 +274,17 @@ public class PlanadayAlarmAudioService extends Service {
         String soundSource = activePlayer.start(customB64, customExt);
         long audioStartWallMs = System.currentTimeMillis();
         long audioStartElapsedMs = SystemClock.elapsedRealtime();
+        long maxRingMs = intent.getLongExtra(EXTRA_MAX_RING_MS, 0L);
+        String deliveryRevision = revision != null ? revision : intent.getStringExtra(EXTRA_PLANNER_REVISION);
+        String localKey = intent.getStringExtra(EXTRA_LOCAL_KEY);
+        if (deliveryRevision != null && occurrence > 0L) {
+            PlanadayAlarmScheduler.confirmDelivery(this, alertId, deliveryRevision, occurrence);
+        }
+        if (deliveryRevision != null && !PlanadayAlarmLedger.KIND_TIMER.equals(kind) && maxRingMs > 0L && maxRingMs <= 3_600_000L) {
+            keepAwakeUntilDeadline(maxRingMs);
+            scheduleRingingDeadline(alertId, deliveryRevision, kind, occurrence, localKey, audioStartElapsedMs + maxRingMs,
+                    intent.getBooleanExtra(EXTRA_AUTO_SNOOZE_ON_EXPIRY, false));
+        }
 
         if (receiverWallMs > 0L && receiverElapsedMs > 0L && occurrence > 0L) {
             PlanadayAlarmLedger.TimingSample sample = new PlanadayAlarmLedger.TimingSample();
@@ -304,6 +322,27 @@ public class PlanadayAlarmAudioService extends Service {
         }
 
         return START_NOT_STICKY;
+    }
+
+    private void keepAwakeUntilDeadline(long durationMs) {
+        if (cpuWakeLock == null) return;
+        try { cpuWakeLock.acquire(durationMs + 2_000L); } catch (RuntimeException ignored) { /* bounded fallback */ }
+    }
+
+    private void scheduleRingingDeadline(String alarmId, String revision, String kind, long atMs, String localKey, long deadlineMs, boolean autoSnooze) {
+        deadlineTask = new Runnable() {
+            @Override public void run() {
+                if (this != deadlineTask || !alarmId.equals(activeAlertId) || atMs != activeOccurrence) return;
+                long remaining = deadlineMs - SystemClock.elapsedRealtime();
+                if (remaining > 0) {
+                    deadlineHandler.postDelayed(this, remaining);
+                    return;
+                }
+                stopPlaybackAndSelf();
+                PlanadayAlarmScheduler.missed(PlanadayAlarmAudioService.this, alarmId, revision, kind, atMs, localKey, true, autoSnooze);
+            }
+        };
+        deadlineHandler.postDelayed(deadlineTask, Math.max(0L, deadlineMs - SystemClock.elapsedRealtime()));
     }
 
     private static String nonNull(@Nullable String value) {
@@ -490,6 +529,8 @@ public class PlanadayAlarmAudioService extends Service {
     }
 
     private void stopCurrentMediaOnly() {
+        if (deadlineTask != null) deadlineHandler.removeCallbacks(deadlineTask);
+        deadlineTask = null;
         if (activePlayer != null) {
             activePlayer.stop();
             activePlayer = null;

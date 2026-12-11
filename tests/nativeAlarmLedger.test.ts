@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 const hasJdk = spawnSync('javac', ['-version']).status === 0 && spawnSync('java', ['-version']).status === 0;
 
 describe('native alarm ledger', () => {
-  it.skipIf(!hasJdk)('keeps deleted alarms silent and valid alarms armed', { timeout: 60_000 }, () => {
+  it.skipIf(!hasJdk)('keeps deleted alarms silent and valid alarms armed [contract:alarm.ringing.lifecycle:native]', { timeout: 60_000 }, () => {
     const out = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-ledger-classes-'));
     try {
       execFileSync('javac', ['-encoding', 'UTF-8', '-d', out, path.resolve('android-native/PlanadayAlarmLedger.java'),

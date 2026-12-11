@@ -13,6 +13,12 @@ import type { PresentationModeId } from '../presentationMode';
 import type { LayoutModuleId } from '../layout/layoutModules';
 import type { SettingsTabId } from '../settingsCategories';
 import type { CenterCategoryId } from './settingsCenterCategories';
+import { ALARM_RING_MINUTES, isAlarmRingMinutes } from '../../../server/alarmOccurrenceState.js';
+
+export const ALARM_RING_DURATION_OPTIONS = ALARM_RING_MINUTES.map(minutes => ({
+  value: minutes,
+  label: minutes === 0 ? 'Until dismissed' : minutes === 1 ? '1 minute' : `${minutes} minutes`,
+}));
 
 /** Where a setting's value applies. Matches existing behavior; nothing here changes how a value is stored. */
 export type SettingScope =
@@ -353,6 +359,22 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   mp('time_suite.alarm.profile', 'time_suite', 'defaultAlarmProfile', 'Default alarm style', 'How insistent new alarms are.', select(['gentle', 'Gentle'], ['persistent', 'Persistent'], ['urgent', 'Urgent']), ['alarm', 'profile', 'default alarm sound'], { inPanel: 'time_suite' }),
   mp('time_suite.alarm.ramp', 'time_suite', 'defaultAlarmRampSec', 'Volume ramp', 'Seconds an alarm takes to reach full volume.', num(0, 120, 5, 's'), ['alarm volume', 'ramp', 'fade in', 'default alarm volume'], { inPanel: 'time_suite' }),
   mp('time_suite.alarm.countdown', 'time_suite', 'showNextAlarmCountdown', 'Next alarm countdown', 'Show the time until the next alarm.', toggle, ['next alarm', 'countdown'], { inPanel: 'time_suite' }),
+  {
+    id: 'time_suite.alarm.ringingLimit', binding: ['settings.notificationPrefs.alarmMaxRingMinutes'], module: 'time_suite', category: 'module_settings', label: 'Maximum alarm ringing duration',
+    description: 'How long an alarm can ring before it is marked missed. Individual alarms can override this setting.',
+    control: { kind: 'select', options: ALARM_RING_DURATION_OPTIONS }, scope: 'installation', localExposure: false, placements: [], inPanel: 'time_suite',
+    keywords: ['alarm', 'ringing', 'duration', 'missed'],
+    read: settings => settings.notificationPrefs?.alarmMaxRingMinutes ?? 0,
+    write: (value, settings) => isAlarmRingMinutes(value) ? { settings: { notificationPrefs: { ...settings.notificationPrefs, alarmMaxRingMinutes: value } } } : {},
+  },
+  {
+    id: 'time_suite.alarm.autoSnoozeOnExpiry', binding: ['settings.notificationPrefs.alarmAutoSnoozeOnExpiry'], module: 'time_suite', category: 'module_settings', label: 'Snooze once after the ringing limit',
+    description: 'Use the alarm’s snooze duration for one additional ring after it is marked missed.',
+    control: toggle, scope: 'installation', localExposure: false, placements: [], inPanel: 'time_suite',
+    keywords: ['alarm', 'snooze', 'missed'],
+    read: settings => settings.notificationPrefs?.alarmAutoSnoozeOnExpiry === true,
+    write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, alarmAutoSnoozeOnExpiry: value === true } } }),
+  },
   {
     id: 'time_suite.alarm.upcomingOverview', binding: ['settings.notificationPrefs.persistentUpcomingAlarmNotification'], module: 'time_suite', category: 'module_settings', label: 'Upcoming alarms notification',
     description: 'Silent rolling overview of alarms inside the configured window (grouped with Skip this one on Android).',

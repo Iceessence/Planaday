@@ -9,6 +9,7 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 | `actions.safeExecution` | app | Implemented | 5.1.5 | 5.1.7 (r2) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
 | `alarms.pins` | time_suite | Implemented | 5.1.8 | 5.1.8 (r1) | record control | record control | record control | record control | record control | future dependency | future dependency |
 | `alarms.ringing.backProtection` | time_suite | Implemented and verified | 5.1.2 | 5.1.10 (r2) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
+| `alarms.ringingRecovery` | time_suite | Implemented | 5.1.16 | 5.1.16 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `alarms.schedule` | time_suite | Implemented and verified | baseline | 5.1.10 (r4) | primary action | primary action | primary action | primary action | primary action | future dependency | future dependency |
 | `alarms.schedule.daylightSaving` | time_suite | Implemented | 5.1.10 | 5.1.10 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `alarms.skipOccurrence` | time_suite | Implemented | 5.1.6 | 5.1.6 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
@@ -120,6 +121,39 @@ The ringing alarm dialog stays open on Back until the person dismisses or snooze
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
+### `alarms.ringingRecovery` — Ringing limit and missed alarms
+
+Choose how long an alarm may ring and review missed occurrences from the Alarms screen.
+
+- **Owner:** time_suite; part of `alarms.schedule`
+- **Status:** Implemented
+- **Classification:** persistent configuration, record editing, background operation, secondary action; integration review 5.1.16 (owner review not required)
+- **Platforms:** Android full, Windows full, browser partial. Android also records native background outcomes. Browser notification permissions and operating system scheduling remain separate.
+- **Depends on:** `alarms.schedule` (requires)
+- **Actions:** `time.missedAlarms`
+- **Settings:** `time_suite.alarm.ringingLimit`, `time_suite.alarm.autoSnoozeOnExpiry`
+- **Preferences:** `device.alarmDelivery`
+- **Navigation:** `alarms`, `settings`
+- **Records:** alarm (ringingLimitV1, missedOccurrencesV1)
+- **Context:** records belong to the current workspace; preferences stay on this device
+- **Offline:** full; **sync:** synced; **visibility:** optional
+- **Capabilities:** `limit` The global ringing limit has an optional per-alarm override and defaults to until dismissed. `expiry` One elapsed deadline ends each limited ring. `duplicate` A repeated delivery on the same device cannot ring the same occurrence twice. `missed` A missed occurrence has its own history entry and repeating schedules continue. `recovery` An eligible overdue alarm is recorded when the planner recovers its schedule. `legacy` An edit from an older client preserves the alarm limits and history already known to the current sync server.
+- **Accessibility:** `historyControls` Missed history has a heading, occurrence times and named actions that open the alarm.
+- **Behavioral contracts:** `alarm.ringing.lifecycle` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Legacy alarms inherit the global default. Additive fields retain format compatibility and unknown fields are preserved.
+- **Documentation:** `docs/development-program/RUNTIME_RELIABILITY.md`
+- **Verification:** `tests/alarmRuntime241A8.test.ts`, `tests/alarmRingingSettings241A8.test.tsx`, `tests/nativeAlarmLedger.test.ts`; audit audit:alarms; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | nested destination | Clock & Alarms → Alarms → Missed, or Settings Center. Clock & Alarms must be enabled. | — |
+| advanced | nested destination | Clock & Alarms → Alarms → Missed, or Settings Center. | — |
+| phone | nested destination | Alarms → Missed, or Settings Center. | — |
+| game_menu | nested destination | Clock & Alarms tile → Alarms → Missed, or Settings Center. | — |
+| computer | nested destination | Clock & Alarms → Alarms → Missed, or Settings Center. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
 ### `alarms.schedule` — Alarm schedule
 
 Alarms ring at their wall-clock time on their days, once or repeating.
@@ -131,7 +165,7 @@ Alarms ring at their wall-clock time on their days, once or repeating.
 - **Actions:** `time.createAlarm`
 - **Settings:** `time_suite.alarm.snooze`, `time_suite.alarm.profile`, `time_suite.alarm.ramp`, `time_suite.alarm.countdown`, `time_suite.notifications`
 - **Widgets:** `next_alarm`
-- **Sub-features:** `alarms.pins`, `alarms.ringing.backProtection`, `alarms.schedule.daylightSaving`, `alarms.skipOccurrence`
+- **Sub-features:** `alarms.pins`, `alarms.ringing.backProtection`, `alarms.ringingRecovery`, `alarms.schedule.daylightSaving`, `alarms.skipOccurrence`
 - **Navigation:** `alarms`
 - **Records:** alarm (time, enabled, scheduleType, repeatDays, scheduleDate, skipNext)
 - **Permissions:** android.permission.SCHEDULE_EXACT_ALARM, android.permission.USE_FULL_SCREEN_INTENT, android.permission.POST_NOTIFICATIONS
@@ -806,6 +840,7 @@ Every registered action, with the feature that owns it. Every placement runs the
 | `tasks.openToday` — Tasks due today | tasks | not yet registered | opening the view | none | safe | — | yes | header, primaryToolbar, secondaryToolbar, fab, overflowMenu, quickActions, dashboard, sidebar, contextMenu | all |
 | `thoughts.capture` — Capture a thought | thoughts | not yet registered | its module | none | reversible | — | yes | fab, header, primaryToolbar, quickActions, overflowMenu, dashboard | all |
 | `time.createAlarm` — New alarm | time_suite | `alarms.schedule` | its module | none | reversible | — | yes | fab, header, primaryToolbar, quickActions, overflowMenu, dashboard | all |
+| `time.missedAlarms` — Missed alarms | time_suite | `alarms.ringingRecovery` | its module | none | safe | — | yes | header, primaryToolbar, secondaryToolbar, fab, overflowMenu, quickActions, dashboard, sidebar, contextMenu | all |
 | `time.pinnedAlarms` — Pinned alarms | time_suite | `alarms.pins` | its module | none | safe | — | yes | header, primaryToolbar, secondaryToolbar, fab, overflowMenu, quickActions, dashboard, sidebar, contextMenu | all |
 | `time.startTimer` — Start a timer | time_suite | `time.timers` | its module | none | reversible | — | yes | fab, header, primaryToolbar, quickActions, overflowMenu, dashboard | all |
 | `time.stopwatch` — Stopwatch | time_suite | not yet registered | opening the view | none | safe | — | yes | header, primaryToolbar, secondaryToolbar, fab, overflowMenu, quickActions, dashboard, sidebar, contextMenu | all |

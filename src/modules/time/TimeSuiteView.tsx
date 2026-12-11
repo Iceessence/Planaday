@@ -46,6 +46,7 @@ import {
   normalizeAlarmPayload,
   normalizeUpcomingAlarmWindowHours,
 } from '../../core/alarmSchedule';
+import { mergeMissedAlarmOccurrences, readAlarmRingingLimit } from '../../../server/alarmOccurrenceState.js';
 import {
   checkNativeExactAlarmStatus,
   detectRuntimePlatform,
@@ -238,7 +239,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     openedFingerprint: null,
   }));
   const [menuAlarmId, setMenuAlarmId] = useState<string | null>(null);
-  const [alarmSubView, setAlarmSubView] = useState<'all' | 'upcoming'>(() => {
+  const [alarmSubView, setAlarmSubView] = useState<'all' | 'upcoming' | 'missed'>(() => {
     if (typeof window === 'undefined') return 'all';
     if (window.location.hash.includes('section=upcoming')) return 'upcoming';
     try {
@@ -258,12 +259,20 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       setTab('alarms');
       setAlarmSubView('upcoming');
     };
-    const pendingReq = takePendingActionRequest((id) => id === 'time.upcomingAlarms' || id === 'time.pinnedAlarms');
-    if (pendingReq?.id === 'time.pinnedAlarms') requestAlarmOpen({ kind: 'pinned' });
+    const pendingReq = takePendingActionRequest((id) => id === 'time.upcomingAlarms' || id === 'time.pinnedAlarms' || id === 'time.missedAlarms');
+    if (pendingReq?.id === 'time.missedAlarms') {
+      setTab('alarms');
+      setAlarmSubView('missed');
+    } else if (pendingReq?.id === 'time.pinnedAlarms') requestAlarmOpen({ kind: 'pinned' });
     else if (pendingReq) consumeUpcoming();
     const unsubAction = subscribeActionRequests((req) => {
       if (req.id === 'time.upcomingAlarms') {
         consumeUpcoming();
+        return true;
+      }
+      if (req.id === 'time.missedAlarms') {
+        setTab('alarms');
+        setAlarmSubView('missed');
         return true;
       }
       if (req.id === 'time.pinnedAlarms') {
@@ -368,6 +377,9 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
 
   const timeLedger = useLiveQuery(() => db.timeLedger.orderBy('startedAt').reverse().filter(entry => entry.workspaceId === settings.activeWorkspaceId).limit(40).toArray(), [settings.activeWorkspaceId]) ?? [];
   const alarms = useMemo(() => records.filter((r) => r.type === 'alarm'), [records]);
+  const missedAlarms = useMemo(() => alarms.flatMap(alarm =>
+    mergeMissedAlarmOccurrences(alarm.payload.missedOccurrencesV1).map(occurrence => ({ alarm, occurrence })))
+    .sort((a, b) => b.occurrence.atMs - a.occurrence.atMs), [alarms]);
 
   const filteredSortedAlarms = useMemo(() => {
     const q = alarmSearch.trim().toLowerCase();
@@ -513,6 +525,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
 
   const handleSaveAlarm = async (draft: AlarmDraft, editingId: string | null) => {
     const title = draft.title.trim() || 'Alarm';
+    const maxRingMinutes = draft.maxRingMinutes ?? null;
     const payload = {
       time: draft.time,
       profile: draft.profile.trim() || 'Workday',
@@ -536,6 +549,10 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       await updateRecord(editingId, (c) => {
         const prevRaw = (c.payload ?? {}) as Record<string, unknown>;
         const nextRaw: Record<string, unknown> = { ...prevRaw, ...payload };
+        const previousLimit = readAlarmRingingLimit(prevRaw.ringingLimitV1);
+        if ((previousLimit?.minutes ?? null) !== maxRingMinutes) {
+          nextRaw.ringingLimitV1 = { minutes: maxRingMinutes, changedAtMs: Math.max(Date.now(), (previousLimit?.changedAtMs ?? 0) + 1) };
+        }
         if (alarmScheduleRevision(prevRaw) !== alarmScheduleRevision(nextRaw)) {
           delete nextRaw.skippedOccurrences;
           delete nextRaw.unskippedOccurrences;
@@ -545,7 +562,10 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       await setAlarmPins(editingId, { notification: draft.pinNotification, topBar: draft.pinTopBar });
       pushToast(`Updated alarm "${title}" (${draft.time})`);
     } else {
-      const created = await createRecord('alarm', title, payload);
+      const created = await createRecord('alarm', title, {
+        ...payload,
+        ...(maxRingMinutes !== null && { ringingLimitV1: { minutes: maxRingMinutes, changedAtMs: Date.now() } }),
+      });
       if (draft.pinNotification || draft.pinTopBar) {
         await setAlarmPins(created.id, { notification: draft.pinNotification, topBar: draft.pinTopBar });
       }
@@ -958,6 +978,13 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 <Clock size={14} aria-hidden="true" /> Upcoming (next {upcomingWindowHours}h)
                 {activeUpcomingOccurrences.length > 0 ? ` · ${activeUpcomingOccurrences.length}` : ''}
               </button>
+              {(missedAlarms.length > 0 || alarmSubView === 'missed') && (
+                <button type="button" aria-pressed={alarmSubView === 'missed'} data-action="time.missedAlarms"
+                  className={`dp-btn dp-btn-sm ${alarmSubView === 'missed' ? 'dp-btn-primary' : ''}`}
+                  onClick={() => setAlarmSubView('missed')}>
+                  Missed ({missedAlarms.length})
+                </button>
+              )}
             </div>
             {alarmSubView === 'upcoming' && (
               <button
@@ -1016,7 +1043,27 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
           )}
 
           {/* Dedicated Upcoming Alarms management interface (deep-linked from Android notification tap) */}
-          {alarmSubView === 'upcoming' ? (
+          {alarmSubView === 'missed' ? (
+            <section className="dp-stack" aria-labelledby="dp-missed-alarms-heading">
+              <h3 id="dp-missed-alarms-heading">Missed alarms</h3>
+              {missedAlarms.length === 0 && <p className="dp-muted">No missed occurrences in this view.</p>}
+              {missedAlarms.map(({ alarm, occurrence }) => (
+                <div className="dp-card dp-between" key={JSON.stringify([alarm.id, occurrence.key, occurrence.atMs])} style={{ padding: 12, flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <strong>{alarm.title}</strong>
+                    <div className="dp-muted">
+                      <time dateTime={new Date(occurrence.atMs).toISOString()}>{new Date(occurrence.atMs).toLocaleString()}</time>
+                      {' · '}{occurrence.reason === 'duration_expired' ? 'Ringing limit reached'
+                        : occurrence.reason === 'interrupted' ? 'Ringing interrupted' : 'Could not ring on time'}
+                    </div>
+                  </div>
+                  <button type="button" className="dp-btn dp-btn-sm" aria-label={`View alarm: ${alarm.title}`} onClick={() => openEditAlarm(alarm)}>
+                    View alarm
+                  </button>
+                </div>
+              ))}
+            </section>
+          ) : alarmSubView === 'upcoming' ? (
             <div className="dp-stack" style={{ gap: 10 }} data-testid="upcoming-alarms-panel" role="region" aria-label={`Upcoming alarms in the next ${upcomingWindowHours} hours`}>
               <div className="dp-card dp-stack" style={{ padding: '12px 14px', gap: 6 }}>
                 <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>

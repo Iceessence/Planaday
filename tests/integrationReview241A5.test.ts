@@ -47,8 +47,9 @@ describe('feature integration review (2.4.1A5 Checkpoint AE)', () => {
   it('computes the capability manifest’s revision, so unchanged features are not counted as changed', () => {
     const baseline = baselineRevisions(ROOT);
     expect(baseline).not.toBeNull();
-    expect(changedFeatures(FEATURE_REGISTRY, baseline!).size).toBe(0);
-    expect(integrationReviewProblems(FEATURE_REGISTRY, { changed: new Set(), version: '5.1.13', designContracts: CONTRACTS })).toEqual([]);
+    const changed = changedFeatures(FEATURE_REGISTRY, baseline!);
+    expect(changed).toEqual(new Set(baseline!.version === '5.1.15' ? ['alarms.ringingRecovery'] : []));
+    expect(integrationReviewProblems(FEATURE_REGISTRY, { changed, version: '5.1.16', designContracts: CONTRACTS })).toEqual([]);
   });
 
   it('compares the full revisions from a published design-contract baseline', async () => {

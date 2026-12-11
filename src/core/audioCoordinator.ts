@@ -88,6 +88,7 @@ interface PlanadayAlarmAudioNativePlugin {
     musicPolicy: AlarmMusicInteractionPolicy;
     duckLevel: number;
     autoResume: boolean;
+    delivery?: AlarmLoopDelivery;
   }): Promise<{ ok: boolean }>;
   stopAlarm(opts?: { alertId?: string }): Promise<{ ok: boolean }>;
   playOnce(opts: {
@@ -117,9 +118,17 @@ interface PlanadayAlarmAudioNativePlugin {
   ): Promise<{ remove: () => Promise<void> }> | { remove: () => void };
 }
 
+interface AlarmLoopDelivery {
+  key: string;
+  atMs: number;
+  revision: string;
+  maxRingMs: number;
+  autoSnooze: boolean;
+}
+
 export interface NativeAlarmEvent {
   alertId: string;
-  action: 'dismiss' | 'snooze' | 'fired' | 'skip_occurrence' | 'open_upcoming' | 'open_route' | 'unpin_notification';
+  action: 'dismiss' | 'snooze' | 'fired' | 'missed' | 'skip_occurrence' | 'open_upcoming' | 'open_route' | 'unpin_notification';
   timestampMs?: number;
   handled?: boolean;
   localKey?: string;
@@ -279,7 +288,8 @@ class CoordinatedAudioManager {
     rampSec?: number;
     vibrate?: boolean;
     prefs?: Partial<NotificationPreferences>;
-  }): Promise<{ usedNative: boolean; stream: AndroidAudioStreamCategory }> {
+    delivery?: AlarmLoopDelivery;
+  }): Promise<{ usedNative: boolean; stream: AndroidAudioStreamCategory; started: boolean }> {
     const routing = { ...DEFAULT_AUDIO_ROUTING_PREFS, ...(opts.prefs?.audioRouting ?? {}) };
     const stream = resolveAudioStreamForCategory(opts.category, routing);
     const soundId = opts.soundId && opts.soundId !== 'default' ? opts.soundId : 'sunrise_harp';
@@ -288,7 +298,7 @@ class CoordinatedAudioManager {
     const rampSec = alarmRampSeconds(opts.rampSec, 15);
 
     const native = getNativeAlarmAudioPlugin();
-    if (this.activeLoopId === opts.alertId) return { usedNative: Boolean(native), stream };
+    if (this.activeLoopId === opts.alertId) return { usedNative: Boolean(native), stream, started: true };
     this.stopAlarmPreview();
     this.activeLoopId = opts.alertId;
     if (relVol > 0) this.beginMusicCoordination(opts.alertId, routing.alarmMusicPolicy, routing.duckLevelPct, routing.autoResumeMusicAfterAlert);
@@ -299,8 +309,8 @@ class CoordinatedAudioManager {
         if (custom.base64 && native.cacheCustomAlarmSound) {
           await native.cacheCustomAlarmSound({ soundId, base64: custom.base64, ext: custom.ext }).catch(() => undefined);
         }
-        if (this.activeLoopId !== opts.alertId) return { usedNative: false, stream };
-        await native.startAlarm({
+        if (this.activeLoopId !== opts.alertId) return { usedNative: false, stream, started: false };
+        const result = await native.startAlarm({
           alertId: opts.alertId,
           title: opts.title,
           body: opts.body,
@@ -316,16 +326,22 @@ class CoordinatedAudioManager {
           musicPolicy: routing.alarmMusicPolicy,
           duckLevel: Math.max(0.05, Math.min(0.8, routing.duckLevelPct / 100)),
           autoResume: routing.autoResumeMusicAfterAlert,
+          delivery: opts.delivery,
         });
-        return { usedNative: true, stream };
+        return { usedNative: true, stream, started: result.ok };
       } catch {
         await this.stopAlertLoop(opts.alertId);
-        return { usedNative: false, stream };
+        return { usedNative: false, stream, started: false };
       }
     }
 
-    void audioEngine.startAlarmLoop(soundId, relVol, rampSec);
-    return { usedNative: false, stream };
+    try {
+      await audioEngine.startAlarmLoop(soundId, relVol, rampSec);
+      return { usedNative: false, stream, started: this.activeLoopId === opts.alertId };
+    } catch {
+      if (this.activeLoopId === opts.alertId) await this.stopAlertLoop(opts.alertId);
+      return { usedNative: false, stream, started: false };
+    }
   }
 
   public async stopAlertLoop(alertId?: string): Promise<void> {

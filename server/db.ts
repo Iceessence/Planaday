@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { StartupConfigurationError } from './runtimeStorage.js';
+import { mergeAlarmOccurrenceFields } from './alarmOccurrenceState.js';
 
 import type { IncomingOp, ServerLifeRecord } from './syncValidation.js';
 export { validateIncomingSyncPayload, type IncomingOp, type ServerLifeRecord } from './syncValidation.js';
@@ -374,6 +375,12 @@ export class SyncDatabase {
           rev: nextRev,
           deviceId,
         };
+        if (stored.type === 'alarm') {
+          const previous = existing ? JSON.parse(existing.json_data) as ServerLifeRecord : undefined;
+          const before = (previous?.type === 'alarm' ? previous.payload ?? {} : {}) as Record<string, unknown>;
+          const after = (stored.payload ?? {}) as Record<string, unknown>;
+          stored.payload = { ...after, ...mergeAlarmOccurrenceFields(before, after) };
+        }
 
         upsertRec.run(
           stored.id,

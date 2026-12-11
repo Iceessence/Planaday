@@ -1,3 +1,5 @@
+import { isMissedAlarmOccurrence, readAlarmRingingLimit } from './alarmOccurrenceState.js';
+
 // Canonical validation of /api/sync/push payloads (moved from db.ts in Prompt 2.0 so the client can hold back an
 // operation the server would refuse instead of letting it block the whole batch). It has no Node imports, so the
 // browser bundle and the server use the same rules. Changing a rule here changes both.
@@ -192,6 +194,11 @@ export function validateIncomingSyncPayload(body: unknown): SyncValidationResult
         }
         if (alarmPayload.unskippedOccurrences !== undefined && !Array.isArray(alarmPayload.unskippedOccurrences)) {
           return { ok: false, code: 'INVALID_RECORD', error: `Alarm "${id}" unskippedOccurrences must be an array.` };
+        }
+        if ((alarmPayload.ringingLimitV1 !== undefined && !readAlarmRingingLimit(alarmPayload.ringingLimitV1)) ||
+            (alarmPayload.missedOccurrencesV1 !== undefined && (!Array.isArray(alarmPayload.missedOccurrencesV1) ||
+              alarmPayload.missedOccurrencesV1.length > 64 || !alarmPayload.missedOccurrencesV1.every(isMissedAlarmOccurrence)))) {
+          return { ok: false, code: 'INVALID_RECORD', error: `Alarm "${id}" has invalid occurrence state.` };
         }
       }
       validatedRecord = {

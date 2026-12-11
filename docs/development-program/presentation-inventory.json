@@ -5,7 +5,7 @@
  "totals": {
   "form": 140,
   "tab": 130,
-  "action": 62,
+  "action": 66,
   "sheet": 57,
   "confirm": 7,
   "menu": 5,
@@ -147,6 +147,13 @@
      "kind": "action",
      "component": "action",
      "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/action:time.missedAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.missedAlarms",
      "file": "src/modules/time/TimeSuiteView.tsx"
     },
     {
@@ -618,6 +625,13 @@
      "kind": "action",
      "component": "action",
      "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/action:time.missedAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.missedAlarms",
      "file": "src/modules/time/TimeSuiteView.tsx"
     },
     {
@@ -3215,6 +3229,13 @@
      "file": "src/modules/time/TimeSuiteView.tsx"
     },
     {
+     "id": "stopwatch/action:time.missedAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.missedAlarms",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
      "id": "stopwatch/action:time.pinnedAlarms",
      "kind": "action",
      "component": "action",
@@ -3439,6 +3460,13 @@
      "kind": "action",
      "component": "action",
      "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/action:time.missedAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.missedAlarms",
      "file": "src/modules/time/TimeSuiteView.tsx"
     },
     {

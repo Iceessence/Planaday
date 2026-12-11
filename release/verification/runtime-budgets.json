@@ -1,0 +1,11 @@
+{
+ "format": 1,
+ "foundation": { "version": "5.1.7", "javascriptBytes": 5649500, "cssBytes": 143855, "eagerBytes": 3825803 },
+ "predecessor": { "version": "5.1.15", "javascriptBytes": 5855325, "cssBytes": 149603, "eagerBytes": 3963700 },
+ "maximum": { "javascriptBytes": 5955325, "cssBytes": 152603, "eagerBytes": 4043700 },
+ "rationale": {
+  "measurement": "Uncompressed production APK web files. Count all JavaScript and CSS, with eager code counted separately from lazy chunks.",
+  "limits": "Allow at most 100,000 extra JavaScript bytes, 3,000 CSS bytes and 80,000 eager bytes from the measured predecessor. Limits protect cumulative footprint and never roll forward automatically.",
+  "timing": "Compare multiple runs against exact published 5.1.7 and 5.1.15 artifacts on the same host. Review timing and resource variance independently of deterministic footprint thresholds."
+ }
+}

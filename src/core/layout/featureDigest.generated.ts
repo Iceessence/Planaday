@@ -295,6 +295,67 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     }
   },
   {
+    "id": "alarms.ringingRecovery",
+    "title": "Ringing limit and missed alarms",
+    "summary": "Choose how long an alarm may ring and review missed occurrences from the Alarms screen.",
+    "owner": "time_suite",
+    "status": "implemented",
+    "statusLabel": "Implemented",
+    "delivered": true,
+    "visibility": "optional",
+    "platforms": {
+      "android": "full",
+      "windows": "full",
+      "web": "partial"
+    },
+    "platformNote": "Android also records native background outcomes. Browser notification permissions and operating system scheduling remain separate.",
+    "record": false,
+    "surfaces": [],
+    "capabilities": [
+      "The global ringing limit has an optional per-alarm override and defaults to until dismissed.",
+      "One elapsed deadline ends each limited ring.",
+      "A repeated delivery on the same device cannot ring the same occurrence twice.",
+      "A missed occurrence has its own history entry and repeating schedules continue.",
+      "An eligible overdue alarm is recorded when the planner recovers its schedule.",
+      "An edit from an older client preserves the alarm limits and history already known to the current sync server."
+    ],
+    "presentations": {
+      "simple": {
+        "kind": "nested_destination",
+        "where": "Clock & Alarms → Alarms → Missed, or Settings Center.",
+        "condition": "Clock & Alarms must be enabled."
+      },
+      "advanced": {
+        "kind": "nested_destination",
+        "where": "Clock & Alarms → Alarms → Missed, or Settings Center."
+      },
+      "phone": {
+        "kind": "nested_destination",
+        "where": "Alarms → Missed, or Settings Center."
+      },
+      "game_menu": {
+        "kind": "nested_destination",
+        "where": "Clock & Alarms tile → Alarms → Missed, or Settings Center."
+      },
+      "computer": {
+        "kind": "nested_destination",
+        "where": "Clock & Alarms → Alarms → Missed, or Settings Center."
+      },
+      "minimalist": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode.",
+        "dependsOn": "Prompt 2.5 (Minimalist)"
+      },
+      "custom": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Custom is a reserved mode; the Custom Layout Editor will place this feature as a component.",
+        "dependsOn": "Prompt 2.6 (Custom Layout Editor)"
+      }
+    }
+  },
+  {
     "id": "alarms.pins",
     "title": "Pinned alarms and the Time Suite bar",
     "summary": "Pin an alarm to the Android notification shade, to Planaday’s Time Suite bar, to both or to neither.",

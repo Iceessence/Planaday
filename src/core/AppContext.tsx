@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   createDefaultSettings,
@@ -100,7 +100,12 @@ import {
 import { audioCoordinator, type PlanadayAudioCategory } from './audioCoordinator';
 import { parseAlarmRoute, requestAlarmOpen } from './alarmPins';
 import { alarmVolumePercent } from './alarmVolume';
+import { ALARM_LATE_GRACE_MS, alarmRingingLimitMs } from '../../server/alarmOccurrenceState.js';
+import { claimLocalAlarm, confirmLocalAlarmDelivery, holdAlarmDelivery, persistMissedAlarm, queueLocalAlarmSnooze, recoverOverdueAlarms, settleLocalAlarmDelivery, type AlarmOccurrenceRef } from './alarmRuntime';
+import { startAlarmDeadline } from './alarmDeadline';
 import {
+  alarmOccurrenceKey,
+  alarmScheduleRevision,
   computeMonotonicCountdownRemainingMs,
   computeUpcomingAlarmsInWindow,
   doesAlarmMatchMoment,
@@ -832,7 +837,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const activeAlarms = useStableRecordSlice(rawActiveAlarms);
 
   // Every stored alarm of this account. The visible workspace, profile or view scope does not decide what may ring.
-  const storedAlarmRows = useLiveQuery(() => db.records.where('type').equals('alarm').toArray(), []) ?? EMPTY_RECORDS;
+  const loadedAlarmRows = useLiveQuery(() => db.records.where('type').equals('alarm').toArray(), []);
+  const storedAlarmRows = loadedAlarmRows ?? EMPTY_RECORDS;
   const alarmPartition = useMemo(() => partitionRenderableRecords(storedAlarmRows), [storedAlarmRows]);
   const storedAlarms = useStableRecordSlice(alarmPartition.usable);
   const rawRunnableAlarms = useMemo(
@@ -913,12 +919,110 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }, [stableActiveTimerRecords]);
 
   const previewRingRef = React.useRef(false);
+  const localSnoozesInFlight = useRef(new Set<string>());
+  const lastLocalAlarmTick = useRef<number | undefined>(undefined);
+  const localRing = useRef<{ alarmId: string; occurrence?: AlarmOccurrenceRef; release?: () => void } | null>(null);
+  const ringDeadline = useRef<{ alarmId: string; cancel: () => void } | null>(null);
+  const clearRingDeadline = useCallback((alarmId?: string) => {
+    if (!ringDeadline.current || (alarmId && ringDeadline.current.alarmId !== alarmId)) return;
+    ringDeadline.current.cancel();
+    ringDeadline.current = null;
+  }, []);
+  useEffect(() => () => {
+    const active = localRing.current;
+    localRing.current = null;
+    clearRingDeadline();
+    active?.release?.();
+    if (active && !hasNativeAlarmLedger()) void audioCoordinator.stopAlertLoop(active.alarmId);
+  }, [clearRingDeadline]);
+
+  const settleRing = useCallback((alarmId?: string) => {
+    const active = localRing.current;
+    if (!active || (alarmId && active.alarmId !== alarmId)) return;
+    localRing.current = null;
+    if (active.occurrence) {
+      void settleLocalAlarmDelivery(active.alarmId, active.occurrence).catch(() => undefined).finally(() => active.release?.());
+    } else active.release?.();
+  }, []);
+
+  const startLocalSnooze = useCallback(async (alarm: LifeRecord, atMs: number, revision: string) => {
+    if (await snoozeManagedAlarm(alarm.id, atMs)) return;
+    await queueLocalAlarmSnooze(alarm.id, atMs, revision);
+    setTrackedAlarmSnooze(alarm.id, atMs);
+  }, []);
+
   const ringAlarm = useCallback(
-    async (alarm: LifeRecord, preview: boolean) => {
-      const p = normalizeAlarmPayload(alarm.payload as Record<string, unknown>);
+    async (alarm: LifeRecord, preview: boolean, occurrence?: AlarmOccurrenceRef) => {
+      const payload = alarm.payload as Record<string, unknown>;
+      const p = normalizeAlarmPayload(payload);
       const vol01 = alarmVolumePercent(p.volume) / 100;
+      const previous = localRing.current;
+      if (previous?.alarmId === alarm.id && previous.occurrence?.key === occurrence?.key && previous.occurrence?.atMs === occurrence?.atMs) return;
+      const delivery: NonNullable<typeof localRing.current> = { alarmId: alarm.id, occurrence };
+      localRing.current = delivery;
+      clearRingDeadline();
+      if (previous) {
+        await audioCoordinator.stopAlertLoop(previous.alarmId);
+        if (previous.occurrence) {
+          void persistMissedAlarm(previous.alarmId, previous.occurrence, 'interrupted')
+            .then(() => settleLocalAlarmDelivery(previous.alarmId, previous.occurrence!))
+            .catch(() => undefined).finally(() => previous.release?.());
+        } else previous.release?.();
+        if (localRing.current !== delivery) return;
+      }
+      if (occurrence && !hasNativeAlarmLedger()) {
+        const release = await holdAlarmDelivery(alarm.id, occurrence.key);
+        if (!release || localRing.current !== delivery) {
+          release?.();
+          if (localRing.current === delivery) localRing.current = null;
+          return;
+        }
+        delivery.release = release;
+      }
       previewRingRef.current = preview;
       setRingingAlarm(alarm);
+      const limit = occurrence && !preview ? alarmRingingLimitMs(payload.ringingLimitV1, settings.notificationPrefs.alarmMaxRingMinutes) : 0;
+      let liveNotice: Notification | undefined;
+      let expired = false;
+      if (occurrence && limit > 0 && !hasNativeAlarmLedger()) {
+        const expiry = startAlarmDeadline(limit, () => {
+          if (localRing.current !== delivery) return;
+          expired = true;
+          localRing.current = null;
+          clearRingDeadline(alarm.id);
+          void audioCoordinator.stopAlertLoop(alarm.id);
+          if (typeof navigator !== 'undefined') navigator.vibrate?.(0);
+          setRingingAlarm(shown => shown?.id === alarm.id ? null : shown);
+          void (async () => {
+            const first = await persistMissedAlarm(alarm.id, occurrence, 'duration_expired');
+            await settleLocalAlarmDelivery(alarm.id, occurrence);
+            if (!first) return;
+            if (settings.notificationPrefs.osPushEnabled !== false && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              try {
+                const missed = new Notification('Missed alarm', { tag: `planaday:missed:${alarm.id}:${occurrence.key}`, silent: true });
+                missed.onclick = () => {
+                  window.focus();
+                  requestAlarmOpen({ kind: 'alarm', alarmId: alarm.id });
+                  setActiveView('alarms');
+                  missed.close();
+                };
+              } catch { /* the missed occurrence is already saved */ }
+            }
+            if (settings.notificationPrefs.alarmAutoSnoozeOnExpiry === true && p.maxSnoozes > 0 && !occurrence.key.startsWith('snooze:')) {
+              await startLocalSnooze(alarm, Date.now() + p.snoozeMin * 60_000, occurrence.revision);
+            }
+          })().catch(() => pushToast('Could not save the missed alarm.', { priority: 'alert' })).finally(() => delivery.release?.());
+        });
+        const cancel = () => {
+          expiry.cancel();
+          document.removeEventListener('visibilitychange', expiry.check);
+          window.removeEventListener('focus', expiry.check);
+          liveNotice?.close();
+        };
+        ringDeadline.current = { alarmId: alarm.id, cancel };
+        document.addEventListener('visibilitychange', expiry.check);
+        window.addEventListener('focus', expiry.check);
+      }
       if (!hasNativeAlarmLedger() && settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
           navigator.vibrate?.([400, 200, 400, 200, 400]);
@@ -932,12 +1036,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         Notification.permission === 'granted'
       ) {
         try {
-          new Notification(`⏰ ${alarm.title}`, { body: `Scheduled alarm at ${p.time} (${p.profile})`, icon: '/icons/icon.svg', silent: true });
+          liveNotice = new Notification(`⏰ ${alarm.title}`, { body: `Scheduled alarm at ${p.time} (${p.profile})`, icon: '/icons/icon.svg', silent: true });
         } catch {
           // fallback handled by modal + audio loop
         }
       }
-      await audioCoordinator.startAlertLoop({
+      const playback = await audioCoordinator.startAlertLoop({
         alertId: alarm.id,
         category: 'alarm',
         title: `⏰ ${alarm.title}`,
@@ -947,14 +1051,23 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         rampSec: p.volumeRampSec ?? 20,
         vibrate: settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false,
         prefs: settings.notificationPrefs,
+        delivery: occurrence && {
+          ...occurrence, maxRingMs: limit,
+          autoSnooze: settings.notificationPrefs.alarmAutoSnoozeOnExpiry === true && p.maxSnoozes > 0,
+        },
       });
+      if (localRing.current !== delivery) return;
+      if (occurrence && playback.started) await confirmLocalAlarmDelivery(alarm.id, occurrence, limit);
       // Starting the sound takes time. The alarm may have been deleted or switched off while it did.
-      if (!preview && !(await canAlarmRingNow(alarm.id))) {
+      if (expired || (!preview && !(await canAlarmRingNow(alarm.id)))) {
+        if (localRing.current !== delivery) return;
+        settleRing(alarm.id);
         await audioCoordinator.stopAlertLoop(alarm.id);
+        clearRingDeadline(alarm.id);
         setRingingAlarm((current) => (current?.id === alarm.id ? null : current));
       }
     },
-    [settings.notificationPrefs]
+    [clearRingDeadline, pushToast, settings.notificationPrefs, settleRing, startLocalSnooze]
   );
 
   // The Ring buttons in the planner are tests of the sound. They work for alarms that are off.
@@ -969,15 +1082,19 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     let current = true;
     void canAlarmRingNow(id).then((live) => {
       if (!current || live) return;
+      settleRing(id);
+      clearRingDeadline(id);
       void audioCoordinator.stopAlertLoop(id);
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(0);
       setRingingAlarm((shown) => (shown?.id === id ? null : shown));
     });
     return () => { current = false; };
-  }, [ringingAlarm, storedAlarms, openConflicts, settings.notificationsEnabled, settings.notificationPrefs]);
+  }, [clearRingDeadline, ringingAlarm, settleRing, storedAlarms, openConflicts, settings.notificationsEnabled, settings.notificationPrefs]);
 
   const dismissRingingAlarm = useCallback(
     (openToday = false) => {
+      settleRing(ringingAlarm?.id);
+      clearRingDeadline(ringingAlarm?.id);
       void audioCoordinator.stopAlertLoop(ringingAlarm?.id);
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
@@ -1002,39 +1119,45 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         todayIso: logicalToday,
       }).catch(() => undefined);
     },
-    [pushToast, ringingAlarm, logicalToday]
+    [clearRingDeadline, pushToast, ringingAlarm, logicalToday, settleRing]
   );
 
   const snoozeRingingAlarm = useCallback(
     (minutes?: number) => {
       const current = ringingAlarm;
       const preview = previewRingRef.current;
+      settleRing(current?.id);
+      clearRingDeadline(current?.id);
       void audioCoordinator.stopAlertLoop(current?.id);
       setRingingAlarm(null);
       if (!current) return;
       const p = normalizeAlarmPayload(current.payload as Record<string, unknown>);
       const snoozeM = Math.max(1, minutes ?? p.snoozeMin ?? 9);
       const fireAt = Date.now() + snoozeM * 60 * 1000;
+      const revision = alarmScheduleRevision(current.payload as Record<string, unknown>);
       void (async () => {
-        if (!preview && await snoozeManagedAlarm(current.id, fireAt)) return;
-        if (!preview) setTrackedAlarmSnooze(current.id, fireAt);
-        const sKey = snoozeOccurrenceKey(fireAt);
+        if (!preview) {
+          await startLocalSnooze(current, fireAt, revision);
+          return;
+        }
         window.setTimeout(() => {
           void (async () => {
-            setTrackedAlarmSnooze(current.id, null);
-            const stored = preview ? await db.records.get(current.id) : await canAlarmRingNow(current.id);
+            const stored = await db.records.get(current.id);
             if (!stored || stored.deletedAt) return;
-            if (!preview && isAlarmOccurrenceSkipped((stored.payload ?? {}) as Record<string, unknown>, sKey)) return;
-            await ringAlarm(stored, preview);
+            await ringAlarm(stored, true);
           })();
         }, snoozeM * 60 * 1000);
-      })();
+      })().catch(() => pushToast('Could not save the alarm snooze.', { priority: 'alert' }));
       pushToast(`Snoozed "${current.title}" for ${snoozeM} min`);
     },
-    [ringingAlarm, ringAlarm, pushToast]
+    [clearRingDeadline, ringingAlarm, ringAlarm, pushToast, settleRing, startLocalSnooze]
   );
 
   useEffect(() => subscribeDevicePrefs((prefs) => setDevicePrefs(prefs)), []);
+  const openNativeSnoozeRef = useRef(snoozeRingingAlarm);
+  const nativeDialogAlarmIdRef = useRef(ringingAlarm?.id);
+  openNativeSnoozeRef.current = snoozeRingingAlarm;
+  nativeDialogAlarmIdRef.current = ringingAlarm?.id;
 
   // Follow the Android alarm: its lock-screen buttons, per-occurrence skip actions, deep links, and deliveries.
   useEffect(() => {
@@ -1062,6 +1185,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     });
     const unsub = audioCoordinator.subscribeNativeAlarmEvents((ev) => {
       const clear = () => {
+        settleRing(ev.alertId);
+        clearRingDeadline(ev.alertId);
         setRingingAlarm((shown) => (shown?.id === ev.alertId ? null : shown));
         void audioCoordinator.stopAlertLoop(ev.alertId);
       };
@@ -1088,7 +1213,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           if (applied > 0) pushToast('Skipped alarm occurrence', { canUndo: false });
           void reconcileAlarms();
         })();
-      } else if (ev.action === 'dismiss') {
+      } else if (ev.action === 'dismiss' || ev.action === 'missed') {
         setTrackedAlarmSnooze(ev.alertId, null);
         clear();
         void reconcileAlarms();
@@ -1096,8 +1221,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         if (ev.handled) {
           clear();
           void reconcileAlarms();
-        } else if (ringingAlarm?.id === ev.alertId) {
-          snoozeRingingAlarm();
+        } else if (nativeDialogAlarmIdRef.current === ev.alertId) {
+          openNativeSnoozeRef.current();
         }
       } else if (ev.action === 'fired') {
         setTrackedAlarmSnooze(ev.alertId, null);
@@ -1117,7 +1242,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       window.removeEventListener('planaday:open-upcoming-alarms', onOpenUpcomingEvent);
       unsub();
     };
-  }, [snoozeRingingAlarm, ringingAlarm, pushToast]);
+  }, [clearRingDeadline, pushToast, settleRing]);
 
   const notifyUser = useCallback(
     (
@@ -1617,6 +1742,40 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }
       }
 
+      if (!hasNativeAlarmLedger() && prefs.notifyAlarms && ready && loadedAlarmRows !== undefined && runnableAlarms.length > 0) {
+        const last = lastLocalAlarmTick.current;
+        lastLocalAlarmTick.current = nowMs;
+        if (last === undefined || nowMs - last > 60_000) {
+          void recoverOverdueAlarms(runnableAlarms, nowMs, async (alarm, occurrence) => {
+            const live = await canAlarmRingNow(alarm.id);
+            if (!live || alarmScheduleRevision(live.payload) !== occurrence.revision || isAlarmOccurrenceSkipped(live.payload, occurrence.key)) return;
+            if (!(await claimLocalAlarm(live.id, occurrence, nowMs))) return;
+            await ringAlarm(live, false, occurrence);
+            if (live.payload.scheduleType === 'once') await completeOnceAlarm(live.id, occurrence.atMs);
+          }).catch(() => undefined);
+        }
+      }
+      for (const snooze of devicePrefs.alarmDelivery?.snoozes ?? []) {
+        if (snooze.atMs > nowMs) continue;
+        const key = snoozeOccurrenceKey(snooze.atMs);
+        const pendingKey = JSON.stringify([snooze.alarmId, key]);
+        if (localSnoozesInFlight.current.has(pendingKey)) continue;
+        localSnoozesInFlight.current.add(pendingKey);
+        void (async () => {
+          const occurrence = { key, atMs: snooze.atMs, revision: snooze.revision };
+          if (!(await claimLocalAlarm(snooze.alarmId, occurrence, nowMs))) {
+            setDevicePrefs(await getDevicePrefs());
+            return;
+          }
+          setTrackedAlarmSnooze(snooze.alarmId, null);
+          const alarm = await canAlarmRingNow(snooze.alarmId);
+          const payload = alarm?.payload as Record<string, unknown> | undefined;
+          if (!alarm || !payload || alarmScheduleRevision(payload) !== snooze.revision || isAlarmOccurrenceSkipped(payload, key)) return;
+          if (nowMs - snooze.atMs > ALARM_LATE_GRACE_MS) await persistMissedAlarm(alarm.id, occurrence, 'overdue');
+          else await ringAlarm(alarm, false, occurrence);
+        })().catch(() => undefined).finally(() => localSnoozesInFlight.current.delete(pendingKey));
+      }
+
       // Minute-boundary gate: skip alarm/event/chore/medication scans if we already checked this HH:MM
       const calDateIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const minuteKey = `${calDateIso}:${hhmm}`;
@@ -1654,7 +1813,11 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 const live = await canAlarmRingNow(a.id);
                 if (!live || !doesAlarmMatchMoment(live.payload as Record<string, unknown>, calDateIso, weekday, hhmm)) return;
                 // Android may already be ringing this occurrence. It then reports it through its own event.
-                if (await claimAlarmOccurrence(a.id, occurrenceMs)) await ringAlarm(live, false);
+                if (await claimAlarmOccurrence(a.id, occurrenceMs)) {
+                  const payload = live.payload as Record<string, unknown>;
+                  const occurrence = { key: alarmOccurrenceKey(calDateIso, p.time), atMs: occurrenceMs, revision: alarmScheduleRevision(payload) };
+                  if (await claimLocalAlarm(a.id, occurrence, nowMs)) await ringAlarm(live, false, occurrence);
+                }
                 // Automatically turn off one-time alarms after they fire
                 if (p.scheduleType === 'once') await completeOnceAlarm(a.id, occurrenceMs);
               })().catch(console.error);
@@ -1781,7 +1944,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     const id = window.setInterval(tick, intervalMs);
     document.addEventListener('visibilitychange', tick);
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', tick); };
-  }, [runningTimers, runnableAlarms, activeEvents, activeChores, activeMeds, logicalToday, settings.dayBoundaryHour, settings.defaultTimeZone, settings.notificationsEnabled, settings.notificationPrefs, settings.modulePrefs?.defaultTimerAutoRepeat, notifyUser, ringAlarm]);
+  }, [runningTimers, runnableAlarms, activeEvents, activeChores, activeMeds, ready, loadedAlarmRows, logicalToday, settings.dayBoundaryHour, settings.defaultTimeZone, settings.notificationsEnabled, settings.notificationPrefs, settings.modulePrefs?.defaultTimerAutoRepeat, devicePrefs.alarmDelivery?.snoozes, notifyUser, ringAlarm]);
 
   useEffect(() => { startAlarmAuthority(); }, []);
 
