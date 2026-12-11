@@ -35,6 +35,17 @@ contextBridge.exposeInMainWorld('dayplanaDesktop', {
     staged: () => ipcRenderer.invoke('planaday:update-staged'),
     discard: () => ipcRenderer.invoke('planaday:update-discard'),
     install: () => ipcRenderer.invoke('planaday:update-install'),
+    installAutomatically: async (check) => {
+      const channel = 'planaday:update-commit-check';
+      const checkCommit = async (_event, id) => {
+        let hold = 'Planaday could not verify restart safety.';
+        try { hold = await check(); } catch { /* fail closed if the renderer cannot inspect its state */ }
+        ipcRenderer.send('planaday:update-commit-response', id, hold);
+      };
+      ipcRenderer.on(channel, checkCommit);
+      try { return await ipcRenderer.invoke('planaday:update-install-auto'); }
+      finally { ipcRenderer.removeListener(channel, checkCommit); }
+    },
     openReleasePage: (url) => ipcRenderer.invoke('planaday:update-open-release', url),
     takeLastResult: () => ipcRenderer.invoke('planaday:update-last-result'),
     confirmStartup: () => ipcRenderer.invoke('planaday:update-confirm-startup'),

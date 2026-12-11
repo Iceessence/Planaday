@@ -1,0 +1,97 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { findBrowser, launch, serve } from '../lib/auditHarness.mjs';
+import { makeDesignFixture, openPage, parseDesignConfig } from '../design-audit.mjs';
+import { journeys } from './journeys.mjs';
+import { WorkflowFailure } from './browser.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const digest = data => createHash('sha256').update(data).digest('hex');
+const read = file => readFile(path.join(root, file), 'utf8').then(JSON.parse);
+
+async function bundleDigest(dist) {
+  const files = (await readdir(dist, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile());
+  const input = await Promise.all(files.map(async entry => {
+    const file = path.join(entry.parentPath, entry.name);
+    return `${path.relative(dist, file).replaceAll('\\', '/')}\0${digest(await readFile(file))}`;
+  }));
+  if (!input.some(file => file.startsWith('index.html\0'))) throw Error('Build the application before running the workflow audit.');
+  return digest(input.sort().join('\n'));
+}
+
+const args = process.argv.slice(2);
+const option = name => args[args.indexOf(name) + 1];
+const dist = path.resolve(root, 'dist');
+const output = path.resolve(args.includes('--out') ? option('--out') : 'quality-report.json');
+const selectedConfigs = args.includes('--config') ? [option('--config')] : null;
+const selectedWorkflows = args.includes('--workflow') ? [option('--workflow')] : null;
+const diagnostics = Boolean(selectedConfigs || selectedWorkflows);
+if (diagnostics && process.env.CI === 'true') throw Error('CI requires all quality workflows and fault controls.');
+
+const [policy, spec, buildSha] = await Promise.all([read('release/visual/policy.json'), read('release/quality/workflows.json'), bundleDigest(dist)]);
+const candidate = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+if (process.env.GITHUB_SHA && process.env.GITHUB_SHA !== candidate) throw Error('The candidate source differs from the CI commit.');
+const clockOffsetMs = Date.parse(`${policy.clock.instant}Z`) - Date.now();
+const fixture = await makeDesignFixture(policy.clock, clockOffsetMs);
+const seedChore = fixture.records.find(record => record.type === 'chore');
+if (!seedChore) throw Error('The populated quality fixture requires chores.');
+const secondChore = fixture.records.find(record => record.type === 'chore' && record.id !== seedChore.id);
+fixture.records = fixture.records.filter(record => record.type !== 'chore' || record.id === seedChore.id || record.id === secondChore?.id);
+seedChore.title = spec.fixtures.choreTitle;
+Object.assign(seedChore.payload, { nextDueDate: spec.fixtures.choreDate, snoozedUntil: null, snoozeMode: 'custom', snoozeValue: spec.fixtures.snoozeDays, snoozeUnit: 'days', paused: false });
+const fixtureSha = digest(JSON.stringify({ inputs: spec.fixtures, recordIds: fixture.records.map(record => record.id) }));
+const report = { format: 1, candidate, runId: process.env.GITHUB_RUN_ID ?? null, runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null, artifact: { kind: 'built-web', sha256: buildSha }, fixtureSha, environment: null, diagnostic: diagnostics, rows: [], controls: [] };
+const browser = await launch(await findBrowser());
+const server = await serve(dist);
+const appOrigin = `http://127.0.0.1:${server.address().port}`;
+report.environment = { platform: process.platform, renderer: browser.product, clock: policy.clock };
+
+async function run(workflow, label, fault = null) {
+  const config = parseDesignConfig(label);
+  const page = await openPage({ browser, appOrigin, fixture, config, policy, clockOffsetMs });
+  const started = performance.now();
+  const result = { workflow: workflow.id, feature: workflow.feature, configuration: label, viewport: [config.width, config.height], observations: {}, failure: null };
+  try {
+    await journeys[workflow.id](page.cdp, spec.fixtures, (id, actual) => {
+      const expected = workflow.outcomes[id];
+      if (!expected || result.observations[id]) throw Error(`Unknown or repeated outcome ${id}`);
+      result.observations[id] = { expected, actual };
+    }, fault?.id, config.mode);
+    const errors = page.errors.take().exceptions;
+    if (errors.length) throw new WorkflowFailure('runtime', errors.join(', '));
+    const missing = Object.keys(workflow.outcomes).filter(key => !result.observations[key]);
+    if (missing.length) throw new WorkflowFailure('coverage', `No observation for ${missing.join(', ')}`);
+  } catch (error) {
+    result.failure = { outcome: error.outcome ?? 'harness', detail: error.message };
+    if (diagnostics) result.failure.visibleFixtureControls = await page.cdp.eval(`JSON.stringify([...document.querySelectorAll('input,button')].filter(node=>node.getClientRects().length).map(node=>node.getAttribute('aria-label')||node.getAttribute('placeholder')||node.textContent.trim()).filter(label=>/Quality audit|Undo|Search|Chores|Rename/i.test(label)).slice(0,30))`).catch(() => null);
+  } finally {
+    result.durationMs = Math.round(performance.now() - started);
+    await page.close();
+  }
+  console.log(`${workflow.id} ${label}${fault ? ` ${fault.id}` : ''}: ${result.failure?.detail ?? 'passed'}`);
+  return result;
+}
+
+try {
+  const workflows = spec.workflows.filter(workflow => !selectedWorkflows || selectedWorkflows.includes(workflow.id));
+  for (const workflow of workflows) {
+    const configs = workflow.configurations === 'all' ? spec.configurations : workflow.configurations;
+    for (const label of configs.filter(label => !selectedConfigs || selectedConfigs.includes(label))) report.rows.push(await run(workflow, label));
+  }
+  if (!diagnostics) {
+    for (const fault of spec.negativeControls) {
+      const workflow = workflows.find(workflow => workflow.id === fault.scenario);
+      const result = await run(workflow, 'computer@1440x900:bottom', fault);
+      report.controls.push({ id: fault.id, expected: fault.failure, actual: result.failure, detected: result.failure?.outcome === fault.failure });
+    }
+  }
+} finally {
+  server.close();
+  browser.proc.kill();
+  await rm(browser.profile, { recursive: true, force: true }).catch(() => undefined);
+  await writeFile(output, `${JSON.stringify(report, null, 2)}\n`);
+}
+if (!report.rows.length || report.rows.some(row => row.failure) || report.controls.some(control => !control.detected)) process.exitCode = 1;

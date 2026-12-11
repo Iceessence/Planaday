@@ -69,6 +69,7 @@ export interface DesktopUpdatesBridge {
   staged(): Promise<StagedUpdate | null>;
   discard(): Promise<void>;
   install(): Promise<{ ok: true } | DesktopUpdateFailure>;
+  installAutomatically?(checkCommit: () => Promise<string | null>): Promise<{ ok: true } | DesktopUpdateFailure | { ok: false; kind: 'activity_hold'; message: string }>;
   openReleasePage(url: string): Promise<void>;
   takeLastResult(): Promise<{ status: 'success' | 'rolled_back' | 'failed'; version: string | null; message: string | null } | null>;
   /** Tells a waiting update helper that this version started and rendered (absent before 5.0.23). */
@@ -216,8 +217,10 @@ export function createWindowsUpdateAdapter(bridge: DesktopUpdatesBridge): Update
     cancelDownload: () => bridge.cancel(),
     stagedUpdate: () => bridge.staged(),
     discardStaged: () => bridge.discard(),
-    async install(): Promise<InstallOutcome> {
-      const result = await bridge.install();
+    async install(_staged, checkCommit): Promise<InstallOutcome> {
+      if (checkCommit && !bridge.installAutomatically) return { status: 'deferred', message: 'Windows could not coordinate a safe automatic restart.' };
+      const result = checkCommit ? await bridge.installAutomatically!(checkCommit) : await bridge.install();
+      if (!result.ok && result.kind === 'activity_hold') return { status: 'deferred', message: result.message };
       return result.ok ? { status: 'restarting' } : { status: 'failed', kind: result.kind, message: result.message };
     },
     openReleasePage: (url) => bridge.openReleasePage(url),

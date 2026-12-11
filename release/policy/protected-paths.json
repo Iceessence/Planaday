@@ -12,6 +12,7 @@
   { "pattern": "scripts/interaction-audit.mjs", "reason": "interaction audit gate" },
   { "pattern": "scripts/design-audit.mjs", "reason": "design audit gate (Prompt 2.4.1A5)" },
   { "pattern": "scripts/design/**", "reason": "visual integrity gate and design token lint (Prompt 2.4.1A5)" },
+  { "pattern": "scripts/quality/**", "reason": "protected workflow drivers, independent observations and controlled faults (Prompt 2.4.1A6)" },
   { "pattern": "scripts/lib/**", "reason": "inventories and audit probes used by gates" },
   { "pattern": "scripts/configure-android.mjs", "reason": "Android identity, SDK levels and permissions" },
   { "pattern": "scripts/build-desktop-updater.mjs", "reason": "Windows update verifier" },

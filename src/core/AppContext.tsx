@@ -128,6 +128,7 @@ import type {
   RecordType,
   SyncConflict,
 } from './types';
+import { timerRestartState, type TimerRestartState } from './timerRestartState';
 
 // Prompt 2.4.1A1 (OWNER-FIX-03): toasts come from the one notification manager (toastManager.ts).
 export type { ToastItem, ToastOptions } from './toastManager';
@@ -237,6 +238,7 @@ interface AppContextValue {
   setZenFocusText: (s: string) => void;
   // Persistent mini-bar timers (persisted as records type='timer' so they survive refresh!)
   runningTimers: RunningTimer[];
+  updateTimerState: TimerRestartState | null;
   startCountdownTimer: (
     label: string,
     durationSec: number,
@@ -873,8 +875,13 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     useLiveQuery(
       () => db.records.where('type').equals('timer').filter((r) => !r.deletedAt && r.status === 'active').toArray(),
       []
-    ) ?? EMPTY_RECORDS;
-  const timerPartition = useMemo(() => partitionRenderableRecords(storedActiveTimerRecords), [storedActiveTimerRecords]);
+    );
+  const timerPartition = useMemo(() => partitionRenderableRecords(storedActiveTimerRecords ?? EMPTY_RECORDS), [storedActiveTimerRecords]);
+  const updateTimerState = useMemo(() => {
+    if (storedActiveTimerRecords === undefined) return null;
+    const state = timerRestartState(storedActiveTimerRecords);
+    return { ...state, unknown: state.unknown || timerPartition.quarantined.length > 0 };
+  }, [storedActiveTimerRecords, timerPartition]);
   const rawActiveTimerRecords = timerPartition.usable;
   const recordsNeedingRepair = useMemo(() => {
     const groups = [workspacePartition.quarantined, sharedPartition.quarantined, alarmPartition.quarantined, timerPartition.quarantined];
@@ -2540,6 +2547,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       zenFocusText,
       setZenFocusText,
       runningTimers,
+      updateTimerState,
       startCountdownTimer,
       toggleTimerPause,
       extendTimer,
@@ -2616,6 +2624,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       zenOpen,
       zenFocusText,
       runningTimers,
+      updateTimerState,
       startCountdownTimer,
       toggleTimerPause,
       extendTimer,

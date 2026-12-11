@@ -4,6 +4,14 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.14] — December 10, 2026 — Workflow checks and safer Windows update readiness (Prompt 2.4.1A6)
+
+- Release checks verify that common workflows save, restore and export the intended data across supported layouts.
+- Windows can install an automatic update when timers and stopwatches are safely paused and saved. Active or uncertain timing work still holds automatic installation.
+- The layout, database and synchronization formats remain compatible with 5.1.13. Owner physical-device testing remains pending.
+
+---
+
 ## [5.1.13] — December 10, 2026 — Design checks and accessibility fixes (Prompt 2.4.1A5)
 
 Prompt 2.4.1A5 lays the foundation for the screen redesigns: a recorded design for every screen, checks that every control works and stays usable in every layout, and protected references that stop an unintended visual change from being released.

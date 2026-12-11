@@ -195,6 +195,40 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  workflow-quality:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: ${{ needs.preflight.outputs.design_image }}
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Check user outcomes on the built application
+        env:
+          DESIGN_BROWSER: ${{ needs.preflight.outputs.design_browser }}
+        run: |
+          npm ci
+          npm run build:client
+          CHROME_PATH="$(ls -d $DESIGN_BROWSER | head -n 1)"
+          test -x "$CHROME_PATH"
+          export CHROME_PATH
+          node --import tsx scripts/quality/audit.mjs --out quality-report.json
+      - name: Preserve the workflow evidence, including failures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Planaday-Workflow-Quality
+          path: quality-report.json
+          if-no-files-found: error
+          retention-days: 30
+
   # Prompt 2.4.1A1 (Checkpoint G, safeguard 3): judges this exact commit with the policy gate, capability generator and
   # policy files of the last Verified release (scripts/policy/policy-gate.mjs), not with the candidate's own copies. No
   # capability of the Verified baseline or of any earlier recorded baseline may disappear without an authorized

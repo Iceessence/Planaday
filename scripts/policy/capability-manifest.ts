@@ -298,6 +298,7 @@ export async function capabilityManifest(): Promise<Record<string, Json>> {
   const readJson = (file: string) => (fs.existsSync(path.join(root, file)) ? JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')) : null);
   const critical = readJson('release/policy/critical-workflows.json');
   const retirements = readJson('release/baselines/retirements.json');
+  const quality = readJson('release/quality/workflows.json');
 
   return {
     format: 'planaday-capability-manifest',
@@ -333,6 +334,7 @@ export async function capabilityManifest(): Promise<Record<string, Json>> {
       digest: revision(entry), history: list(entry.history).map(revision),
     }))) } : {}),
     ...(rulesSource ? { designRules: byId(list(rulesSource.DESIGN_RULES).map(entry => ({ id: entry.id, method: String(entry.method), enforcement: String(entry.enforcement), digest: revision(entry) }))) } : {}),
+    ...(quality ? { workflowQuality: { version: quality.format, digest: revision(quality), configurations: quality.configurations, scenarios: byId(quality.workflows), negativeControls: byId(quality.negativeControls), serviceEvidence: quality.serviceEvidence } } : {}),
     settingsCenterCategories: byId(list(center?.CENTER_CATEGORIES).map(entry => ({ id: entry.id, revision: revision(entry) }))),
     settingsContainers: byId(list(placement?.SETTINGS_CONTAINERS).map(entry => ({ id: entry.id, revision: revision(entry) }))),
     nested: nestedViews.flatMap(entry => entry.pieces.map(piece => ({ id: piece.id, kind: piece.kind }))).sort((a, b) => a.id.localeCompare(b.id)),

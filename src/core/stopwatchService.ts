@@ -28,6 +28,23 @@ export const persistedTimeState = {
   pinnedZones: null as string[] | null,
 };
 
+let durableStopwatchSnapshot: string | null = null;
+let writesInProgress = 0;
+
+function restartSnapshot(state: typeof persistedTimeState): string {
+  return JSON.stringify([state.swRunning, state.swStartEpochMs, state.swBaseMs, state.swLaps, state.extraStopwatches]);
+}
+
+export function stopwatchRestartState(): 'running' | 'quiet' | 'unknown' {
+  const state = persistedTimeState;
+  const savedClock = (base: unknown, laps: unknown) => typeof base === 'number' && Number.isFinite(base) && base >= 0 && Array.isArray(laps);
+  if (state.swRunning || state.extraStopwatches.some(item => item.running)) return 'running';
+  if (writesInProgress || state.swRunning !== false || state.swStartEpochMs !== null
+    || !savedClock(state.swBaseMs, state.swLaps)
+    || state.extraStopwatches.some(item => item.running !== false || item.startEpochMs !== null || !savedClock(item.baseMs, item.laps))) return 'unknown';
+  return durableStopwatchSnapshot === restartSnapshot(state) ? 'quiet' : 'unknown';
+}
+
 const listeners = new Set<() => void>();
 export function subscribeStopwatchState(listener: () => void) {
   listeners.add(listener);
@@ -54,11 +71,20 @@ export async function loadStopwatches(): Promise<void> {
   const entry = (await db.settings.get(DEVICE_STOPWATCH_ID)) as unknown as
     { state?: typeof persistedTimeState } | undefined;
   if (entry?.state) Object.assign(persistedTimeState, entry.state);
+  durableStopwatchSnapshot = restartSnapshot(persistedTimeState);
   publishStopwatches();
 }
 
-export function saveStopwatches(): Promise<unknown> {
-  return db.settings.put({ id: DEVICE_STOPWATCH_ID, state: structuredClone(persistedTimeState) } as never);
+export async function saveStopwatches(): Promise<unknown> {
+  const state = structuredClone(persistedTimeState);
+  writesInProgress++;
+  try {
+    const result = await db.settings.put({ id: DEVICE_STOPWATCH_ID, state } as never);
+    durableStopwatchSnapshot = restartSnapshot(state);
+    return result;
+  } finally {
+    writesInProgress--;
+  }
 }
 
 export async function applyStopwatchCommand(id: string, action: ChronometerNotificationAction, timestamp: number): Promise<void> {

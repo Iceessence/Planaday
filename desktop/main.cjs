@@ -160,6 +160,7 @@ function computeDirBytes(dir) {
 
 let mainWindow = null;
 const secondaryWindows = new Set();
+let automaticUpdateWindow = null;
 let tray = null;
 let isQuitting = false;
 let localServer = null;
@@ -464,6 +465,7 @@ function attachWindowSecurityGuards(win, allowedOrigin) {
 
 async function openAdditionalWindow(appIcon) {
   const localUrl = await startLocalStaticServer();
+  if (automaticUpdateWindow) return null;
   const win = new BrowserWindow({
     width: 1240,
     height: 820,
@@ -667,20 +669,61 @@ if (!gotSingleInstanceLock) {
     updateHandler('planaday:update-cancel', () => desktopUpdater.cancel());
     updateHandler('planaday:update-staged', () => desktopUpdater.staged());
     updateHandler('planaday:update-discard', () => desktopUpdater.discard());
-    updateHandler('planaday:update-install', () => desktopUpdater.install({
-      // Relaunch with the same profile the user started, so the new version opens the same data.
-      relaunchArguments: app.commandLine.hasSwitch('user-data-dir')
-        ? [`--user-data-dir=${app.commandLine.getSwitchValue('user-data-dir')}`]
-        : [],
-    }));
+    // Relaunch with the same profile the user started, so the new version opens the same data.
+    const relaunchArguments = app.commandLine.hasSwitch('user-data-dir')
+      ? [`--user-data-dir=${app.commandLine.getSwitchValue('user-data-dir')}`] : [];
+    updateHandler('planaday:update-install', () => desktopUpdater.install({ relaunchArguments }));
+    updateHandler('planaday:update-install-auto', async event => {
+      const sender = event.sender;
+      let frozenWindow = null;
+      let committed = false;
+      try {
+        const result = await desktopUpdater.install({ relaunchArguments, beforeCommit: async () => {
+          const windows = BrowserWindow.getAllWindows();
+          if (automaticUpdateWindow || windows.length !== 1 || windows[0] !== mainWindow || mainWindow.webContents !== sender
+            || event.senderFrame !== sender.mainFrame || !mainWindow.isEnabled()) {
+            return 'Planaday could not safely coordinate its open windows.';
+          }
+          // No user input may start new work after the renderer grants a commit. The renderer fences persisted timing
+          // writes while this window is disabled; the helper starts only after a fresh, same-window response.
+          frozenWindow = mainWindow;
+          automaticUpdateWindow = frozenWindow;
+          frozenWindow.setEnabled(false);
+          const request = crypto.randomUUID();
+          return new Promise(resolve => {
+            const channel = 'planaday:update-commit-response';
+            const finish = value => {
+              clearTimeout(timeout);
+              ipcMain.removeListener(channel, receive);
+              resolve(value);
+            };
+            const receive = (reply, id, hold) => {
+              if (reply.sender !== sender || reply.senderFrame !== sender.mainFrame || id !== request || !fromPlanaday(reply)) return;
+              if (BrowserWindow.getAllWindows().length !== 1 || frozenWindow.isDestroyed()) finish('Planaday changed windows during the safety check.');
+              else finish(hold === null || typeof hold === 'string' && hold.trim() ? hold : 'Planaday could not verify restart safety.');
+            };
+            const timeout = setTimeout(() => finish('Planaday could not verify restart safety in time.'), 4_000);
+            ipcMain.on(channel, receive);
+            try { sender.send('planaday:update-commit-check', request); }
+            catch { finish('Planaday could not reach the window to verify restart safety.'); }
+          });
+        } });
+        committed = result.ok;
+        return result;
+      } finally {
+        if (!committed && frozenWindow) {
+          automaticUpdateWindow = null;
+          if (!frozenWindow.isDestroyed()) frozenWindow.setEnabled(true);
+        }
+      }
+    });
     updateHandler('planaday:update-open-release', (_event, url) => desktopUpdater.openReleasePage(url));
     updateHandler('planaday:update-last-result', () => desktopUpdater.takeLastResult());
     // The renderer confirms once Planaday has actually rendered; without it the helper restores the previous program.
     updateHandler('planaday:update-confirm-startup', () => desktopUpdater.confirmStartup());
 
     ipcMain.handle('planaday:new-window', async () => {
-      await openAdditionalWindow(appIcon);
-      return { ok: true };
+      return { ok: !!(await openAdditionalWindow(appIcon)) };
     });
     ipcMain.handle('planaday:print', (event) => {
       event.sender.print({ silent: false, printBackground: true });

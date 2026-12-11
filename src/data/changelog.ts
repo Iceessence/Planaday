@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.14',
+    date: '2026-12-10',
+    title: 'Workflow checks and safer Windows update readiness',
+    highlights: ['Release checks now verify that common workflows save, restore and export the intended data.'],
+    bugFixes: ['A saved paused timer no longer holds a Windows automatic update. Active or uncertain timing work still holds it.'],
+    performanceAndSync: [],
+    mobileAndUx: [],
+    storageAndData: ['The update keeps saved paused time and stopwatch laps.'],
+    knownLimitations: ['Owner physical-device testing remains pending.'],
+  },
+  {
     version: '5.1.13',
     date: '2026-12-10',
     title: 'Design checks that protect every screen, and accessibility fixes',

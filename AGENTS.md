@@ -34,6 +34,8 @@ Prompts 01–30 use the current authorized hosting and Home Assistant Green. Pro
 
 Follow [design integrity](docs/development-program/DESIGN_INTEGRITY.md) for every interface change. Place a new element from its view's design contract and give its feature a classification and integration review. The design audit and the visual gate must pass. Never replace visual references, loosen tolerances or grow the known discrepancies to pass. A material visual departure needs the owner's approval; self-approval, a passing comparison or silence never counts.
 
+Follow [functional quality and workflow acceptance](docs/development-program/FUNCTIONAL_QUALITY.md) for feature delivery. Keep outcome checks, error recovery and persistence evidence tied to the candidate and actual presentation. The workflow quality job, controlled faults and separate acceptance record are release requirements. Keep independent engineering review separate from ordinary automatic promotion and owner acceptance.
+
 ## Public repository
 
 The GitHub repository is public. Detailed review findings, unresolved vulnerability descriptions, affected locations and security-sensitive prompts stay in `docs/development-program/private/`, which is ignored by Git and readable by all three developers on the owner's computer. Read its README before any Phase 01 batch.

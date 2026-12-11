@@ -210,6 +210,7 @@ export type InstallOutcome =
   | { status: 'confirmation_shown' }
   | { status: 'permission_required' }
   | { status: 'restarting' }
+  | { status: 'deferred'; message: string }
   | { status: 'failed'; kind: UpdateErrorKind; message: string };
 
 export interface InstallEvent { status: 'success' | 'failure' | 'aborted' | 'pending_user'; kind?: UpdateErrorKind; message?: string }
@@ -223,7 +224,7 @@ export interface UpdatePlatformAdapter {
   cancelDownload(): Promise<void>;
   stagedUpdate(): Promise<StagedUpdate | null>;
   discardStaged(): Promise<void>;
-  install(staged: StagedUpdate): Promise<InstallOutcome>;
+  install(staged: StagedUpdate, checkCommit?: () => Promise<string | null>): Promise<InstallOutcome>;
   openInstallPermissionSettings?(): Promise<void>;
   openReleasePage(url: string): Promise<void>;
   onInstallEvent?(listener: (event: InstallEvent) => void): () => void;
@@ -438,6 +439,7 @@ export interface PreInstallContext {
   unsavedEdits: boolean;
   runningTimers: number;
   stopwatchRunning: boolean;
+  timingStateUnknown?: boolean;
   nextAlarmAtMs: number | null;
   alarmRinging: boolean;
   musicPlaying: boolean;
@@ -485,6 +487,7 @@ export function preInstallWarnings(ctx: PreInstallContext): PreInstallWarning[] 
   if (ctx.runningTimers > 0 || ctx.stopwatchRunning) {
     out.push({ id: 'timers', level: 'info', message: 'Running timers and stopwatches are saved by their start time and continue after the update.' });
   }
+  if (ctx.timingStateUnknown) out.push({ id: 'timing-unknown', level: 'warning', message: 'Planaday could not verify that timing activity is saved.' });
   if (ctx.musicPlaying) out.push({ id: 'music', level: 'warning', message: `Music playback stops while ${restartWord}. Your queue and downloads are kept.` });
   const downloads = ctx.offlineDownloadsActive ?? 0;
   if (downloads > 0) {
@@ -508,6 +511,7 @@ const AUTO_INSTALL_REASONS: Record<string, string> = {
   unsaved: 'a text field has unsaved changes',
   migration: 'this release upgrades stored data, so you install it yourself',
   timers: 'a timer or stopwatch is running',
+  'timing-unknown': 'Planaday could not verify that timing activity is saved',
   music: 'music is playing',
   downloads: 'music is downloading for offline listening',
   'sync-active': 'Planaday is synchronizing',

@@ -15,6 +15,9 @@ import {
   type InstalledApp, type StagedUpdate, type UpdatePlatformAdapter, type UpdatePreferences, type UpdateStore,
 } from '../src/core/softwareUpdate';
 import { AUTO_INSTALL_DELAY_MS, SoftwareUpdateManager, type AutoInstallGuard } from '../src/core/softwareUpdateManager';
+import { loadStopwatches } from '../src/core/stopwatchService';
+import { timerRestartState } from '../src/core/timerRestartState';
+import type { LifeRecord } from '../src/core/types';
 import { channelDocument, FIXED_NOW, iso, manifestPayload, RELEASE_PREFIX, testKey } from './fixtures/updateChannelFixture';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,6 +52,7 @@ interface Rig {
 async function rig(opts: {
   prefs?: Partial<UpdatePreferences>; state?: Partial<typeof EMPTY_UPDATE_STATE>; staged?: StagedUpdate | null;
   guard?: AutoInstallGuard; slowStore?: number; delayMs?: number; download?: UpdatePlatformAdapter['download'];
+  beforeInstall?: () => Promise<void>; install?: UpdatePlatformAdapter['install'];
 } = {}): Promise<Rig> {
   const inner = createMemoryUpdateStore();
   await inner.savePreferences({ ...DEFAULT_UPDATE_PREFERENCES, ...ON, ...opts.prefs });
@@ -64,7 +68,7 @@ async function rig(opts: {
   };
   let staged = opts.staged === undefined ? STAGED : opts.staged;
   let subscriptions = 0;
-  const install = vi.fn(async () => ({ status: 'restarting' as const }));
+  const install = vi.fn(opts.install ?? (async () => ({ status: 'restarting' as const })));
   const adapter: UpdatePlatformAdapter = {
     platform: 'windows', installedApp: async () => WINDOWS,
     environment: async () => ({ freeBytes: 8e9, network: 'wifi', metered: false, batteryPercent: 90, charging: true }),
@@ -76,7 +80,7 @@ async function rig(opts: {
   const manager = new SoftwareUpdateManager({
     installed: WINDOWS, adapter, store, trust: TRUST, now: () => FIXED_NOW,
     fetchImpl: (async () => new Response(BODY)) as unknown as typeof fetch,
-    autoInstallDelayMs: opts.delayMs ?? DELAY, autoInstallGuard: opts.guard,
+    autoInstallDelayMs: opts.delayMs ?? DELAY, autoInstallGuard: opts.guard, beforeInstall: opts.beforeInstall,
   });
   return { manager, store, install, loads: () => loads, subscriptions: () => subscriptions };
 }
@@ -251,13 +255,63 @@ describe('[contract:updates.autoInstall.safety] automatic installation stays saf
 
   it('an activity that starts during the countdown stops it at the final check', async () => {
     let reason: string | null = null;
-    const r = await rig({ guard: () => reason });
+    const beforeInstall = vi.fn(async () => undefined);
+    const r = await rig({ guard: () => reason, beforeInstall });
     await r.manager.start();
     expect(countdown(r)).not.toBeNull();
     reason = 'a timer or stopwatch is running';
     await settle(DELAY + 30);
+    expect(beforeInstall).not.toHaveBeenCalled();
     expect(r.install).not.toHaveBeenCalled();
     expect(r.manager.getSnapshot().notice).toContain('a timer or stopwatch is running');
+    expect(await attempt(r)).toBeNull();
+    r.manager.stop();
+  });
+
+  it.each(['a timer just started', 'a stopwatch just started', 'an alarm is due', 'timing state is unknown'])(
+    'D-A5-012: holds a staged update when the native commitment check finds %s',
+    async (hold) => {
+      const restart = vi.fn();
+      const r = await rig({
+        install: async (_staged, checkCommit) => {
+          const message = await checkCommit?.();
+          if (message) return { status: 'deferred', message };
+          restart();
+          return { status: 'restarting' };
+        },
+      });
+      r.manager.setAutoInstallGuard(READY, async () => ({ hold }));
+      await r.manager.start();
+      await settle(DELAY + 30);
+      expect(r.install).toHaveBeenCalledOnce();
+      expect(restart).not.toHaveBeenCalled();
+      expect(r.manager.getSnapshot()).toMatchObject({ phase: 'downloaded', staged: STAGED, autoInstallAt: null });
+      expect(r.manager.getSnapshot().notice).toContain(hold);
+      expect(await attempt(r)).toBeNull();
+      r.manager.stop();
+    },
+  );
+
+  it('D-A5-012: cancellation remains effective while the fresh state is being obtained', async () => {
+    const release = vi.fn();
+    const restart = vi.fn();
+    const r = await rig({
+      install: async (_staged, checkCommit) => {
+        const message = await checkCommit?.();
+        if (message) return { status: 'deferred', message };
+        restart();
+        return { status: 'restarting' };
+      },
+    });
+    r.manager.setAutoInstallGuard(READY, async () => {
+      r.manager.cancelAutoInstall();
+      return { hold: null, release };
+    });
+    await r.manager.start();
+    await settle(DELAY + 30);
+    expect(release).toHaveBeenCalled();
+    expect(restart).not.toHaveBeenCalled();
+    expect(r.manager.getSnapshot()).toMatchObject({ phase: 'downloaded', staged: STAGED, notice: expect.stringContaining('cancelled') });
     expect(await attempt(r)).toBeNull();
     r.manager.stop();
   });
@@ -333,7 +387,8 @@ describe('[contract:updates.autoInstall.safety] automatic installation stays saf
 // countdown exactly once.
 const app = vi.hoisted(() => ({
   value: {
-    ready: false, setActiveView: () => undefined, records: [] as unknown[], ringingAlarm: null as unknown, runningTimers: [] as unknown[],
+    ready: false, setActiveView: () => undefined, records: [] as unknown[], ringingAlarm: null as unknown,
+    updateTimerState: { running: 0, unknown: false } as ReturnType<typeof timerRestartState> | null,
     devicePrefs: {} as Record<string, unknown>, pushToast: (() => undefined) as (message: string, options?: unknown) => void,
   },
   manager: null as unknown,
@@ -355,6 +410,7 @@ afterEach(() => {
 
 describe('[contract:updates.autoInstall.lifecycle] the app registers its readiness guard when Planaday is ready', () => {
   it('D-A2-003: with Software Updates opened first, the countdown starts when the app becomes ready and is announced once [contract:updates.autoInstall.lifecycle:workflow]', async () => {
+    await loadStopwatches();
     const { default: SoftwareUpdateBootstrap } = await import('../src/components/Settings/SoftwareUpdateBootstrap');
     const r = await rig({ delayMs: 200 });
     app.manager = r.manager;
@@ -382,6 +438,7 @@ describe('[contract:updates.autoInstall.lifecycle] the app registers its readine
   });
 
   it('the guard reads the live state: an alarm ringing when the countdown ends stops the installation', async () => {
+    await loadStopwatches();
     const { default: SoftwareUpdateBootstrap } = await import('../src/components/Settings/SoftwareUpdateBootstrap');
     const r = await rig({ delayMs: 80 });
     app.manager = r.manager;
@@ -397,6 +454,35 @@ describe('[contract:updates.autoInstall.lifecycle] the app registers its readine
     await settle(120);
     expect(r.install).not.toHaveBeenCalled();
     expect(r.manager.getSnapshot().notice).toContain('an alarm is ringing');
+    r.manager.stop();
+  });
+
+  it('D-A5-012: waits for the timer records, accepts a saved pause, and cancels installation if the timer resumes', async () => {
+    await loadStopwatches();
+    const { default: SoftwareUpdateBootstrap } = await import('../src/components/Settings/SoftwareUpdateBootstrap');
+    const r = await rig({ delayMs: 120 });
+    app.manager = r.manager;
+    app.value = { ...app.value, ready: true, ringingAlarm: null, updateTimerState: null };
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    reactRoot = createRoot(host);
+    await act(async () => { reactRoot!.render(<SoftwareUpdateBootstrap />); });
+    await r.manager.start();
+    expect(countdown(r)).toBeNull();
+
+    const timer = { type: 'timer', status: 'active', payload: { targetEndMs: null, remainingSecWhenPaused: 3600 } } as LifeRecord;
+    app.value = { ...app.value, updateTimerState: timerRestartState([timer]) };
+    await act(async () => { reactRoot!.render(<SoftwareUpdateBootstrap />); });
+    expect(countdown(r)).not.toBeNull();
+
+    timer.payload = { targetEndMs: FIXED_NOW + 3600_000, remainingSecWhenPaused: 3600 };
+    app.value = { ...app.value, updateTimerState: timerRestartState([timer]) };
+    await act(async () => { reactRoot!.render(<SoftwareUpdateBootstrap />); });
+    await settle(160);
+    expect(r.install).not.toHaveBeenCalled();
+    expect(r.manager.getSnapshot().notice).toContain('a timer or stopwatch is running');
+    expect(r.manager.getSnapshot().staged?.sha256).toBe(STAGED.sha256);
+    expect(await attempt(r)).toBeNull();
     r.manager.stop();
   });
 });

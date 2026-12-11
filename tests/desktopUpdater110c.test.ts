@@ -342,6 +342,23 @@ describe('Update & Restart', () => {
     }
   });
 
+  it('preserves the verified program and starts no helper until it receives affirmative restart safety', async () => {
+    const { u, quits, spawned } = updater();
+    const original = sha(fs.readFileSync(target));
+    expect(await u.download({ document: documentText(), channel: 'verified' })).toMatchObject({ ok: true });
+    for (const hold of [undefined, 'a paused timer was resumed']) {
+      expect(await u.install({ beforeCommit: async () => hold })).toMatchObject({ ok: false, kind: 'activity_hold' });
+      expect(spawned).toHaveLength(0);
+      expect(quits).toHaveLength(0);
+      expect(sha(fs.readFileSync(target))).toBe(original);
+      expect(u.staged()).toMatchObject({ sha256: sha(payload) });
+      expect(fs.existsSync(path.join(userData, 'updates', 'plan.json'))).toBe(false);
+      expect(fs.existsSync(path.join(userData, 'updates', 'helper.lock'))).toBe(false);
+    }
+    expect(await u.install({ beforeCommit: async () => null })).toEqual({ ok: true });
+    expect(spawned).toHaveLength(1);
+  });
+
   it('disables automatic rollback for releases that upgrade local data', async () => {
     const { u } = updater();
     await u.download({ document: documentText({}, { migration: { schemaChanges: true, notes: ['Upgrades local data.'] } }), channel: 'verified' });

@@ -12,7 +12,7 @@ import {
   decideUpdate, DEFAULT_UPDATE_PREFERENCES, EMPTY_UPDATE_STATE, fetchChannelDocument, formatBytes,
   MANUAL_CHECK_SPACING_MS, normalizePreferences, redactUpdateText, shouldCheckOnOpen, shouldNotify,
   SoftwareUpdateError, storageShortfall,
-  type DownloadProgress, type InstallEvent, type InstalledApp, type PendingInstall, type PersistedUpdateState,
+  type DownloadProgress, type InstallEvent, type InstallOutcome, type InstalledApp, type PendingInstall, type PersistedUpdateState,
   type PlatformEnvironment, type ServerAdvice, type StagedUpdate, type UpdateDecision, type UpdateErrorKind,
   type UpdateHistoryEntry, type UpdateNotifier, type UpdatePhase, type UpdatePlatform, type UpdatePlatformAdapter,
   type UpdatePreferences, type UpdateStore,
@@ -101,6 +101,7 @@ export interface SoftwareUpdateManagerOptions {
 }
 
 export type AutoInstallGuard = (manifest: ReleaseManifest) => string | null;
+type AutoInstallFinalGuard = (manifest: ReleaseManifest) => Promise<{ hold: string | null; release?: () => void }>;
 
 /** The running web bundle, before a platform adapter reports anything better. */
 export function webInstalledApp(version: string = PLANADAY_RELEASE.version): InstalledApp {
@@ -132,7 +133,9 @@ export class SoftwareUpdateManager {
   private readonly isTrustedAction: (event: unknown) => boolean;
   private readonly autoInstallDelayMs: number;
   private autoInstallTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoInstallPreparing = false;
   private autoInstallGuard: AutoInstallGuard | null = null;
+  private autoInstallFinalGuard: AutoInstallFinalGuard | null = null;
   /**
    * 2.4.1A3 (A2-FIX-1, D-A2-003): automatic installation is decided once per start, as soon as BOTH the stored update
    * state is restored and the app's readiness guard is registered, whichever comes last. Before, it was decided only at
@@ -305,6 +308,7 @@ export class SoftwareUpdateManager {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     // Closing Planaday during a countdown installs nothing; the next start decides again.
+    if (this.autoInstallPreparing) this.autoInstallCancelled = true;
     this.clearAutoInstallCountdown(null);
     this.unsubscribeInstall?.();
     this.unsubscribeInstall = null;
@@ -630,19 +634,20 @@ export class SoftwareUpdateManager {
 
   private async runAutoInstall(version: string) {
     this.autoInstallTimer = null;
-    this.set({ autoInstallAt: null });
+    this.autoInstallPreparing = true;
+    try {
+      await this.commitAutoInstall(version);
+    } finally {
+      this.autoInstallPreparing = false;
+      this.set({ autoInstallAt: null });
+    }
+  }
+
+  private async commitAutoInstall(version: string) {
     if (this.autoInstallCancelled || !this.autoInstallEligible(version)) return;
-    const decision = this.snapshot.decision;
-    if (decision?.kind !== 'available') return;
     // Checked again: an alarm may have started, or text been typed, during the countdown.
     if (!this.autoInstallWaits(version)) return;
-    this.state.autoInstallAttempt = { version, at: new Date(this.now()).toISOString() };
-    await this.persist();
-    this.history({
-      event: 'auto-install', outcome: 'info', availableVersion: version, releaseTag: decision.tag, sourceCommit: null, decision: 'available', errorKind: null,
-      message: 'Automatic installation started (Install automatically on Windows is on).',
-    });
-    await this.install();
+    await this.install({ automaticVersion: version });
   }
 
   /**
@@ -651,8 +656,9 @@ export class SoftwareUpdateManager {
    * Removing it stops a countdown that has not ended (without a guard nothing may install), and a later registration,
    * such as a remount, decides again unless the person cancelled.
    */
-  setAutoInstallGuard(guard: AutoInstallGuard | null) {
+  setAutoInstallGuard(guard: AutoInstallGuard | null, finalGuard: AutoInstallFinalGuard | null = null) {
     this.autoInstallGuard = guard;
+    this.autoInstallFinalGuard = guard ? finalGuard : null;
     if (!guard) {
       if (this.autoInstallTimer) {
         this.clearAutoInstallCountdown(null);
@@ -670,8 +676,12 @@ export class SoftwareUpdateManager {
     let reason: string | null;
     try { reason = this.autoInstallGuard(manifest); } catch { reason = 'Planaday could not check alarms and unsaved work'; }
     if (reason === null) return true;
-    this.set({ notice: `Automatic installation of ${version} waits because ${reason}. It tries again the next time Planaday starts, or install it here when you are ready.` });
+    this.noticeAutoInstallHold(version, reason);
     return false;
+  }
+
+  private noticeAutoInstallHold(version: string, reason: string) {
+    this.set({ notice: `Automatic installation of ${version} waits because ${reason}. It tries again the next time Planaday starts, or install it here when you are ready.` });
   }
 
   /** Clears a pending countdown without installing. `notice` replaces the countdown notice when given. */
@@ -684,9 +694,11 @@ export class SoftwareUpdateManager {
 
   /** Stops a pending automatic installation for this start. The verified download is kept. */
   cancelAutoInstall() {
-    if (!this.autoInstallTimer) return;
+    if (!this.autoInstallTimer && !this.autoInstallPreparing) return;
     this.autoInstallCancelled = true;
-    this.clearAutoInstallCountdown('Automatic installation cancelled. The verified download is kept; install it when you are ready.');
+    const notice = 'Automatic installation cancelled. The verified download is kept; install it when you are ready.';
+    if (this.autoInstallTimer) this.clearAutoInstallCountdown(notice);
+    else this.set({ autoInstallAt: null, notice });
   }
 
   /** Download and verify the platform artifact. Resolves true once verified; errors are recorded in the snapshot. */
@@ -750,7 +762,7 @@ export class SoftwareUpdateManager {
   }
 
   /** Install the staged, verified update. Android shows its own confirmation; Windows closes and restarts Planaday. */
-  async install(): Promise<boolean> {
+  async install({ automaticVersion }: { automaticVersion?: string } = {}): Promise<boolean> {
     const decision = this.snapshot.decision;
     if (!this.adapter || decision?.kind !== 'available') return false;
     if (this.operation) {
@@ -763,14 +775,60 @@ export class SoftwareUpdateManager {
       return false;
     }
     this.operation = 'install';
+    let releaseFence: (() => void) | undefined;
+    let awaitingCommit = true;
+    let restarting = false;
     try {
       await this.beforeInstall?.().catch(() => undefined);
+      if (automaticVersion && !this.autoInstallEligible(automaticVersion)) return false;
       this.state.pendingInstall = {
         version: staged.version, versionCode: staged.versionCode, tag: staged.tag, startedAt: new Date(this.now()).toISOString(), sha256: staged.sha256.toLowerCase(),
       };
+      if (automaticVersion) this.state.autoInstallAttempt = { version: automaticVersion, at: this.state.pendingInstall.startedAt };
       await this.persist();
-      this.set({ phase: this.snapshot.platform === 'windows' ? 'restarting' : 'installing', error: null, notice: null });
-      const outcome = await this.adapter.install(staged);
+      const checkCommit = automaticVersion ? async () => {
+        const paused = () => !awaitingCommit || this.autoInstallCancelled || !this.prefs.automaticInstall || this.prefs.preferPersonallyVerified;
+        if (paused() || !this.autoInstallWaits(automaticVersion)) return 'Planaday is no longer ready for an automatic restart';
+        const manifest = this.snapshot.manifest;
+        if (!manifest || manifest.release.version !== automaticVersion) return 'the verified update changed';
+        const finalGuard = this.autoInstallFinalGuard;
+        if (!finalGuard) return 'Planaday could not verify saved timing activity';
+        const checked = await finalGuard(manifest);
+        releaseFence = checked.release;
+        if (paused() || !this.autoInstallWaits(automaticVersion) || checked.hold) {
+          releaseFence?.();
+          return checked.hold ?? 'Planaday is no longer ready for an automatic restart';
+        }
+        this.autoInstallPreparing = false;
+        this.set({ autoInstallAt: null });
+        return null;
+      } : undefined;
+      // Real Windows adapters call this again through main-process IPC after verifying the staged executable.
+      let outcome: InstallOutcome;
+      if (automaticVersion && (this.autoInstallCancelled || !this.autoInstallWaits(automaticVersion))) {
+        outcome = { status: 'deferred', message: this.autoInstallCancelled ? 'automatic installation was cancelled' : this.snapshot.notice ?? 'work is active' };
+      } else {
+        if (!automaticVersion) this.set({ phase: this.snapshot.platform === 'windows' ? 'restarting' : 'installing', error: null, notice: null });
+        outcome = await this.adapter.install(staged, checkCommit);
+      }
+      awaitingCommit = false;
+      restarting = automaticVersion !== undefined && outcome.status === 'restarting';
+      if (!restarting) releaseFence?.();
+      if (outcome.status === 'deferred') {
+        this.state.pendingInstall = null;
+        this.state.autoInstallAttempt = null;
+        await this.persist();
+        this.set({ phase: 'downloaded', autoInstallAt: null });
+        if (!this.autoInstallCancelled && !outcome.message.startsWith('Automatic installation of ')) this.noticeAutoInstallHold(staged.version, outcome.message);
+        return false;
+      }
+      if (automaticVersion && outcome.status === 'restarting') {
+        this.history({
+          event: 'auto-install', outcome: 'info', availableVersion: automaticVersion, releaseTag: decision.tag, sourceCommit: null, decision: 'available', errorKind: null,
+          message: 'Automatic installation started (Install automatically on Windows is on).',
+        });
+        this.set({ phase: 'restarting', error: null });
+      }
       if (outcome.status === 'permission_required') {
         this.state.pendingInstall = null;
         await this.persist();
@@ -790,6 +848,8 @@ export class SoftwareUpdateManager {
       });
       return true;
     } catch (error) {
+      awaitingCommit = false;
+      if (!restarting) releaseFence?.();
       const { kind, message } = classifyUpdateError(error);
       this.state.pendingInstall = null;
       await this.persist();
@@ -797,6 +857,8 @@ export class SoftwareUpdateManager {
       this.set({ phase: 'failed', error: { kind, message } });
       return false;
     } finally {
+      awaitingCommit = false;
+      if (!restarting) releaseFence?.();
       this.operation = null;
     }
   }

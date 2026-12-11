@@ -20,6 +20,7 @@
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { manifestForSource, ROOT } from './baseline.mjs';
@@ -207,19 +208,54 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
     }
   }
 
+  const qualityFile = chain('scripts/policy/quality-gate.mjs');
+  let quality = null;
+  let qualitySpec = null;
+  if (qualityFile) {
+    quality = await import(pathToFileURL(cached(qualityFile.ref, 'quality-gate.mjs', qualityFile.bytes)).href);
+    const result = quality.verifyQualityRevisions({ read: show, trustedRef: trustedSha, candidateRef: sha, changed, manifest, verifiedManifest: verified?.manifest });
+    qualitySpec = result.spec;
+    report.failures.push(...result.problems.map(problem => `workflow quality: ${problem}`));
+    report.quality = { gate: `${qualityFile.label} ${qualityFile.ref.slice(0, 12)}`, workflows: qualitySpec?.workflows?.length ?? 0, report: null };
+  }
+
   const evidence = { collectedBy: 'policy-gate', candidateSha: sha, runs: [] };
   if (mode === 'release' || mode === 'promote') {
     const runs = gh('api', `repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs ?? [];
     for (const want of checks.workflows) {
       for (const run of runs.filter(r => r.path === want.path)) {
         const jobs = gh('api', `repos/${REPO}/actions/runs/${run.id}/jobs?per_page=100`).jobs ?? [];
-        evidence.runs.push({ id: run.id, path: run.path, headSha: run.head_sha, status: run.status, conclusion: run.conclusion, updatedAt: run.updated_at,
+        evidence.runs.push({ id: run.id, attempt: run.run_attempt, path: run.path, headSha: run.head_sha, status: run.status, conclusion: run.conclusion, updatedAt: run.updated_at,
           jobs: jobs.map(j => ({ name: j.name, status: j.status, conclusion: j.conclusion })) });
       }
     }
     const commitTime = Date.parse(git('show', '-s', '--format=%cI', sha));
     report.failures.push(...gate.verifyEvidence(evidence, { candidateSha: sha, required: checks.workflows, trustedWorkflows: checks.workflows.map(w => w.path), commitTime, maxAgeDays: checks.maxEvidenceAgeDays }));
     report.evidence = evidence.runs.map(r => ({ id: r.id, path: r.path, conclusion: r.conclusion }));
+    if (quality && qualitySpec) {
+      const run = evidence.runs.filter(r => r.path === '.github/workflows/build-apps.yml' && r.headSha === sha && r.conclusion === 'success'
+        && r.jobs.some(job => job.name === quality.BROWSER_JOB && job.conclusion === 'success')).sort((a, b) => b.id - a.id)[0];
+      if (!run) report.failures.push('workflow quality: no successful required quality job for this candidate');
+      else {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-quality-evidence-'));
+        try {
+          execFileSync('gh', ['run', 'download', String(run.id), '--repo', REPO, '--name', quality.REPORT_ARTIFACT, '--dir', dir], { cwd: ROOT, stdio: 'pipe' });
+          const result = JSON.parse(fs.readFileSync(path.join(dir, 'quality-report.json'), 'utf8'));
+          const problems = quality.verifyQualityReport(result, qualitySpec, { candidate: sha, runId: run.id, runAttempt: run.attempt });
+          report.failures.push(...problems.map(problem => `workflow quality: ${problem}`));
+          report.quality.report = { run: run.id, observations: result.rows?.length ?? 0, controls: result.controls?.length ?? 0, passed: problems.length === 0 };
+          const version = manifest.release.version;
+          const acceptance = parseAt(recordsRef, `release/acceptance/${version}.json`);
+          const qualityAcceptance = parseAt(recordsRef, `release/quality/acceptance/${version}.json`);
+          const nativeArtifacts = Object.fromEntries(Object.entries(acceptance?.native?.artifacts ?? {}).map(([name, item]) => [name, item.digest]));
+          report.failures.push(...quality.verifyQualityAcceptance(qualityAcceptance, {
+            candidate: sha, version, nativeRun: acceptance?.native?.run, workflowRun: run.id, nativeArtifacts,
+          }).map(problem => `workflow quality: ${problem}`));
+        } catch {
+          report.failures.push(`workflow quality: CI evidence could not be read from run ${run.id}`);
+        } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+      }
+    }
   }
 
   if (mode === 'promote') {

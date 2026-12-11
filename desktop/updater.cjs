@@ -584,7 +584,7 @@ function createDesktopUpdater(options) {
     }
   }
 
-  async function install({ relaunchArguments = [] } = {}) {
+  async function install({ relaunchArguments = [], beforeCommit } = {}) {
     if (busy) return { ok: false, kind: 'busy', message: 'An update download or installation is already running.' };
     busy = 'install';
     let locked = false;
@@ -618,6 +618,10 @@ function createDesktopUpdater(options) {
       };
       await fsp.rm(f.ok, { force: true });
       await fsp.rm(f.result, { force: true });
+      if (beforeCommit) {
+        const hold = await beforeCommit();
+        if (hold !== null) throw fail('activity_hold', hold || 'Planaday could not confirm it was safe to restart.');
+      }
       writeJsonAtomic(f.plan, plan);
       const childEnv = powershellEnv({ PLANADAY_UPDATE_PLAN: f.plan, PLANADAY_UPDATE_HELPER: encodePowerShell(HELPER_PS1) });
       // Never detached (see LAUNCHER_PS1). Planaday quits only after the launcher reports a started helper, because
@@ -641,8 +645,10 @@ function createDesktopUpdater(options) {
       setTimeout(() => quit(), 300);
       return { ok: true };
     } catch (error) {
-      if (locked) fs.rmSync(f.lock, { force: true });
-      fs.rmSync(f.plan, { force: true });
+      if (locked) {
+        fs.rmSync(f.plan, { force: true });
+        fs.rmSync(f.lock, { force: true });
+      }
       return toFailure(error);
     } finally {
       busy = null;

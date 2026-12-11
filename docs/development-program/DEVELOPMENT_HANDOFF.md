@@ -4,7 +4,7 @@
 
 **Prompt 2.4.1A5 (module design contracts and protected visual integrity) is published as [5.1.13](https://github.com/Iceessence/Planaday/releases/tag/v5.1.13-rc.1) and is AI Verified at sequence 20.** Android build 5286, Windows x64 and the Docker image come from `bb95c77125fe8c84e678ef4abb50d07bfb142766`. The exact candidate passed all 13 native jobs and 3,590 Docker checks on 44 historical baselines. `main` now holds 45 Docker baselines and the published 5.1.13 capability baseline with 62 design contracts, 26 rules and strict references for 61 views in 18 configurations. [Phase record](phases/02.md#prompt-241a5--module-design-contracts-and-protected-visual-integrity) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113)
 
-**Next assignment:** Prompt 2.4.1A6 (functional quality and independent acceptance), targeting `5.1.14`, requires separate owner authorization. On authorization, start from clean synchronized `main`, read the complete assigned prompt, confirm the live 5.1.13 sequence and the post-release checks, and use the trusted 5.1.13 visual and behavioral gates. Owner physical-device acceptance remains pending.
+**Active assignment:** Prompt 2.4.1A6 (functional quality and independent acceptance), targeting `5.1.14`, is authorized. The workflow gate, scoped release evidence and D-A5-012 are in engineering verification. The production channel remains 5.1.13 at sequence 20. [A6 quality architecture](FUNCTIONAL_QUALITY.md)
 
 **Prompt 2.4.1A4 (layout migration, customization and responsive safety) is published as [5.1.12](https://github.com/Iceessence/Planaday/releases/tag/v5.1.12-rc.1) and is AI Verified on the Verified channel at sequence 19.**
 

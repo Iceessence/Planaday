@@ -230,7 +230,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
     logicalToday,
     openCustomTab,
     setActiveView,
-    runningTimers,
+    updateTimerState,
     ringingAlarm,
     records,
   } = useApp();
@@ -875,7 +875,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
             await patchDevicePrefs({ lastLocalBackupAt: new Date().toISOString(), lastLocalBackupFormat: 'zip' });
             pushToast('Downloaded full ZIP backup (records + blobs).');
           })}
-          runningTimers={runningTimers.length}
+          runningTimers={updateTimerState?.running ?? 0}
           alarmRinging={!!ringingAlarm}
           alarmPayloads={updateAlarmPayloads}
           pendingSyncCount={syncState.pendingCount}

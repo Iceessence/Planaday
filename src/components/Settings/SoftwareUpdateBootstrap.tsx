@@ -5,13 +5,16 @@
 // (its records are loaded), not after the start-up delay, and the manager decides as soon as both its restored state
 // and this guard exist. Opening Software Updates early therefore no longer skips automatic installation.
 import { useEffect, useRef } from 'react';
+import Dexie from 'dexie';
 import { computeNextAlarmTrigger } from '../../core/alarmSchedule';
 import { useApp } from '../../core/AppContext';
+import { db } from '../../core/db';
 import { musicPlayer } from '../../core/musicPlayer';
 import { hasPendingEdits } from '../../core/pendingEdits';
 import { automaticInstallBlocker } from '../../core/softwareUpdate';
 import { desktopUpdatesBridge, getSoftwareUpdateManager, OPEN_SOFTWARE_UPDATES_EVENT } from '../../core/softwareUpdatePlatforms';
-import { persistedTimeState } from '../../core/stopwatchService';
+import { stopwatchRestartState } from '../../core/stopwatchService';
+import { timerRestartState, type TimerRestartState } from '../../core/timerRestartState';
 import { ongoingActivities } from '../../core/updateActivities';
 import type { ReleaseManifest } from '../../core/updateSecurity';
 import type { LifeRecord } from '../../core/types';
@@ -31,10 +34,11 @@ function nextAlarmAt(records: readonly LifeRecord[], now: number): number | null
 }
 
 export default function SoftwareUpdateBootstrap() {
-  const { ready, setActiveView, records, ringingAlarm, runningTimers, devicePrefs, pushToast } = useApp();
+  const { ready, setActiveView, records, ringingAlarm, updateTimerState, devicePrefs, pushToast } = useApp();
+  const timingReady = updateTimerState !== null;
   // Read when an automatic installation is about to start, never on render.
-  const live = useRef({ ready, records, ringingAlarm, runningTimers, lastBackupAt: devicePrefs.lastLocalBackupAt ?? null });
-  live.current = { ready, records, ringingAlarm, runningTimers, lastBackupAt: devicePrefs.lastLocalBackupAt ?? null };
+  const live = useRef({ ready, records, ringingAlarm, updateTimerState, lastBackupAt: devicePrefs.lastLocalBackupAt ?? null });
+  live.current = { ready, records, ringingAlarm, updateTimerState, lastBackupAt: devicePrefs.lastLocalBackupAt ?? null };
   const toast = useRef(pushToast);
   toast.current = pushToast;
 
@@ -57,7 +61,7 @@ export default function SoftwareUpdateBootstrap() {
   }, [setActiveView]);
 
   useEffect(() => {
-    if (!ready) return undefined;
+    if (!ready || !timingReady) return undefined;
     let manager: ReturnType<typeof getSoftwareUpdateManager>;
     try { manager = getSoftwareUpdateManager(); } catch { return undefined; }
     let announced: string | null = null;
@@ -73,23 +77,43 @@ export default function SoftwareUpdateBootstrap() {
       });
     });
     // Automatic installation (Windows, opt-in) waits for anything a manual installation would ask the person about.
-    manager.setAutoInstallGuard((manifest: ReleaseManifest) => {
+    const installationHold = (manifest: ReleaseManifest, committed?: { timers: TimerRestartState; alarms: LifeRecord[] }) => {
       const s = live.current;
-      if (!s.ready) return 'Planaday is still opening'; // unknown readiness never installs
+      if (!s.ready || !s.updateTimerState) return 'Planaday is still opening'; // unknown readiness never installs
       const now = Date.now();
+      const stopwatch = stopwatchRestartState();
+      const timers = committed?.timers ?? s.updateTimerState;
       return automaticInstallBlocker({
         platform: 'windows', now, lastBackupAt: s.lastBackupAt, pendingSyncCount: 0, unsavedEdits: hasPendingEdits(),
-        runningTimers: s.runningTimers.length,
-        stopwatchRunning: persistedTimeState.swRunning || persistedTimeState.extraStopwatches.some((w) => w.running),
-        nextAlarmAtMs: nextAlarmAt(s.records, now), alarmRinging: !!s.ringingAlarm,
+        runningTimers: timers.running,
+        stopwatchRunning: stopwatch === 'running',
+        timingStateUnknown: timers.unknown || s.updateTimerState.unknown || stopwatch === 'unknown',
+        nextAlarmAtMs: nextAlarmAt(committed?.alarms ?? s.records, now), alarmRinging: !!s.ringingAlarm,
         musicPlaying: musicPlayer.getSnapshot().playing, manifest,
         ...ongoingActivities(),
       });
-    });
+    };
+    manager.setAutoInstallGuard(installationHold, manifest => new Promise(resolve => {
+      let releaseFence!: () => void;
+      const fence = new Promise<void>(release => { releaseFence = release; });
+      // Invoked by the native updater after it hashes the staged binary and locks the only window. Hold the stores
+      // from the fresh read until failure or exit, so another queued timer or stopwatch write cannot slip past it.
+      void db.transaction('rw', db.records, db.settings, async () => {
+        const rows = await db.records.where('type').anyOf('timer', 'alarm').toArray();
+        const hold = installationHold(manifest, {
+          timers: timerRestartState(rows.filter(row => row.type === 'timer')),
+          alarms: rows.filter(row => row.type === 'alarm'),
+        });
+        if (hold) { resolve({ hold }); return; }
+        resolve({ hold: null, release: releaseFence });
+        // Native helper startup is bounded at 30 s. The fence also releases if the native response is lost.
+        await Dexie.waitFor(fence, 35_000);
+      }).catch(() => resolve({ hold: 'Planaday could not verify saved timing activity' }));
+    }));
     return () => {
       unsubscribe();
       manager.setAutoInstallGuard(null);
     };
-  }, [ready]);
+  }, [ready, timingReady]);
   return null;
 }
