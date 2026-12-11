@@ -1,5 +1,41 @@
 # Performance baseline
 
+## Prompt 2.4.1A7 comparison with 5.1.14 and 5.1.7
+
+December 11, 2026. The same Windows 11 x64 host ran the exact web bytes from signed Android builds 5242, 5294 and 5299 in isolated headless Chrome profiles. The 16-record fixture ran five cold loads per version and presentation, for 45 samples. Navigation, 50-character typing and browser heap were measured on the same fixture.
+
+| Measurement | 5.1.7 | 5.1.14 | 5.1.15 |
+| --- | ---: | ---: | ---: |
+| Phone first usable screen, median | 115.2 ms | 121.5 ms | 129.2 ms |
+| Advanced first usable screen, median | 119.1 ms | 155.7 ms | 135.6 ms |
+| Computer first usable screen, median | 131.0 ms | 158.1 ms | 153.1 ms |
+| Phone Tasks navigation | 16.2 ms | 18.1 ms | 15.4 ms |
+| Advanced Tasks navigation | 45.4 ms | 33.9 ms | 23.7 ms |
+| Computer Tasks navigation | 23.4 ms | 36.1 ms | 25.1 ms |
+| Phone typing, 95th percentile | 8.0 ms | 7.8 ms | 11.6 ms |
+| Advanced typing, 95th percentile | 11.8 ms | 7.9 ms | 8.0 ms |
+| Computer typing, 95th percentile | 11.6 ms | 11.8 ms | 11.6 ms |
+| Browser heap, Phone / Advanced / Computer | 13.4 / 14.6 / 15.1 MB | 13.7 / 14.5 / 15.6 MB | 13.6 / 14.8 / 15.5 MB |
+| Shipped JavaScript | 5,649,500 B | 5,853,660 B | 5,855,325 B |
+| CSS | 143,855 B | 149,603 B | 149,603 B |
+| Entry and eagerly loaded files | 3,825,803 B | 3,962,035 B | 3,963,700 B |
+
+JavaScript grew by 1,665 B from 5.1.14 and the number of additional chunks stayed at 43. The 5.1.15 Phone cold-start median and typing latency increased on this host. Advanced and Computer cold-start medians and all three Tasks navigation measurements were lower than 5.1.14. The median SQLite open and close time over 30 operations per version on the fixed 2,000-record and acknowledgement fixture was 2.949, 2.877 and 2.908 ms respectively. These measurements describe the local fixtures and host. [Compatibility evidence](DATABASE_MIGRATIONS.md#prompt-241a7-compatibility-5115)
+
+The 5.1.15 synthetic scale run measured a 28.86 ms year aggregation and a 25.46 ms monthly summary over 10,000 records. The two mixed-version loopback task round trips measured 114.15 ms for a 5.1.14 client and 5.1.15 server and 124.27 ms for the reverse pairing. Each pairing was exercised once and includes local save, delivery and acknowledgement. [Mixed-version verification](TESTING_AND_VERIFICATION.md#prompt-241a7-verification)
+
+| Exact CI run | Wall time | Runner time |
+| --- | ---: | ---: |
+| [Native candidate](https://github.com/Iceessence/Planaday/actions/runs/48729185786) | 644 s | 71 min |
+| [Docker candidate](https://github.com/Iceessence/Planaday/actions/runs/48729185893) | 303 s | 33 min |
+| [Docker publication](https://github.com/Iceessence/Planaday/actions/runs/48730847423) | 79 s | 4 min |
+| [Promotion dry run](https://github.com/Iceessence/Planaday/actions/runs/48795240286) | 71 s | 2 min |
+| [Promotion](https://github.com/Iceessence/Planaday/actions/runs/48795519239) | 136 s | 2 min |
+| [Post-release native](https://github.com/Iceessence/Planaday/actions/runs/48797043625) | 633 s | 75 min |
+| [Post-release Docker](https://github.com/Iceessence/Planaday/actions/runs/48797043579) | 309 s | 32 min |
+
+The new integrity job took 36 s on the exact native run and 28 s on the post-release run. The last interaction shard determined the post-release native wall time. Docker publication reused the accepted archive. The added 5.1.15 baseline scenario ran in 9.542 s in post-release Docker CI.
+
 ## Prompt 2.4.1A6 comparison with 5.1.13 and 5.1.7
 
 December 10, 2026. This comparison used the web bytes extracted from signed Android builds 5242, 5286 and 5294, a 16-record fixture, Windows 11 x64 and isolated headless Chrome profiles. It ran five cold loads per build and presentation, for 45 samples. A separate Phone run measured navigation and typing on the same fixture.

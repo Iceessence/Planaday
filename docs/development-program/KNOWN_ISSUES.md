@@ -1,12 +1,19 @@
 # Known issues and verification gaps
 
+Prompt 2.4.1A7 (5.1.15, data integrity, security and compatibility):
+
+- Owner physical-device testing on Android and Windows remains pending. Production-channel tests used an isolated Android 17 emulator and a Windows 11 profile populated with synthetic data. Windows has no publisher Authenticode signature. The production channel signature and exact package hash verified on both platforms. [A7 verification](TESTING_AND_VERIFICATION.md#prompt-241a7-verification)
+- Mixed-version integration covered Tasks in both directions on loopback, using APK web bytes and source-rebuilt Node servers in disposable open mode. Separate authenticated fixtures covered device, account and workspace boundaries. A broader mixed-version run with real network transitions, clock skew and concurrent edits across modules remains unverified. Insufficient-space and permission failures were injected. The SQLite write-lock check used a real second connection. [Integrity acceptance](DATA_INTEGRITY.md#prompt-241a7-acceptance-on-5115)
+- The Windows build toolchain audit reported 11 moderate advisories and zero high or critical entries. The root npm audit reported zero. The hosted SBOMs cover both npm lockfiles. The other native and server dependencies follow their existing pinning and artifact checks. [Dependency evidence](DATA_INTEGRITY.md#trust-boundaries-and-evidence)
+- A2-SUP-5 (alarm ringing limit and missed alarms) remains assigned to A8. Existing design discrepancies and feature adoption work retain their assigned batches. [Future dependencies](FUTURE_DEPENDENCIES.md)
+
 Prompt 2.4.1A5 (5.1.13, design integrity):
 
 - The visual ledger records 712 discrepancy entries across its fixture configurations. The corresponding 22,121 observations can include repetitions of one issue. Redesign batches `2.4.2`–`2.4.8` own the entries assigned to them.
 - Automated structure and fingerprint comparisons detect changes. Functional contracts and usability checks establish behavior and quality separately. The long-text fixture covers user record text. Application label translation and a populated user-created Custom Tab need separate verification.
 - Minimalist and Custom remain planned. Physical-device testing remains pending. Earlier alarm, notification, feature adoption and documentation gaps remain tracked below.
 - The live Windows automatic update was exercised over known unmetered Ethernet. The automated suite covers the metered and indeterminate cases. The Android 17 emulator already permitted the app to request an install, and the native installer still required confirmation.
-- Planaday 5.1.14 fixes the Windows paused-timer automatic update hold. Its corrected updater passed the disposable signed test channel. The production-channel exercise starting from 5.1.14 awaits its successor. [D-A5-012](DEFECT_INVENTORY.md#d-a5-012-the-windows-automatic-install-guard-calls-a-paused-timer-running)
+- Planaday 5.1.14 fixed the Windows paused-timer automatic update hold. Its corrected updater passed the disposable signed test channel and the production-channel upgrade to 5.1.15. [D-A5-012](DEFECT_INVENTORY.md#d-a5-012-the-windows-automatic-install-guard-calls-a-paused-timer-running)
 
 Prompt 2.4.1A4 (5.1.12, layout migration, customization and responsive safety, the D-A3-002 correction and the D-A4-001 audit correction, published as a prerelease and AI Verified at sequence 19 without human approval):
 

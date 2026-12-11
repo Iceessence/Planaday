@@ -74,6 +74,12 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-A5-002 | On phones, the Decor and Ink buttons covered the Digital Planner page title | Digital Planner | Phone and narrow widths | S3 | Fixed in 5.1.13 |
 | D-A5-003 | Keyboard focus was invisible on the Digital Planner tab of the current page | Digital Planner | All | S3 | Fixed in 5.1.13 |
 | D-A5-004 | A long card title pushed its Delete button under the next Kanban column | Kanban | All | S3 | Fixed in 5.1.13 |
+| D-A5-012 | Paused timing held automatic updates | Software Updates | Windows | S3 | Fixed in 5.1.14, verified on the production successor |
+| D-A6-001 | Restart safety relied on a cached stopwatch snapshot | Software Updates | Windows | S3 | Fixed in 5.1.14 and verified with a disposable signed channel |
+| D-A7-001 | Validation of sync pull entries | Synchronization | All | S1 | Corrected before the 5.1.15 publication |
+| D-A7-002 | Existing database metadata recovery | Server persistence | Server | S1 | Corrected before the 5.1.15 publication |
+| D-A7-003 | Privacy of startup diagnostics | Server startup | Server | S1 | Corrected before the 5.1.15 publication |
+| D-A7-004 | Dependency inventory package identity | Integrity CI | Build tooling | S4 | Corrected before the 5.1.15 publication |
 
 ## Entries
 
@@ -1157,10 +1163,14 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Found:** a second isolated Windows profile automatically discovered and downloaded 5.1.13 from the production channel. It had a paused one-hour timer and a paused stopwatch with a lap. The next start blocked automatic installation and said a timer or stopwatch was running. The paused timer had no `targetEndMs` and the stopwatch had `swRunning: false`.
 - **Root cause:** `AppContext` includes paused, resumable timers in `runningTimers`. `SoftwareUpdateBootstrap` uses the entire array's length for its installation guard, and Software Updates also passes that count to the confirmation. These paths therefore describe an active timer record as ticking even when it is paused.
 - **Fixed in 5.1.14:** the guard distinguishes durable paused timers, stopwatches and laps from ticking or uncertain activity. The Windows handoff rechecks committed timer, alarm and stopwatch state after verifying the staged executable and before the helper starts.
-- **Verification:** a disposable signed channel exercised automatic installation with a paused timer and saved stopwatch lap. The restarted process retained the exact timing records and matched the offered binary hash. Timer and stopwatch resume, missing persisted timing state and late cancellation held installation and kept the staged file. Actual production-channel confirmation starting from 5.1.14 remains a follow-up when its successor is published.
+- **Verification:** a disposable signed channel exercised automatic installation and confirmed that timer or stopwatch resume, missing persisted state and late cancellation held installation. A7 used the exact published Windows 5.1.14 executable and the production channel at sequence 22. Cancellation kept the staged package. On the next eligible start, the automatic updater installed the exact 5.1.15 executable and recorded the restart. The fixture retained the same paused timer and 3,600 seconds remaining, plus a paused stopwatch at 16,275 ms and its saved lap. [A7 verification](TESTING_AND_VERIFICATION.md#prompt-241a7-verification)
 
 ### D-A6-001 Restart safety relied on a cached stopwatch snapshot
 
 - **Found:** independent A6 review found that undoing a restore could remove the stored stopwatch row while paused laps remained in memory.
 - **Fixed in 5.1.14:** the Windows commitment check reads the physical stopwatch row in the same transaction as saved timers and alarms. An empty default is eligible. A missing saved row with nonempty live state causes deferral.
 - **Verification:** the focused regression test covers an empty default, matching saved pause and deleted saved pause. The packaged disposable signed channel retained the staged update when the saved row was removed during the countdown. A second workspace window also held installation when native coordination was unavailable.
+
+### D-A7-001 through D-A7-004 — A7 candidate corrections
+
+The independent reviewer returned D-A7-001, D-A7-002 and D-A7-003 to engineering. The exact release rejects invalid pull data before cursor advancement, preserves existing SQLite identity when metadata validation fails, and uses privacy-safe startup diagnostics. Hosted CI also found D-A7-004. The inventory verifier now uses canonical package identifiers across npm versions. The exact native integrity job passed all 74 focused checks, and the reviewer accepted the corrected source and packages. [A7 integrity acceptance](DATA_INTEGRITY.md#prompt-241a7-acceptance-on-5115) · [Native CI](https://github.com/Iceessence/Planaday/actions/runs/48729185786)

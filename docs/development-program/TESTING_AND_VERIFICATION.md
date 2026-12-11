@@ -15,6 +15,7 @@ Exact source `700d267f435302a254a542d9ed262df6d4e1295e`. The owner-authorized in
 | Docker | The exact candidate passed 3,746 of 3,746 checks on 46 immutable baselines. Existing upgrade, rollback, restore and re-upgrade coverage ran. Publication reused the accepted archive. [Candidate](https://github.com/Iceessence/Planaday/actions/runs/48729185893) · [Publication](https://github.com/Iceessence/Planaday/actions/runs/48730847423) |
 | Production Android | Published 5.1.14 build 5294 found 5.1.15 at sequence 22 and installed 5299 through the Android installer. Installed APK matched the release SHA-256 and permanent signer. Nine records and eight pending changes matched along with grants, first-install time, sign-in, layout, attachment, offline audio, paused timing and update preferences. The verified restart appeared in history. The recurring synthetic alarm that covered the confirmation was dismissed and disabled before the comparison baseline was captured. |
 | Production Windows and A6 follow-up | Published 5.1.14 downloaded and staged 5.1.15 through the real channel. Cancellation kept the predecessor executable and the exact staged package. The next eligible startup installed automatically with a saved paused timer and saved stopwatch. The timer ID and 3,600 seconds, stopwatch's 16,275 ms and saved lap, 17 records, 15 pending changes, credentials, layouts, attachment, audio and update preferences matched. The installed hash matched the release and the UI reported 5.1.15, sequence 22 and an installed history entry. Prior disposable signed-channel evidence covers active timers and stopwatches, approaching alarms, uncertain persisted state and a second workspace window. |
+| Post-release records | `32418d8` passed all 15 [Native jobs](https://github.com/Iceessence/Planaday/actions/runs/48797043625) and 3,824 of 3,824 [Docker checks](https://github.com/Iceessence/Planaday/actions/runs/48797043579) across 47 baselines. The published 5.1.15 verifier accepted the records with zero cumulative capability removals. The native report contains 74 executed integrity cases in 11 suites on the records commit. |
 | Remaining acceptance | Owner physical-device testing and a broad real-network and assistive-technology matrix remain pending. The comparison establishes the observed fixture outcomes. [Known gaps](KNOWN_ISSUES.md) |
 
 ## Prompt 2.4.1A6 verification
@@ -39,7 +40,7 @@ Android began with the public 5.1.13 APK on an isolated Android 17 emulator. Sof
 
 Windows began with the public 5.1.13 portable and a copied profile. It automatically found sequence 21 and used native Ethernet with its Wi-Fi/Ethernet-only preference active. The verified stage matched the published hash. Cancellation kept it staged, and the next eligible countdown completed without another check or change to the recorded attempt time. The relaunched 5.1.14 executable and history matched the release. Thirteen records, eleven queued operations, attachment, sign-in, offline audio, layout, history and timing state passed comparison.
 
-Owner physical-device testing remains pending. The live upgrade starting from 5.1.14 is reserved for the successor release.
+Owner physical-device testing remains pending. A7 completed the [production-channel upgrade starting from 5.1.14](#prompt-241a7-verification).
 
 ## Prompt 2.4.1A5 verification
 

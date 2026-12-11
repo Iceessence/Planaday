@@ -1,5 +1,19 @@
 # Database migrations
 
+## Prompt 2.4.1A7 compatibility (5.1.15)
+
+The release keeps the Android and Windows storage origins, application IndexedDB schema 30, update database schema 2, layout format 2, existing SQLite schemas and sync protocol 2. The signed update metadata records `schemaChanges: false`. SQLite adds any missing supported structures in one transaction and preserves the server ID, cursor and epoch. Existing-database validation requires an existing file, checks its identity and metadata, and fails before writing when those checks fail.
+
+| Compatibility check | Result |
+| --- | --- |
+| 5.0.0-style SQLite schema and failed initialization | The injected failure rolled back the additive changes. Retrying initialized the existing fixture, retaining its identity and rows. Missing, foreign and inconsistent stores were refused. |
+| Disposable 5.1.7 server data | The 2,000-record and acknowledgement fixture retained logical records, tombstones and duplicate acknowledgement behavior through 5.1.7 → 5.1.15 → 5.1.14 → 5.1.7 → 5.1.15. These runs used the matching server source. With a separate connection holding a real SQLite write lock, the migration failed safely and the same database reopened after release with its data and metadata intact. |
+| Backup and recovery | Tests injected insufficient space, interrupted work and permission denial. Recovery preserved the existing copy and compared restored records and attachment hashes. |
+| Android and Windows | The exact Android candidate upgraded 5.1.14 and skipped from 5.1.12. The exact Windows candidate upgraded 5.1.14, rolled back, then re-upgraded. Live channel upgrades from 5.1.14 on both platforms preserved the compared records, pending changes and application state. |
+| Mixed versions | The 5.1.14 and 5.1.15 Android package web bytes each wrote and confirmed a task against the other version's source-rebuilt Node server over protocol 2 on loopback. Separate authenticated fixtures covered access controls. |
+
+See the [integrity acceptance](DATA_INTEGRITY.md#prompt-241a7-acceptance-on-5115), [package and channel verification](TESTING_AND_VERIFICATION.md#prompt-241a7-verification) and [historical Docker coverage](RELEASE_CHECKPOINTS.md#prompt-241a7--5115).
+
 ## Prompt 2.4.1A6 compatibility (5.1.14)
 
 Planaday 5.1.14 retains the Android and Windows storage origins, application IndexedDB schema 30, update database schema 2, layout format 2, SQLite schemas and sync protocol 2. Its Windows installer checks the existing timer, alarm and stopwatch records before restart. The signed update metadata records `schemaChanges: false`.
