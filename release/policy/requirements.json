@@ -410,9 +410,9 @@
       "stage": "2.4.1A6",
       "baseline": "Not started; existing guards and records stay in force.",
       "acceptance": "As assigned in its stage.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": ["scripts/quality/audit.mjs","scripts/quality/journeys.mjs","release/quality/workflows.json","docs/development-program/FUNCTIONAL_QUALITY.md"],
-      "notes": ""
+      "notes": "Exact native run 48681935055 exercised seven built-app workflow configurations and all 18 protected visual configurations."
     },
     {
       "id": "CP-AB",
@@ -500,9 +500,9 @@
       "stage": "2.4.1A6",
       "baseline": "Not started; existing guards and records stay in force.",
       "acceptance": "As assigned in its stage.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": ["scripts/policy/quality-gate.mjs","scripts/quality/journeys.mjs","tests/qualityGate241A6.test.ts"],
-      "notes": ""
+      "notes": "Delivered features need a workflow. Gate tests cover unsupported claims, loss of expected results and placeholder actions. The source scan covers direct empty or unimplemented handlers and the workflow checks verify real effects."
     },
     {
       "id": "CP-AH",
@@ -534,9 +534,9 @@
       "stage": "2.4.1A6",
       "baseline": "Not started; existing guards and records stay in force.",
       "acceptance": "As assigned in its stage.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": ["scripts/quality/browser.mjs","scripts/quality/journeys.mjs","release/quality/workflows.json"],
-      "notes": ""
+      "notes": "Tasks ran in all five live presentations. Computer Chores and module placement, plus the existing interaction and notification audits, exercised representative reachability and persistence."
     },
     {
       "id": "CP-AJ",
@@ -562,9 +562,9 @@
       "stage": "2.4.1A6",
       "baseline": "Not started; existing guards and records stay in force.",
       "acceptance": "As assigned in its stage.",
-      "status": "implemented",
-      "evidence": ["scripts/policy/quality-gate.mjs","scripts/policy/policy-gate.mjs","docs/development-program/FUNCTIONAL_QUALITY.md"],
-      "notes": ""
+      "status": "verified",
+      "evidence": ["scripts/policy/quality-gate.mjs","scripts/policy/policy-gate.mjs","release/quality/acceptance/5.1.14.json","docs/development-program/FUNCTIONAL_QUALITY.md"],
+      "notes": "Separate source review and engineering acceptance recorded for the exact release. CI run, attempt, report and package hashes are checked. Owner physical-device testing remains pending."
     },
     {
       "id": "CP-AL",
@@ -573,9 +573,9 @@
       "stage": "2.4.1A6",
       "baseline": "Not started; existing guards and records stay in force.",
       "acceptance": "As assigned in its stage.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": ["scripts/quality/browser.mjs","scripts/quality/journeys.mjs","tests/qualityGate241A6.test.ts"],
-      "notes": ""
+      "notes": "Ten built-app fault injections and nine quality gate tests cover specific defects. All 73 existing behavioral mutations and 40 visual controls passed separately."
     },
     {
       "id": "CP-AM",

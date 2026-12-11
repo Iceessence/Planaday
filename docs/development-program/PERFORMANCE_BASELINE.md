@@ -1,5 +1,31 @@
 # Performance baseline
 
+## Prompt 2.4.1A6 comparison with 5.1.13 and 5.1.7
+
+December 10, 2026. This comparison used the web bytes extracted from signed Android builds 5242, 5286 and 5294, a 16-record fixture, Windows 11 x64 and isolated headless Chrome profiles. It ran five cold loads per build and presentation, for 45 samples. A separate Phone run measured navigation and typing on the same fixture.
+
+| Measurement | 5.1.7 | 5.1.13 | 5.1.14 |
+| --- | ---: | ---: | ---: |
+| Phone first usable screen, median | 105.6 ms | 119.5 ms | 117.0 ms |
+| Advanced first usable screen, median | 125.3 ms | 133.9 ms | 123.0 ms |
+| Computer first usable screen, median | 143.3 ms | 163.2 ms | 146.4 ms |
+| Phone Tasks navigation | 17.2 ms | 20.2 ms | 17.4 ms |
+| Phone typing, 95th percentile | 11.6 ms | 8.4 ms | 11.8 ms |
+| Shipped JavaScript | 5,649,500 B | 5,848,775 B | 5,853,660 B |
+| CSS | 143,855 B | 149,603 B | 149,603 B |
+| Entry and eagerly loaded files | 3,825,803 B | 3,957,835 B | 3,962,035 B |
+
+The longest 5.1.14 cold sample was 193.4 ms. JavaScript grew by 4,885 B from the immediate predecessor. Both releases have 43 additional chunks beyond the entry. The samples describe this test host. The production bundle check found the design and quality test markers absent.
+
+| Exact CI run | Wall time | Runner time |
+| --- | ---: | ---: |
+| [Native candidate](https://github.com/Iceessence/Planaday/actions/runs/48681935055) | 670 s | 72 min |
+| [Docker candidate](https://github.com/Iceessence/Planaday/actions/runs/48681934954) | 287 s | 32 min |
+| [Docker publication](https://github.com/Iceessence/Planaday/actions/runs/48683817364) | 72 s | 4 min |
+| [Promotion dry run](https://github.com/Iceessence/Planaday/actions/runs/48684349969) | 87 s | 2 min |
+
+The new workflow job ran for 162 s in parallel. The last interaction shard determined the native wall time. Docker publication reused the accepted archive. The 5.1.13 historical scenario measured 12.23 s on this candidate and supplies the initial weight for 5.1.14.
+
 ## Prompt 2.4.1A5 comparison with 5.1.12 and 5.1.7 (5.1.13)
 
 The December 10, 2026 follow-up measured the build with the narrow Digital Planner correction in headless Chrome on Windows 11 x64. It uses the established 16-record fixture, isolated profiles and loopback HTTP. All 72 startup blocks completed, with 24 interleaved blocks per presentation, eight per build, and five cold starts per block. The final viewport check changed 25 bytes in the lazy planner module. The entry stayed the same size and its changed asset names refer to the rebuilt files. The original full benchmark of `6eda1c7` also completed and remains evidence for the earlier build.
