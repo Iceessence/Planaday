@@ -7,8 +7,9 @@
 import { useEffect, useRef } from 'react';
 import Dexie from 'dexie';
 import { computeNextAlarmTrigger } from '../../core/alarmSchedule';
+import { nextPendingAlarmAt, type AlarmDeliveryState } from '../../core/alarmRuntime';
 import { useApp } from '../../core/AppContext';
-import { db } from '../../core/db';
+import { db, getDevicePrefs } from '../../core/db';
 import { musicPlayer } from '../../core/musicPlayer';
 import { hasPendingEdits } from '../../core/pendingEdits';
 import { automaticInstallBlocker } from '../../core/softwareUpdate';
@@ -37,8 +38,8 @@ export default function SoftwareUpdateBootstrap() {
   const { ready, setActiveView, records, ringingAlarm, updateTimerState, devicePrefs, pushToast } = useApp();
   const timingReady = updateTimerState !== null;
   // Read when an automatic installation is about to start, never on render.
-  const live = useRef({ ready, records, ringingAlarm, updateTimerState, lastBackupAt: devicePrefs.lastLocalBackupAt ?? null });
-  live.current = { ready, records, ringingAlarm, updateTimerState, lastBackupAt: devicePrefs.lastLocalBackupAt ?? null };
+  const live = useRef({ ready, records, ringingAlarm, updateTimerState, alarmDelivery: devicePrefs.alarmDelivery, lastBackupAt: devicePrefs.lastLocalBackupAt ?? null });
+  live.current = { ready, records, ringingAlarm, updateTimerState, alarmDelivery: devicePrefs.alarmDelivery, lastBackupAt: devicePrefs.lastLocalBackupAt ?? null };
   const toast = useRef(pushToast);
   toast.current = pushToast;
 
@@ -80,6 +81,7 @@ export default function SoftwareUpdateBootstrap() {
     const installationHold = (manifest: ReleaseManifest, committed?: {
       timers: TimerRestartState;
       alarms: LifeRecord[];
+      alarmDelivery?: AlarmDeliveryState;
       stopwatch: ReturnType<typeof stopwatchRestartState>;
     }) => {
       const s = live.current;
@@ -87,12 +89,15 @@ export default function SoftwareUpdateBootstrap() {
       const now = Date.now();
       const stopwatch = committed?.stopwatch ?? stopwatchRestartState();
       const timers = committed?.timers ?? s.updateTimerState;
+      const alarms = committed?.alarms ?? s.records;
+      const plannedAt = nextAlarmAt(alarms, now);
+      const pendingAt = nextPendingAlarmAt(committed ? committed.alarmDelivery : s.alarmDelivery, alarms, now);
       return automaticInstallBlocker({
         platform: 'windows', now, lastBackupAt: s.lastBackupAt, pendingSyncCount: 0, unsavedEdits: hasPendingEdits(),
         runningTimers: timers.running,
         stopwatchRunning: stopwatch === 'running',
         timingStateUnknown: timers.unknown || s.updateTimerState.unknown || stopwatch === 'unknown',
-        nextAlarmAtMs: nextAlarmAt(committed?.alarms ?? s.records, now), alarmRinging: !!s.ringingAlarm,
+        nextAlarmAtMs: plannedAt === null ? pendingAt : pendingAt === null ? plannedAt : Math.min(plannedAt, pendingAt), alarmRinging: !!s.ringingAlarm,
         musicPlaying: musicPlayer.getSnapshot().playing, manifest,
         ...ongoingActivities(),
       });
@@ -107,6 +112,7 @@ export default function SoftwareUpdateBootstrap() {
         const hold = installationHold(manifest, {
           timers: timerRestartState(rows.filter(row => row.type === 'timer')),
           alarms: rows.filter(row => row.type === 'alarm'),
+          alarmDelivery: (await getDevicePrefs()).alarmDelivery,
           stopwatch: await committedStopwatchRestartState(),
         });
         if (hold) { resolve({ hold }); return; }

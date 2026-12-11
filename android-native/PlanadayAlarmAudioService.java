@@ -11,6 +11,7 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
+import android.net.Uri;
 import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
@@ -178,7 +179,12 @@ public class PlanadayAlarmAudioService extends Service {
         if (intent == null || ACTION_STOP.equals(intent.getAction())) {
             // A stop for one alarm leaves a different ringing alarm alone.
             String stopId = intent == null ? null : intent.getStringExtra(EXTRA_ALERT_ID);
-            if (stopId == null || stopId.isEmpty() || activeAlertId == null || activeAlertId.equals(stopId)) stopPlaybackAndSelf();
+            long stopAt = intent == null ? 0L : intent.getLongExtra(EXTRA_OCCURRENCE, 0L);
+            if ((stopId == null || stopId.isEmpty() || activeAlertId == null || activeAlertId.equals(stopId))
+                    && (intent == null || !intent.hasExtra(EXTRA_OCCURRENCE) || stopAt == activeOccurrence)) {
+                if (activeAlertId != null) PlanadayAlarmScheduler.settleDelivery(this, activeAlertId, activeOccurrence);
+                stopPlaybackAndSelf();
+            }
             return START_NOT_STICKY;
         }
 
@@ -233,6 +239,7 @@ public class PlanadayAlarmAudioService extends Service {
         }
 
         PlanadayAlarmAudioPlugin.stopNativePreview();
+        boolean preempting = deadlineTask != null;
         stopCurrentMediaOnly();
         String replacedAlertId = activeAlertId;
         activeAlertId = alertId;
@@ -241,6 +248,7 @@ public class PlanadayAlarmAudioService extends Service {
         activeOccurrence = occurrence;
         activeScheduled = revision != null;
         autoResumeMusic = autoResume;
+        if (preempting) PlanadayAlarmScheduler.recordPreemption(this);
         if (!PlanadayAlarmLedger.KIND_TIMER.equals(kind)) {
             PlanadayUpcomingAlarmNotifier.cancelForOccurrence(this, alertId, occurrence);
         }
@@ -277,10 +285,11 @@ public class PlanadayAlarmAudioService extends Service {
         long maxRingMs = intent.getLongExtra(EXTRA_MAX_RING_MS, 0L);
         String deliveryRevision = revision != null ? revision : intent.getStringExtra(EXTRA_PLANNER_REVISION);
         String localKey = intent.getStringExtra(EXTRA_LOCAL_KEY);
-        if (deliveryRevision != null && occurrence > 0L) {
-            PlanadayAlarmScheduler.confirmDelivery(this, alertId, deliveryRevision, occurrence);
+        boolean bounded = maxRingMs > 0L && maxRingMs <= 3_600_000L && !PlanadayAlarmLedger.KIND_TIMER.equals(kind);
+        if (deliveryRevision != null && occurrence > 0L && !"unavailable".equals(soundSource)) {
+            PlanadayAlarmScheduler.confirmDelivery(this, alertId, deliveryRevision, occurrence, localKey, bounded);
         }
-        if (deliveryRevision != null && !PlanadayAlarmLedger.KIND_TIMER.equals(kind) && maxRingMs > 0L && maxRingMs <= 3_600_000L) {
+        if (deliveryRevision != null && bounded) {
             keepAwakeUntilDeadline(maxRingMs);
             scheduleRingingDeadline(alertId, deliveryRevision, kind, occurrence, localKey, audioStartElapsedMs + maxRingMs,
                     intent.getBooleanExtra(EXTRA_AUTO_SNOOZE_ON_EXPIRY, false));
@@ -314,7 +323,7 @@ public class PlanadayAlarmAudioService extends Service {
             PlanadayAlarmScheduler.recordDeliveryTiming(this, sample);
         }
 
-        if (replacedAlertId != null && !replacedAlertId.equals(alertId)) {
+        if (replacedAlertId != null) {
             // An in-place takeover can report its screen delay synchronously. Store this delivery before switching.
             boolean switched = attachFullScreen && PlanadayAlarmActivity.takeOver(replacedAlertId,
                     buildAlertScreenIntent(alertId, title, body, showSnooze, snoozeMin, kind, usageKey, receiverElapsedMs));
@@ -390,6 +399,8 @@ public class PlanadayAlarmAudioService extends Service {
         Intent dismissIntent = new Intent(this, PlanadayAlarmReceiver.class);
         dismissIntent.setAction(PlanadayAlarmReceiver.ACTION_DISMISS);
         dismissIntent.putExtra(EXTRA_ALERT_ID, alertId);
+        dismissIntent.putExtra(EXTRA_OCCURRENCE, activeOccurrence);
+        dismissIntent.setData(actionIdentity(alertId, "dismiss", activeOccurrence));
         PendingIntent dismissPi = PendingIntent.getBroadcast(this, FOREGROUND_NOTIF_ID + 1, dismissIntent, piFlags);
 
         int iconRes = getApplicationInfo().icon;
@@ -421,6 +432,8 @@ public class PlanadayAlarmAudioService extends Service {
             Intent snoozeIntent = new Intent(this, PlanadayAlarmReceiver.class);
             snoozeIntent.setAction(PlanadayAlarmReceiver.ACTION_SNOOZE);
             snoozeIntent.putExtra(EXTRA_ALERT_ID, alertId);
+            snoozeIntent.putExtra(EXTRA_OCCURRENCE, activeOccurrence);
+            snoozeIntent.setData(actionIdentity(alertId, "snooze", activeOccurrence));
             PendingIntent snoozePi = PendingIntent.getBroadcast(this, FOREGROUND_NOTIF_ID + 2, snoozeIntent, piFlags);
             b.addAction(0, "Snooze " + (snoozeMin == null ? "9" : snoozeMin) + "m", snoozePi);
         }
@@ -434,6 +447,10 @@ public class PlanadayAlarmAudioService extends Service {
         }
 
         return b.build();
+    }
+
+    private static Uri actionIdentity(String alarmId, String action, long atMs) {
+        return new Uri.Builder().scheme("planaday-alarm").authority(action).appendPath(alarmId).appendPath(Long.toString(atMs)).build();
     }
 
     private NotificationChannel alarmControlsChannel() {
@@ -458,6 +475,8 @@ public class PlanadayAlarmAudioService extends Service {
         Intent fsIntent = new Intent(this, PlanadayAlarmActivity.class);
         fsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         fsIntent.putExtra(EXTRA_ALERT_ID, alertId);
+        fsIntent.putExtra(EXTRA_OCCURRENCE, activeOccurrence);
+        fsIntent.setData(actionIdentity(alertId, "ringing", activeOccurrence));
         fsIntent.putExtra(EXTRA_TITLE, title);
         fsIntent.putExtra(EXTRA_BODY, body);
         fsIntent.putExtra(EXTRA_LOOP, showSnooze);

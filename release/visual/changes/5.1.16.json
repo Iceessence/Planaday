@@ -1,0 +1,35 @@
+{
+ "version": "5.1.16",
+ "records": [
+  {
+   "id": "VC-5.1.16-01",
+   "classification": "new-feature",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "phone@390x844:bottom:empty",
+    "simple@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom:empty",
+    "game_menu@1920x1080:bottom",
+    "phone@390x844:bottom:dark",
+    "phone@390x844:bottom:long",
+    "computer@1440x900:bottom:dark",
+    "computer@1440x900:bottom:long",
+    "computer@1440x900:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom"
+   ],
+   "views": [
+    "guide"
+   ],
+   "reason": "The existing What's New & Changelog control names version 5.1.16. The version text is the only structural change and the layout metrics match.",
+   "evidence": "Pinned renderer capture from run 48856772194, commit 9651912df40b3e5747a553ba24cbec433b4eeadd. Retained the reference fingerprints, metrics, tolerances and known discrepancies."
+  }
+ ]
+}

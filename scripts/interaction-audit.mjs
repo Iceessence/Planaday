@@ -1189,6 +1189,8 @@ export async function runAudit({ dist, url, fixture, configs, views, settleMs = 
   const browser = await launch(await findBrowser());
   browser.wsUrl = (await (await fetch(`${browser.origin}/json/version`)).json()).webSocketDebuggerUrl;
   const report = { generatedAt: new Date().toISOString(), timeZone: timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    candidate: process.env.GITHUB_SHA ?? null, runId: Number(process.env.GITHUB_RUN_ID) || null,
+    runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) || null,
     ...(clockOffsetMs !== null ? { clock: { offsetMs: clockOffsetMs, startedAt: new Date(Date.now() + clockOffsetMs).toISOString() } } : {}),
     ...(fixture.clock ? { fixtureClock: { quietFrom: fixture.clock.quietFrom, quietUntil: fixture.clock.quietUntil, moves: fixture.clock.moves, lastDueBefore: fixture.clock.lastDueBefore, firstDueAfter: fixture.clock.firstDueAfter } } : {}),
     configs: [], totals: { views: 0, checks: 0, findings: 0 } };

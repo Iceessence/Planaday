@@ -498,11 +498,16 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     }
 
     public static void dispatchAlarmEvent(String alertId, String action, boolean handled) {
+        dispatchAlarmEvent(alertId, action, handled, 0L);
+    }
+
+    public static void dispatchAlarmEvent(String alertId, String action, boolean handled, long atMs) {
         JSObject ev = new JSObject();
         ev.put("handled", handled);
         ev.put("alertId", alertId);
         ev.put("action", action);
         ev.put("timestampMs", System.currentTimeMillis());
+        if (atMs > 0) ev.put("occurrenceAtMs", atMs);
         PlanadayAlarmAudioPlugin inst = activeInstance;
         if (inst != null && inst.getBridge() != null) {
             inst.notifyListeners("alarmAudioEvent", ev, true);
@@ -625,6 +630,8 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         svc.setAction(PlanadayAlarmAudioService.ACTION_STOP);
         String alertId = call.getString("alertId");
         if (alertId != null && !alertId.isEmpty()) svc.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
+        Long occurrenceAtMs = longArg(call, "occurrenceAtMs");
+        if (occurrenceAtMs != null) svc.putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, occurrenceAtMs.longValue());
         try {
             ctx.startService(svc);
         } catch (Exception ignored) {}
@@ -783,7 +790,8 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                     if (fields.length != 3 || !scope.equals(fields[2])) continue;
                     missed.put(new JSObject().put("alarmId", event.alarmId).put("key", fields[0])
                             .put("atMs", event.atMs).put("revision", fields[1])
-                            .put("reason", PlanadayAlarmLedger.MISSED_DURATION.equals(event.kind) ? "duration_expired" : "overdue"));
+                            .put("reason", PlanadayAlarmLedger.MISSED_DURATION.equals(event.kind) ? "duration_expired"
+                                    : PlanadayAlarmLedger.MISSED_INTERRUPTED.equals(event.kind) ? "interrupted" : "overdue"));
                 }
                 for (PlanadayAlarmLedger.Request request : requests) {
                     PlanadayAlarmLedger.Entry entry = ledger.entry(request.alarmId);

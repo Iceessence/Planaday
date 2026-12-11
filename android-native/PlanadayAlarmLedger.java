@@ -57,7 +57,9 @@ final class PlanadayAlarmLedger {
     private static final long MISSED_LOOKBACK_MS = 7L * 86_400_000L;
     static final String MISSED_DURATION = "alarm_missed_duration";
     static final String MISSED_OVERDUE = "alarm_missed_overdue";
+    static final String MISSED_INTERRUPTED = "alarm_missed_interrupted";
     private static final String PENDING_DELIVERY = "alarm_delivery_pending";
+    private static final String ACTIVE_DELIVERY = "alarm_delivery_active";
     private static final int MAX_FIRED = 24;
     private static final int MAX_TIMING_SAMPLES = 30;
     private static final int MAX_SKIPS_PER_ENTRY = 64;
@@ -444,11 +446,11 @@ final class PlanadayAlarmLedger {
     }
 
     static boolean isMissedEvent(String kind) {
-        return MISSED_DURATION.equals(kind) || MISSED_OVERDUE.equals(kind);
+        return MISSED_DURATION.equals(kind) || MISSED_OVERDUE.equals(kind) || MISSED_INTERRUPTED.equals(kind);
     }
 
     static boolean isLifecycleEvent(String kind) {
-        return PENDING_DELIVERY.equals(kind) || isMissedEvent(kind);
+        return PENDING_DELIVERY.equals(kind) || ACTIVE_DELIVERY.equals(kind) || isMissedEvent(kind);
     }
 
     boolean recordMissed(Entry entry, String deliveryKind, long atMs, String reason) {
@@ -476,7 +478,7 @@ final class PlanadayAlarmLedger {
         for (Event prior : events) {
             if (isMissedEvent(prior.kind) && prior.atMs == atMs && prior.alarmId.equals(entry.alarmId) && prior.detail.equals(detail)) return false;
         }
-        confirmDelivery(entry, atMs);
+        settleDelivery(entry, atMs);
         markFired(entry, atMs);
         log(atMs, entry.alarmId, reason, detail);
         return true;
@@ -487,18 +489,42 @@ final class PlanadayAlarmLedger {
         if (!key.isEmpty()) log(atMs, entry.alarmId, PENDING_DELIVERY, key + ";" + entry.revision + ";" + entry.scope);
     }
 
-    boolean confirmDelivery(Entry entry, long atMs) {
+    boolean startDelivery(Entry entry, long atMs, String key, boolean bounded) {
+        boolean changed = settleDelivery(entry, atMs);
+        if (bounded && key != null && !key.isEmpty()) {
+            log(atMs, entry.alarmId, ACTIVE_DELIVERY, key + ";" + entry.revision + ";" + entry.scope);
+            return true;
+        }
+        return changed;
+    }
+
+    boolean settleDelivery(Entry entry, long atMs) {
         String suffix = ";" + entry.revision + ";" + entry.scope;
-        return events.removeIf(event -> PENDING_DELIVERY.equals(event.kind) && event.atMs == atMs
+        return events.removeIf(event -> (PENDING_DELIVERY.equals(event.kind) || ACTIVE_DELIVERY.equals(event.kind)) && event.atMs == atMs
                 && event.alarmId.equals(entry.alarmId) && event.detail.endsWith(suffix));
     }
 
+    void recoverInterrupted(String activeAlarmId, long activeAtMs) {
+        for (Event event : new ArrayList<>(events)) {
+            if (!ACTIVE_DELIVERY.equals(event.kind) || (event.alarmId.equals(activeAlarmId) && event.atMs == activeAtMs)) continue;
+            Entry entry = entries.get(event.alarmId);
+            if (entry == null || !entry.active) continue;
+            String suffix = ";" + entry.revision + ";" + entry.scope;
+            if (!event.detail.endsWith(suffix)) continue;
+            recordMissed(entry, event.atMs, event.detail.substring(0, event.detail.length() - suffix.length()), MISSED_INTERRUPTED);
+        }
+    }
+
     private void recordOverdue(Entry entry, long nowMs, long graceMs) {
+        recordOverdue(entry, nowMs, graceMs, false);
+    }
+
+    private void recordOverdue(Entry entry, long nowMs, long graceMs, boolean registrationsLost) {
         long since = Math.max(entry.changedAtMs, nowMs - MISSED_LOOKBACK_MS);
         String suffix = ";" + entry.revision + ";" + entry.scope;
         for (Event event : new ArrayList<>(events)) {
             if (PENDING_DELIVERY.equals(event.kind) && event.alarmId.equals(entry.alarmId) && event.detail.endsWith(suffix)
-                    && event.atMs >= since && nowMs - event.atMs > graceMs) {
+                    && event.atMs >= since && (nowMs - event.atMs > graceMs || (registrationsLost && event.atMs <= nowMs))) {
                 recordMissed(entry, event.atMs, event.detail.substring(0, event.detail.length() - suffix.length()), MISSED_OVERDUE);
             }
         }
@@ -951,7 +977,7 @@ final class PlanadayAlarmLedger {
                 continue;
             }
             if (registrationsLost) {
-                recordOverdue(entry, nowMs, ALARM_LATE_GRACE_MS);
+                recordOverdue(entry, nowMs, ALARM_LATE_GRACE_MS, true);
                 entry.armedMain.clear();
                 entry.armedAdvance.clear();
                 entry.due.clear();

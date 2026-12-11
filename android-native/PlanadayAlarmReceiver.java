@@ -119,23 +119,31 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
         }
 
         if (ACTION_DISMISS.equals(action)) {
+            long occurrence = intent.getLongExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, 0L);
+            if (intent.hasExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE) &&
+                    (!alertId.equals(PlanadayAlarmAudioService.getActiveAlertId()) || occurrence != PlanadayAlarmAudioService.getActiveOccurrenceMs())) return;
             PlanadayAlarmActivity.finishIfMatching(alertId);
             PlanadayUpcomingAlarmNotifier.cancelForAlarm(context, alertId);
             Intent stopIntent = new Intent(context, PlanadayAlarmAudioService.class);
             stopIntent.setAction(PlanadayAlarmAudioService.ACTION_STOP);
             stopIntent.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
+            if (intent.hasExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE)) stopIntent.putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, occurrence);
             context.startService(stopIntent);
             PlanadayAlarmScheduler.refreshUpcoming(context);
-            PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "dismiss");
+            PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "dismiss", false, occurrence);
             return;
         }
 
         if (ACTION_SNOOZE.equals(action)) {
+            long occurrence = intent.getLongExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, 0L);
+            if (intent.hasExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE) &&
+                    (!alertId.equals(PlanadayAlarmAudioService.getActiveAlertId()) || occurrence != PlanadayAlarmAudioService.getActiveOccurrenceMs())) return;
             PlanadayAlarmActivity.finishIfMatching(alertId);
             PlanadayUpcomingAlarmNotifier.cancelForAlarm(context, alertId);
             Intent stopIntent = new Intent(context, PlanadayAlarmAudioService.class);
             stopIntent.setAction(PlanadayAlarmAudioService.ACTION_STOP);
             stopIntent.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
+            if (intent.hasExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE)) stopIntent.putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, occurrence);
             context.startService(stopIntent);
             // Register the snooze here, so it works while the app is closed and belongs to a still-active alarm.
             PlanadayAlarmLedger.Entry entry = PlanadayAlarmScheduler.ledger(context).entry(alertId);
@@ -147,7 +155,7 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
                 // The open planner can still schedule it.
             }
             if (!handled) PlanadayAlarmScheduler.refreshUpcoming(context);
-            PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "snooze", handled);
+            PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "snooze", handled, occurrence);
             return;
         }
 
@@ -247,7 +255,7 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
                 PlanadayAlarmScheduler.missed(context, alertId, revision, kind, occurrence, localKey, false, false);
                 return;
             }
-            PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "fired");
+            PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "fired", false, occurrence);
         }
     }
 

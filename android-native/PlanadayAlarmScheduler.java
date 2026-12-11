@@ -63,6 +63,7 @@ final class PlanadayAlarmScheduler {
         }
         long nowMs = System.currentTimeMillis();
         Set<PlanadayAlarmLedger.Event> priorEvents = new HashSet<>(ledger.events());
+        ledger.recoverInterrupted(PlanadayAlarmAudioService.getActiveAlertId(), PlanadayAlarmAudioService.getActiveOccurrenceMs());
         PlanadayAlarmLedger.Plan plan = ledger.apply(scope, seq, requests, nowMs, runningTimers);
         save(context, ledger);
         showNewMissed(context, ledger, priorEvents);
@@ -213,10 +214,24 @@ final class PlanadayAlarmScheduler {
         return true;
     }
 
-    static synchronized void confirmDelivery(Context context, String alarmId, String revision, long atMs) {
+    static synchronized void confirmDelivery(Context context, String alarmId, String revision, long atMs, String key, boolean bounded) {
         PlanadayAlarmLedger ledger = ledger(context);
         PlanadayAlarmLedger.Entry entry = ledger.entry(alarmId);
-        if (entry != null && revision.equals(entry.revision) && ledger.confirmDelivery(entry, atMs)) saveQuietly(context, ledger);
+        if (entry != null && revision.equals(entry.revision) && ledger.startDelivery(entry, atMs, key, bounded)) saveQuietly(context, ledger);
+    }
+
+    static synchronized void settleDelivery(Context context, String alarmId, long atMs) {
+        PlanadayAlarmLedger ledger = ledger(context);
+        PlanadayAlarmLedger.Entry entry = ledger.entry(alarmId);
+        if (entry != null && ledger.settleDelivery(entry, atMs)) saveQuietly(context, ledger);
+    }
+
+    static synchronized void recordPreemption(Context context) {
+        PlanadayAlarmLedger ledger = ledger(context);
+        Set<PlanadayAlarmLedger.Event> previous = new HashSet<>(ledger.events());
+        ledger.recoverInterrupted(PlanadayAlarmAudioService.getActiveAlertId(), PlanadayAlarmAudioService.getActiveOccurrenceMs());
+        saveQuietly(context, ledger);
+        showNewMissed(context, ledger, previous);
     }
 
     static synchronized void missed(Context context, String alarmId, String revision, String kind, long atMs, String key,
@@ -242,7 +257,7 @@ final class PlanadayAlarmScheduler {
         }
         if (plan != null) execute(context, ledger, plan);
         showNewMissed(context, ledger, priorEvents);
-        PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alarmId, "missed");
+        PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alarmId, "missed", false, atMs);
     }
 
     private static void showNewMissed(Context context, PlanadayAlarmLedger ledger, Set<PlanadayAlarmLedger.Event> previous) {
@@ -251,12 +266,17 @@ final class PlanadayAlarmScheduler {
         for (PlanadayAlarmLedger.Event event : ledger.events()) {
             if (previous.contains(event) || !PlanadayAlarmLedger.isMissedEvent(event.kind)) continue;
             String tag = "planaday:missed:" + event.alarmId;
+            String reason;
+            switch (event.kind) {
+                case PlanadayAlarmLedger.MISSED_DURATION: reason = "The ringing limit was reached."; break;
+                case PlanadayAlarmLedger.MISSED_INTERRUPTED: reason = "Ringing was interrupted."; break;
+                default: reason = "A scheduled alarm could not ring on time.";
+            }
             PlanadayAlarmAudioService.ensureChannels(context);
             Notification notification = new NotificationCompat.Builder(context, PlanadayAlarmAudioService.REMINDER_CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                     .setContentTitle("Missed alarm")
-                    .setContentText(PlanadayAlarmLedger.MISSED_DURATION.equals(event.kind)
-                            ? "The ringing limit was reached. Tap to view the alarm." : "A scheduled alarm could not ring on time. Tap to view the alarm.")
+                    .setContentText(reason + " Tap to view the alarm.")
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setSilent(true)
                     .setAutoCancel(true)
@@ -316,6 +336,7 @@ final class PlanadayAlarmScheduler {
             return;
         }
         Set<PlanadayAlarmLedger.Event> priorEvents = new HashSet<>(ledger.events());
+        ledger.recoverInterrupted(PlanadayAlarmAudioService.getActiveAlertId(), PlanadayAlarmAudioService.getActiveOccurrenceMs());
         PlanadayAlarmLedger.Plan plan = ledger.rearm(
                 zoneChanged, registrationsLost, TimeZone.getDefault(), nowWall, SystemClock.elapsedRealtime());
         saveQuietly(context, ledger);

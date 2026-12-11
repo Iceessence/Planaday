@@ -648,13 +648,19 @@ async function recordCompletedOnce(fired: Array<{ alarmId: string; revision: str
     if (alarmScheduleRevision(payload) !== item.revision) continue;
     // Turned on again after that delivery.
     if (typeof payload.enabledChangedAtMs === 'number' && payload.enabledChangedAtMs > item.atMs) continue;
-    await completeOnceAlarm(item.alarmId, item.atMs);
+    await completeOnceAlarm(item.alarmId, item.atMs, item.revision);
   }
 }
 
-export async function completeOnceAlarm(alarmId: string, atMs = Date.now()): Promise<void> {
+export async function completeOnceAlarm(alarmId: string, atMs: number, revision: string): Promise<void> {
   const { updateRecord } = await import('./repository');
-  await updateRecord(alarmId, current => ({ ...current, payload: { ...current.payload, enabled: false, completedAtMs: atMs } }), { skipUndo: true });
+  await updateRecord(alarmId, current => {
+    const payload = current.payload as Record<string, unknown>;
+    if (current.type !== 'alarm' || current.deletedAt || current.status !== 'active' || payload.enabled === false ||
+      payload.scheduleType !== 'once' || alarmScheduleRevision(payload) !== revision ||
+      (typeof payload.enabledChangedAtMs === 'number' && payload.enabledChangedAtMs > atMs)) return current;
+    return { ...current, payload: { ...payload, enabled: false, completedAtMs: atMs } };
+  }, { skipUndo: true });
 }
 
 /**

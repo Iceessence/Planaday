@@ -93,7 +93,7 @@ Keep alarm delivery, recovery and legacy sync consistent across windows and vers
 | tests/alarmRuntime241A8.test.ts › A8 alarm occurrence recovery › persists expiry exactly once, preserves recurrence and consumes a one-time alarm [contract:alarm.ringing.lifecycle:behavior] | behavior | 7 |
 | tests/alarmRuntime241A8.test.ts › A8 alarm occurrence recovery › recovers an eligible overdue occurrence without inventing history or reviving a delivered alarm [contract:alarm.ringing.lifecycle:offline] | behavior, offline | 3 |
 | tests/alarmRuntime241A8.test.ts › A8 alarm occurrence recovery › retains additive fields when an older client submits a current revision [contract:alarm.ringing.lifecycle:sync] | behavior, sync | 4 |
-| tests/nativeAlarmLedger.test.ts › native alarm ledger › keeps deleted alarms silent and valid alarms armed [contract:alarm.ringing.lifecycle:native] (conditional) | behavior, native | 1 |
+| tests/nativeAlarmLedger.test.ts › native alarm ledger › keeps deleted alarms silent and valid alarms armed [contract:alarm.ringing.lifecycle:native] | behavior, native | 1 |
 
 | Mutant | Kind | Simulates | File |
 | --- | --- | --- | --- |

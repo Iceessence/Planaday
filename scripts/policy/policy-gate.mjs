@@ -263,6 +263,12 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
             candidate: sha, runId: run.id, runAttempt: run.attempt, budget: show(sha, runtime.POLICY),
             testHashes: Object.fromEntries(runtime.SUITES.map(file => [file, runtime.digest(show(sha, file))])),
           });
+          const interaction = [1, 2, 3].map(shard => {
+            const target = path.join(dir, `shard-${shard}`);
+            execFileSync('gh', ['run', 'download', String(run.id), '--repo', REPO, '--name', `Planaday-Interaction-Audit-Report-${shard}`, '--dir', target], { cwd: ROOT, stdio: 'pipe' });
+            return JSON.parse(fs.readFileSync(path.join(target, 'interaction-audit-report.json'), 'utf8'));
+          });
+          problems.push(...runtime.verifyRingingReports(interaction, { candidate: sha, runId: run.id, runAttempt: run.attempt }));
           report.failures.push(...problems);
           report.runtime.report = { run: run.id, attempt: run.attempt, passed: problems.length === 0 };
         } catch {

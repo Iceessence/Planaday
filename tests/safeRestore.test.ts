@@ -227,14 +227,16 @@ describe('Safe restore (AUDIT-019)', () => {
       rec('rec_big', { payload: { blob: 'x'.repeat(4 * 1024 * 1024 + 10) } }),
     ];
     const text = backupJson({ records }).replace('"records":[', `"extra":${polluted},"records":[`);
-    const preview = await previewBackup(asFile(text));
+    // The Restore panel applies its prepared preview. Reuse the same validated 4 MiB fixture here.
+    const prepared = await prepareBackupRestore(asFile(text));
+    const preview = prepared.preview;
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     expect(preview.records.valid).toBe(2);
     expect(preview.records.duplicateIds).toBe(1);
     expect(preview.invalidEntryCount).toBe(5);
     expect(preview.unsupported.join(' ')).toMatch(/holo_projection/);
     expect(preview.warnings.join(' ')).toMatch(/unsafe object key/);
-    await restoreBackupFile(asFile(text), { categories: ['records'] });
+    await applyBackupRestore(prepared, { categories: ['records'] });
     expect((await db.records.get('rec_dup'))?.title).toBe('new copy');
     expect(await db.records.count()).toBe(2);
   });

@@ -76,6 +76,22 @@ export function settleLocalAlarmDelivery(alarmId: string, occurrence: AlarmOccur
   return updateAlarmDelivery(alarmId, occurrence, { settled: true });
 }
 
+/** Include stored snoozes and claims awaiting delivery in the final Windows update decision. */
+export function nextPendingAlarmAt(state: AlarmDeliveryState | undefined, records: readonly LifeRecord[], nowMs: number): number | null {
+  if (!state) return null;
+  const recordsById = new Map(records.map(record => [record.id, record]));
+  let earliest = Infinity;
+  for (const item of [...(state.snoozes ?? []), ...state.claimed.filter(claim => !claim.settled && claim.startedAtMs === undefined)]) {
+    if (item.atMs < nowMs - ALARM_LATE_GRACE_MS) continue;
+    const record = recordsById.get(item.alarmId);
+    if (!record || record.type !== 'alarm' || record.deletedAt || record.status !== 'active') continue;
+    const payload = record.payload as Record<string, unknown>;
+    if ((payload.enabled === false && !isCompletedOnce(payload, nowMs)) || alarmScheduleRevision(payload) !== item.revision) continue;
+    earliest = Math.min(earliest, Math.max(item.atMs, nowMs));
+  }
+  return Number.isFinite(earliest) ? earliest : null;
+}
+
 export async function queueLocalAlarmSnooze(alarmId: string, atMs: number, revision: string): Promise<void> {
   await updateDevicePrefs(prefs => {
     const nowMs = Date.now();
@@ -118,23 +134,25 @@ export async function persistMissedAlarm(alarmId: string, occurrence: AlarmOccur
 
 export async function recoverOverdueAlarms(
   records: readonly LifeRecord[], nowMs = Date.now(), ringIfDue?: (alarm: LifeRecord, occurrence: AlarmOccurrenceRef) => Promise<void>,
-): Promise<void> {
-  if (!records.length) return;
+): Promise<number | undefined> {
+  if (!records.length) return undefined;
   await initializeAlarmObservation(nowMs);
   const state = (await getDevicePrefs()).alarmDelivery;
-  if (!state) return;
+  if (!state) return undefined;
   const consumed = new Set(state.claimed.map(item => JSON.stringify([item.alarmId, item.key])));
   const activeIds = new Set(records.map(record => record.id));
+  let nextCheck = Infinity;
   for (const item of state.claimed) {
-    if (item.settled || !activeIds.has(item.alarmId) || nowMs - item.atMs <= ALARM_LATE_GRACE_MS) continue;
-    const boundedRingInterrupted = typeof navigator !== 'undefined' && navigator.locks && item.startedAtMs !== undefined &&
-      item.limitMs && nowMs - item.startedAtMs >= item.limitMs;
-    if (item.startedAtMs !== undefined && !boundedRingInterrupted) continue;
+    if (item.settled || !activeIds.has(item.alarmId)) continue;
+    const bounded = Boolean(typeof navigator !== 'undefined' && navigator.locks && item.startedAtMs !== undefined && item.limitMs);
+    if (item.startedAtMs !== undefined && !bounded) continue;
+    const due = Math.max(item.atMs + ALARM_LATE_GRACE_MS + 1, bounded ? item.startedAtMs! + item.limitMs! : 0);
+    if (nowMs < due) { nextCheck = Math.min(nextCheck, due); continue; }
     const release = await holdAlarmDelivery(item.alarmId, item.key);
-    if (!release) continue;
+    if (!release) { nextCheck = Math.min(nextCheck, nowMs + 60_000); continue; }
     try {
       const live = (await getDevicePrefs()).alarmDelivery?.claimed.find(claim => claim.alarmId === item.alarmId && claim.key === item.key);
-      if (live && !live.settled && (live.startedAtMs === undefined || boundedRingInterrupted)) {
+      if (live && !live.settled && (live.startedAtMs === undefined || bounded)) {
         await persistMissedAlarm(item.alarmId, item, live.startedAtMs === undefined ? 'overdue' : 'interrupted');
         await settleLocalAlarmDelivery(item.alarmId, item);
       }
@@ -157,4 +175,5 @@ export async function recoverOverdueAlarms(
       else if (ringIfDue) await ringIfDue(alarm, instance);
     }
   }
+  return Number.isFinite(nextCheck) ? nextCheck : undefined;
 }

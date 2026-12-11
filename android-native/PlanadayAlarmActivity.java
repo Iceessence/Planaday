@@ -38,6 +38,7 @@ public class PlanadayAlarmActivity extends Activity {
 
     private final Handler clockHandler = new Handler(Looper.getMainLooper());
     private String alertId = "";
+    private long occurrenceAtMs;
     private String kind = PlanadayAlarmLedger.KIND_MAIN;
     private TextView clockView;
     private TextView titleView;
@@ -92,10 +93,15 @@ public class PlanadayAlarmActivity extends Activity {
         return alertId != null && !alertId.isEmpty() && alertId.equals(PlanadayAlarmAudioService.getActiveAlertId());
     }
 
+    private static boolean stillRinging(Intent intent) {
+        return stillRinging(alertIdOf(intent)) && (!intent.hasExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE) ||
+                intent.getLongExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, 0L) == PlanadayAlarmAudioService.getActiveOccurrenceMs());
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (!stillRinging(alertIdOf(getIntent()))) {
+        if (!stillRinging(getIntent())) {
             finish(); // Dismissed, snoozed or stopped before Android showed this screen.
             return;
         }
@@ -110,7 +116,7 @@ public class PlanadayAlarmActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (!stillRinging(alertIdOf(intent))) return; // Keep showing the alert that is still sounding.
+        if (!stillRinging(intent)) return; // Keep showing the alert that is still sounding.
         setIntent(intent);
         applyIntent(intent);
         holdScreen();
@@ -126,7 +132,7 @@ public class PlanadayAlarmActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!stillRinging(alertId)) finish(); // The alert stopped while this screen was in the background.
+        if (!stillRinging(getIntent())) finish(); // The alert stopped while this screen was in the background.
     }
 
     private static String alertIdOf(Intent intent) {
@@ -256,6 +262,7 @@ public class PlanadayAlarmActivity extends Activity {
     private void applyIntent(Intent intent) {
         if (intent == null) return;
         alertId = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID);
+        occurrenceAtMs = intent.getLongExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, 0L);
         if (alertId == null) alertId = "";
         activeAlertId = alertId;
         kind = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_KIND);
@@ -296,6 +303,7 @@ public class PlanadayAlarmActivity extends Activity {
         Intent broadcast = new Intent(this, PlanadayAlarmReceiver.class);
         broadcast.setAction(action);
         broadcast.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
+        broadcast.putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, occurrenceAtMs);
         sendBroadcast(broadcast);
         finish();
     }

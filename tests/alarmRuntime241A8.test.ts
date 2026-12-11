@@ -5,10 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { alarmRingingLimitMs, mergeMissedAlarmOccurrences } from '../server/alarmOccurrenceState';
 import { SyncDatabase } from '../server/db';
 import { startAlarmDeadline } from '../src/core/alarmDeadline';
-import { claimLocalAlarm, confirmLocalAlarmDelivery, initializeAlarmObservation, persistMissedAlarm, recoverOverdueAlarms } from '../src/core/alarmRuntime';
+import { claimLocalAlarm, confirmLocalAlarmDelivery, initializeAlarmObservation, nextPendingAlarmAt, persistMissedAlarm, recoverOverdueAlarms } from '../src/core/alarmRuntime';
 import { alarmScheduleRevision, computeNextAlarmTrigger, isCompletedOnce, parseLocalDateIso } from '../src/core/alarmSchedule';
+import { completeOnceAlarm } from '../src/core/alarmAuthority';
 import { db } from '../src/core/db';
-import { createRecord } from '../src/core/repository';
+import { createRecord, updateRecord } from '../src/core/repository';
 
 const date = new Date(2026, 11, 11, 8, 0);
 const atMs = date.getTime();
@@ -100,5 +101,30 @@ describe('A8 alarm occurrence recovery', () => {
       store.close();
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+
+  it('rechecks a claimed delivery after reopening inside the grace window', async () => {
+    const alarm = await createRecord('alarm', 'Interrupted claim', recurring);
+    await initializeAlarmObservation(atMs - 60_000);
+    await claimLocalAlarm(alarm.id, occurrence, atMs);
+    const next = await recoverOverdueAlarms([alarm], atMs + 60_000);
+    expect(next).toBe(atMs + 300_001);
+    expect(await recoverOverdueAlarms([alarm], next!)).toBeUndefined();
+    expect((await db.records.get(alarm.id))?.payload.missedOccurrencesV1).toEqual([{ key, atMs, reason: 'overdue' }]);
+  });
+
+  it('does not disable a newer one-time schedule while an earlier delivery settles', async () => {
+    const once = await createRecord('alarm', 'One-time edit', { ...recurring, scheduleType: 'once', scheduleDate: parseLocalDateIso(date) });
+    const assumed = alarmScheduleRevision(once.payload);
+    await updateRecord(once.id, { payload: { ...once.payload, time: '09:00' } });
+    await completeOnceAlarm(once.id, atMs, assumed);
+    expect((await db.records.get(once.id))?.payload).toMatchObject({ time: '09:00', enabled: true });
+  });
+
+  it('keeps a due snooze visible to the updater and ignores a stale alarm revision', async () => {
+    const alarm = await createRecord('alarm', 'Pending snooze', recurring);
+    const state = { observingSinceMs: atMs - 60_000, claimed: [], snoozes: [{ alarmId: alarm.id, atMs, revision: occurrence.revision }] };
+    expect(nextPendingAlarmAt(state, [alarm], atMs + 1)).toBe(atMs + 1);
+    expect(nextPendingAlarmAt(state, [{ ...alarm, payload: { ...alarm.payload, time: '09:00' } }], atMs + 1)).toBeNull();
   });
 });

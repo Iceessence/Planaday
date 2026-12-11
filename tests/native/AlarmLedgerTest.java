@@ -576,6 +576,31 @@ public final class AlarmLedgerTest {
                 .filter(event -> PlanadayAlarmLedger.isMissedEvent(event.kind)).count() == 2);
 
         ledger = new PlanadayAlarmLedger();
+        ledger.apply("account", 1, Collections.singletonList(request("interrupted", timeRevision, NOW + HOUR)), NOW);
+        check("the bounded fixture rings", fires(ledger, "interrupted", timeRevision, NOW + HOUR, NOW + HOUR));
+        String deliveryKey = PlanadayAlarmLedger.deliveryKey(ledger.entry("interrupted"), PlanadayAlarmLedger.KIND_MAIN, NOW + HOUR);
+        ledger.startDelivery(ledger.entry("interrupted"), NOW + HOUR, deliveryKey, true);
+        ledger.recoverInterrupted("interrupted", NOW + HOUR);
+        check("an owned bounded ring is not interrupted", ledger.events().stream().noneMatch(event -> PlanadayAlarmLedger.isMissedEvent(event.kind)));
+        ledger.write(file);
+        PlanadayAlarmLedger interrupted = PlanadayAlarmLedger.read(file);
+        interrupted.recoverInterrupted(null, 0L);
+        interrupted.recoverInterrupted(null, 0L);
+        check("a killed service becomes one interrupted occurrence", interrupted.events().stream()
+                .filter(event -> PlanadayAlarmLedger.MISSED_INTERRUPTED.equals(event.kind)).count() == 1);
+        check("the interrupted delivery does not replay", !fires(interrupted, "interrupted", timeRevision, NOW + HOUR, NOW + HOUR + 60_000));
+
+        ledger = new PlanadayAlarmLedger();
+        ledger.apply("account", 1, Collections.singletonList(request("pending_boot", timeRevision, NOW + HOUR)), NOW);
+        check("the pending boot fixture receives its callback", fires(ledger, "pending_boot", timeRevision, NOW + HOUR, NOW + HOUR));
+        ledger.write(file);
+        PlanadayAlarmLedger rebooted = PlanadayAlarmLedger.read(file);
+        rebooted.rearm(false, true, TimeZone.getDefault(), NOW + HOUR + 1_000);
+        rebooted.rearm(false, true, TimeZone.getDefault(), NOW + HOUR + 1_000);
+        check("reboot settles a claimed delivery even inside the grace window", rebooted.events().stream()
+                .filter(event -> PlanadayAlarmLedger.MISSED_OVERDUE.equals(event.kind) && "pending_boot".equals(event.alarmId)).count() == 1);
+
+        ledger = new PlanadayAlarmLedger();
         List<PlanadayAlarmLedger.Request> many = new ArrayList<>();
         for (int i = 0; i < 500; i++) many.add(request("id" + i, "r", NOW + HOUR));
         long start = System.nanoTime();

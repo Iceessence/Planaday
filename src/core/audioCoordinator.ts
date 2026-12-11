@@ -90,7 +90,7 @@ interface PlanadayAlarmAudioNativePlugin {
     autoResume: boolean;
     delivery?: AlarmLoopDelivery;
   }): Promise<{ ok: boolean }>;
-  stopAlarm(opts?: { alertId?: string }): Promise<{ ok: boolean }>;
+  stopAlarm(opts?: { alertId?: string; occurrenceAtMs?: number }): Promise<{ ok: boolean }>;
   playOnce(opts: {
     usage: AndroidAudioStreamCategory;
     soundId: string;
@@ -344,14 +344,14 @@ class CoordinatedAudioManager {
     }
   }
 
-  public async stopAlertLoop(alertId?: string): Promise<void> {
+  public async stopAlertLoop(alertId?: string, occurrenceAtMs?: number): Promise<void> {
     if (!alertId || this.activeLoopId === alertId) {
       if (this.activeLoopId) audioEngine.stopAlarmLoop();
       this.activeLoopId = null;
     }
     const native = getNativeAlarmAudioPlugin();
     if (native) {
-      await native.stopAlarm(alertId ? { alertId } : undefined).catch(() => undefined);
+      await native.stopAlarm(alertId ? { alertId, occurrenceAtMs } : undefined).catch(() => undefined);
     }
     if (!alertId || this.activeAlerts.has(alertId)) this.finishMusicCoordination(alertId);
   }
