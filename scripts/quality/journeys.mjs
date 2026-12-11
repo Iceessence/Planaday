@@ -83,10 +83,13 @@ async function taskJourney(cdp, f, record, fault, presentation) {
   const search = 'input[placeholder^="Search tasks"], input[aria-label="Search tasks"]';
   if (!await present(cdp, search)) await click(cdp, 'button', 'Search tasks', 'search');
   await fill(cdp, search, f.updatedTitle, 'search');
-  const other = original.find(task => task.status === 'active' && !task.deletedAt);
-  await until(async () => await present(cdp, 'button,input[type=checkbox]', `Mark "${f.updatedTitle}" complete`)
-    && !await present(cdp, 'button,input[type=checkbox]', `Mark "${other.title}" complete`), 'search', 'the query did not narrow the visible task records');
-  record('search', { matches: 1 });
+  const matchingControls = await until(async () => {
+    const labels = await cdp.eval(`[...document.querySelectorAll('main button[aria-label],main input[type=checkbox][aria-label]')]
+      .filter(control => control.getClientRects().length).map(control => control.getAttribute('aria-label'))
+      .filter(label => /^Mark ".*" complete$/.test(label))`);
+    return isDeepStrictEqual(labels, [`Mark "${f.updatedTitle}" complete`]) ? labels : null;
+  }, 'search', 'the query did not narrow the visible task records to the expected title');
+  record('search', { matches: matchingControls.length });
 }
 
 async function choreJourney(cdp, f, record, fault) {

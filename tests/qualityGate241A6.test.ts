@@ -4,7 +4,8 @@ import spec from '../release/quality/workflows.json';
 import { ACCEPTANCE_DIMENSIONS, compareQualitySpecifications, placeholderHandlers, verifyQualityAcceptance, verifyQualityReport, workflowProof } from '../scripts/policy/quality-gate.mjs';
 
 const candidate = 'a'.repeat(40);
-const context = { candidate, runId: 100, runAttempt: 1 };
+const environment = { platform: 'linux', renderer: 'Chrome/159.0.8154.6', clock: { instant: '2026-12-16T14:00:00', timeZone: 'UTC' } };
+const context = { candidate, runId: 100, runAttempt: 1, environment };
 const nativeArtifacts = { android: `sha256:${'a'.repeat(64)}`, windows: `sha256:${'b'.repeat(64)}` };
 const packageHashes = { android: 'a'.repeat(64), windows: 'b'.repeat(64) };
 const workflowReportSha256 = 'f'.repeat(64);
@@ -13,8 +14,8 @@ const acceptanceContext = { candidate, version: '5.1.14', nativeRun: 100, native
 function report() {
   return {
     format: 1, candidate, runId: '100', runAttempt: '1', diagnostic: false,
-    artifact: { kind: 'built-web', sha256: 'b'.repeat(64) }, fixtureSha: 'c'.repeat(64),
-    environment: { platform: 'linux', renderer: 'Chrome/159.0.8154.6', clock: { instant: '2026-12-16T14:00:00' } },
+    artifact: { kind: 'built-web', sha256: 'b'.repeat(64), revision: candidate }, fixtureSha: 'c'.repeat(64),
+    environment: structuredClone(environment),
     rows: spec.workflows.flatMap(workflow => (workflow.configurations === 'all' ? spec.configurations : workflow.configurations as string[]).map(configuration => ({
       workflow: workflow.id, feature: workflow.feature, configuration, viewport: configuration.match(/@(\d+)x(\d+):/)!.slice(1).map(Number), durationMs: 25, failure: null,
       presentation: { view: workflow.view, shell: configuration.split('@')[0], module: configuration.split('@')[0] },
@@ -51,6 +52,10 @@ describe('workflow quality verification', () => {
     expect(verifyQualityReport({ ...report(), candidate: 'c'.repeat(40) }, spec, context)).toEqual([expect.stringContaining('another candidate')]);
     expect(verifyQualityReport({ ...report(), runAttempt: '2' }, spec, context)).toEqual([expect.stringContaining('workflow attempt')]);
     expect(verifyQualityReport({ ...report(), diagnostic: true }, spec, context)).toEqual([expect.stringContaining('diagnostic')]);
+    expect(verifyQualityReport({ ...report(), environment: { ...environment, renderer: 'Chrome/158.0.1' } }, spec, context))
+      .toEqual([expect.stringContaining('another candidate or workflow attempt')]);
+    expect(verifyQualityReport({ ...report(), artifact: { ...report().artifact, revision: 'e'.repeat(40) } }, spec, context))
+      .toEqual([expect.stringContaining('another candidate or workflow attempt')]);
   });
 
   it('refuses a hidden presentation, completion without an observed result and a wrong fault failure', () => {

@@ -219,6 +219,7 @@ jobs:
           CHROME_PATH="$(ls -d $DESIGN_BROWSER | head -n 1)"
           test -x "$CHROME_PATH"
           export CHROME_PATH
+          node scripts/verify-production-bundle.mjs dist
           node --import tsx scripts/quality/audit.mjs --out quality-report.json
       - name: Preserve the workflow evidence, including failures
         if: always()

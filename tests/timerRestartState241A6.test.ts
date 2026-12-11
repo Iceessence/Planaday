@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { db } from '../src/core/db';
-import { applyStopwatchCommand, loadStopwatches, persistedTimeState, saveStopwatches, stopwatchRestartState } from '../src/core/stopwatchService';
+import { applyStopwatchCommand, committedStopwatchRestartState, loadStopwatches, persistedTimeState, saveStopwatches, stopwatchRestartState } from '../src/core/stopwatchService';
 import { timerRestartState } from '../src/core/timerRestartState';
 import type { LifeRecord } from '../src/core/types';
 
@@ -22,11 +22,13 @@ describe('D-A5-012 activity classification', () => {
   it('keeps an unsaved lap or pause protected and allows only the durable paused snapshot', async () => {
     await db.settings.clear();
     await loadStopwatches();
+    expect(await committedStopwatchRestartState()).toBe('quiet');
     await applyStopwatchCommand('primary_stopwatch', 'restart', 1_000);
     expect(stopwatchRestartState()).toBe('running');
     await applyStopwatchCommand('primary_stopwatch', 'lap', 2_000);
     await applyStopwatchCommand('primary_stopwatch', 'pause_resume', 3_000);
     expect(stopwatchRestartState()).toBe('quiet');
+    expect(await committedStopwatchRestartState()).toBe('quiet');
     persistedTimeState.swLaps = [...persistedTimeState.swLaps, { index: 2, splitMs: 2_000, lapMs: 1_000 }];
     expect(stopwatchRestartState()).toBe('unknown');
     const write = saveStopwatches();
@@ -38,5 +40,18 @@ describe('D-A5-012 activity classification', () => {
     expect(persistedTimeState.swRunning).toBe(false);
     expect(persistedTimeState.swBaseMs).toBe(2_000);
     expect(persistedTimeState.swLaps).toEqual([{ index: 1, splitMs: 1_000, lapMs: 1_000 }, { index: 2, splitMs: 2_000, lapMs: 1_000 }]);
+  });
+
+  it('checks the physical stopwatch row and holds a live paused lap when that row is deleted', async () => {
+    await applyStopwatchCommand('primary_stopwatch', 'restart', 1_000);
+    await applyStopwatchCommand('primary_stopwatch', 'lap', 2_000);
+    await applyStopwatchCommand('primary_stopwatch', 'pause_resume', 3_000);
+    expect(await db.transaction('rw', db.settings, committedStopwatchRestartState)).toBe('quiet');
+    await db.settings.delete('device-stopwatches');
+    expect(stopwatchRestartState()).toBe('quiet');
+    expect(await db.transaction('rw', db.settings, committedStopwatchRestartState)).toBe('unknown');
+    await loadStopwatches();
+    expect(stopwatchRestartState()).toBe('unknown');
+    expect(persistedTimeState.swLaps).toHaveLength(1);
   });
 });

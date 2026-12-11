@@ -13,7 +13,7 @@ import { musicPlayer } from '../../core/musicPlayer';
 import { hasPendingEdits } from '../../core/pendingEdits';
 import { automaticInstallBlocker } from '../../core/softwareUpdate';
 import { desktopUpdatesBridge, getSoftwareUpdateManager, OPEN_SOFTWARE_UPDATES_EVENT } from '../../core/softwareUpdatePlatforms';
-import { stopwatchRestartState } from '../../core/stopwatchService';
+import { committedStopwatchRestartState, stopwatchRestartState } from '../../core/stopwatchService';
 import { timerRestartState, type TimerRestartState } from '../../core/timerRestartState';
 import { ongoingActivities } from '../../core/updateActivities';
 import type { ReleaseManifest } from '../../core/updateSecurity';
@@ -77,11 +77,15 @@ export default function SoftwareUpdateBootstrap() {
       });
     });
     // Automatic installation (Windows, opt-in) waits for anything a manual installation would ask the person about.
-    const installationHold = (manifest: ReleaseManifest, committed?: { timers: TimerRestartState; alarms: LifeRecord[] }) => {
+    const installationHold = (manifest: ReleaseManifest, committed?: {
+      timers: TimerRestartState;
+      alarms: LifeRecord[];
+      stopwatch: ReturnType<typeof stopwatchRestartState>;
+    }) => {
       const s = live.current;
       if (!s.ready || !s.updateTimerState) return 'Planaday is still opening'; // unknown readiness never installs
       const now = Date.now();
-      const stopwatch = stopwatchRestartState();
+      const stopwatch = committed?.stopwatch ?? stopwatchRestartState();
       const timers = committed?.timers ?? s.updateTimerState;
       return automaticInstallBlocker({
         platform: 'windows', now, lastBackupAt: s.lastBackupAt, pendingSyncCount: 0, unsavedEdits: hasPendingEdits(),
@@ -103,6 +107,7 @@ export default function SoftwareUpdateBootstrap() {
         const hold = installationHold(manifest, {
           timers: timerRestartState(rows.filter(row => row.type === 'timer')),
           alarms: rows.filter(row => row.type === 'alarm'),
+          stopwatch: await committedStopwatchRestartState(),
         });
         if (hold) { resolve({ hold }); return; }
         resolve({ hold: null, release: releaseFence });

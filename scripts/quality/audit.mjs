@@ -13,14 +13,18 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const digest = data => createHash('sha256').update(data).digest('hex');
 const read = file => readFile(path.join(root, file), 'utf8').then(JSON.parse);
 
-async function bundleDigest(dist) {
+async function builtBundle(dist, candidate) {
   const files = (await readdir(dist, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile());
   const input = await Promise.all(files.map(async entry => {
     const file = path.join(entry.parentPath, entry.name);
-    return `${path.relative(dist, file).replaceAll('\\', '/')}\0${digest(await readFile(file))}`;
+    const bytes = await readFile(file);
+    return { hash: `${path.relative(dist, file).replaceAll('\\', '/')}\0${digest(bytes)}`,
+      hasRevision: entry.name.endsWith('.js') && bytes.includes(candidate) };
   }));
-  if (!input.some(file => file.startsWith('index.html\0'))) throw Error('Build the application before running the workflow audit.');
-  return digest(input.sort().join('\n'));
+  if (!input.some(file => file.hash.startsWith('index.html\0'))) throw Error('Build the application before running the workflow audit.');
+  const revision = input.some(file => file.hasRevision) ? candidate : null;
+  if (process.env.CI === 'true' && !revision) throw Error('The production bundle lacks the exact candidate revision.');
+  return { kind: 'built-web', sha256: digest(input.map(file => file.hash).sort().join('\n')), revision };
 }
 
 const args = process.argv.slice(2);
@@ -32,10 +36,12 @@ const selectedWorkflows = args.includes('--workflow') ? [option('--workflow')] :
 const diagnostics = Boolean(selectedConfigs || selectedWorkflows);
 if (diagnostics && process.env.CI === 'true') throw Error('CI requires all quality workflows and fault controls.');
 
-const [policy, spec, buildSha] = await Promise.all([read('release/visual/policy.json'), read('release/quality/workflows.json'), bundleDigest(dist)]);
 // The pinned CI container sees the mounted checkout owned by the host runner.
 const candidate = execFileSync('git', ['-c', `safe.directory=${root}`, 'rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
 if (process.env.GITHUB_SHA && process.env.GITHUB_SHA !== candidate) throw Error('The candidate source differs from the CI commit.');
+const [policy, spec, artifact, pinned] = await Promise.all([
+  read('release/visual/policy.json'), read('release/quality/workflows.json'), builtBundle(dist, candidate), read('release/visual/references/index.json'),
+]);
 const clockOffsetMs = Date.parse(`${policy.clock.instant}Z`) - Date.now();
 const fixture = await makeDesignFixture(policy.clock, clockOffsetMs);
 const seedChore = fixture.records.find(record => record.type === 'chore');
@@ -45,7 +51,7 @@ fixture.records = fixture.records.filter(record => record.type !== 'chore' || re
 seedChore.title = spec.fixtures.choreTitle;
 Object.assign(seedChore.payload, { nextDueDate: spec.fixtures.choreDate, snoozedUntil: null, snoozeMode: 'custom', snoozeValue: spec.fixtures.snoozeDays, snoozeUnit: 'days', paused: false });
 const fixtureSha = digest(JSON.stringify({ inputs: spec.fixtures, recordIds: fixture.records.map(record => record.id) }));
-const report = { format: 1, candidate, runId: process.env.GITHUB_RUN_ID ?? null, runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null, artifact: { kind: 'built-web', sha256: buildSha }, fixtureSha, environment: null, diagnostic: diagnostics, rows: [], controls: [] };
+const report = { format: 1, candidate, runId: process.env.GITHUB_RUN_ID ?? null, runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null, artifact, fixtureSha, environment: null, diagnostic: diagnostics, rows: [], controls: [] };
 const browser = await launch(await findBrowser());
 const server = await serve(dist);
 const appOrigin = `http://127.0.0.1:${server.address().port}`;
@@ -115,6 +121,7 @@ try {
 }
 const findings = process.env.CI === 'true' ? verifyQualityReport(report, spec, {
   candidate, runId: process.env.GITHUB_RUN_ID, runAttempt: process.env.GITHUB_RUN_ATTEMPT,
+  environment: { platform: pinned.environment.platform, renderer: pinned.environment.browser, clock: policy.clock },
 }) : [];
 for (const finding of findings) console.error(finding);
 if (findings.length || !report.rows.length || report.rows.some(row => row.failure) || report.controls.some(control => !control.detected)) process.exitCode = 1;

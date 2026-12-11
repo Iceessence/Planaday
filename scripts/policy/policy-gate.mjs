@@ -211,10 +211,12 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
   const qualityFile = chain('scripts/policy/quality-gate.mjs');
   let quality = null;
   let qualitySpec = null;
+  let qualityEnvironment = null;
   if (qualityFile) {
     quality = await import(pathToFileURL(cached(qualityFile.ref, 'quality-gate.mjs', qualityFile.bytes)).href);
     const result = quality.verifyQualityRevisions({ read: show, trustedRef: trustedSha, candidateRef: sha, changed, manifest, verifiedManifest: verified?.manifest });
     qualitySpec = result.spec;
+    qualityEnvironment = result.environment;
     report.failures.push(...result.problems.map(problem => `workflow quality: ${problem}`));
     report.quality = { gate: `${qualityFile.label} ${qualityFile.ref.slice(0, 12)}`, workflows: qualitySpec?.workflows?.length ?? 0, report: null };
   }
@@ -245,7 +247,9 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
           execFileSync('gh', ['run', 'download', String(run.id), '--repo', REPO, '--name', quality.REPORT_ARTIFACT, '--dir', dir], { cwd: ROOT, stdio: 'pipe' });
           const reportBytes = fs.readFileSync(path.join(dir, 'quality-report.json'));
           const result = JSON.parse(reportBytes);
-          const problems = quality.verifyQualityReport(result, qualitySpec, { candidate: sha, runId: run.id, runAttempt: run.attempt });
+          const problems = quality.verifyQualityReport(result, qualitySpec, {
+            candidate: sha, runId: run.id, runAttempt: run.attempt, environment: qualityEnvironment,
+          });
           report.failures.push(...problems.map(problem => `workflow quality: ${problem}`));
           report.quality.report = { run: run.id, observations: result.rows?.length ?? 0, controls: result.controls?.length ?? 0, passed: problems.length === 0 };
           const qualityAcceptance = parseAt(recordsRef, `release/quality/acceptance/${version}.json`);

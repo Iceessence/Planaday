@@ -35,6 +35,12 @@ function restartSnapshot(state: typeof persistedTimeState): string {
   return JSON.stringify([state.swRunning, state.swStartEpochMs, state.swBaseMs, state.swLaps, state.extraStopwatches]);
 }
 
+const emptyRestartSnapshot = restartSnapshot(persistedTimeState);
+
+async function readSavedStopwatches() {
+  return (await db.settings.get(DEVICE_STOPWATCH_ID)) as unknown as { state?: typeof persistedTimeState } | undefined;
+}
+
 export function stopwatchRestartState(): 'running' | 'quiet' | 'unknown' {
   const state = persistedTimeState;
   const savedClock = (base: unknown, laps: unknown) => typeof base === 'number' && Number.isFinite(base) && base >= 0 && Array.isArray(laps);
@@ -43,6 +49,15 @@ export function stopwatchRestartState(): 'running' | 'quiet' | 'unknown' {
     || !savedClock(state.swBaseMs, state.swLaps)
     || state.extraStopwatches.some(item => item.running !== false || item.startEpochMs !== null || !savedClock(item.baseMs, item.laps))) return 'unknown';
   return durableStopwatchSnapshot === restartSnapshot(state) ? 'quiet' : 'unknown';
+}
+
+/** The automatic restart fence calls this inside its settings transaction, after preceding writes finish. */
+export async function committedStopwatchRestartState(): Promise<ReturnType<typeof stopwatchRestartState>> {
+  const entry = await readSavedStopwatches();
+  const live = stopwatchRestartState();
+  if (live !== 'quiet') return live;
+  const saved = entry === undefined ? emptyRestartSnapshot : entry.state && restartSnapshot(entry.state);
+  return saved === restartSnapshot(persistedTimeState) ? 'quiet' : 'unknown';
 }
 
 const listeners = new Set<() => void>();
@@ -68,10 +83,9 @@ function publishStopwatches() {
 }
 
 export async function loadStopwatches(): Promise<void> {
-  const entry = (await db.settings.get(DEVICE_STOPWATCH_ID)) as unknown as
-    { state?: typeof persistedTimeState } | undefined;
+  const entry = await readSavedStopwatches();
   if (entry?.state) Object.assign(persistedTimeState, entry.state);
-  durableStopwatchSnapshot = restartSnapshot(persistedTimeState);
+  durableStopwatchSnapshot = entry === undefined ? emptyRestartSnapshot : entry.state ? restartSnapshot(entry.state) : null;
   publishStopwatches();
 }
 

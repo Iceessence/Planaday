@@ -23,6 +23,7 @@ const AUTHORITY = [
   'scripts/design-audit.mjs',
   'scripts/design/fixture-ids.mjs',
   'scripts/interaction-audit-fixture.ts',
+  'scripts/verify-production-bundle.mjs',
   'tests/qualityGate241A6.test.ts',
 ];
 
@@ -89,12 +90,12 @@ export function compareQualitySpecifications(trusted, candidate) {
   return problems;
 }
 
-export function verifyQualityReport(report, spec, { candidate, runId, runAttempt }) {
+export function verifyQualityReport(report, spec, { candidate, runId, runAttempt, environment }) {
   const problems = [];
   if (!report || report.format !== 1 || report.diagnostic !== false || report.candidate !== candidate
     || String(report.runId) !== String(runId) || String(report.runAttempt) !== String(runAttempt)
-    || report.artifact?.kind !== 'built-web' || !isSha256(report.artifact.sha256) || !isSha256(report.fixtureSha)
-    || report.environment?.platform !== 'linux' || !/^Chrome\/[\d.]+$/.test(report.environment?.renderer ?? '') || !report.environment.clock?.instant
+    || report.artifact?.kind !== 'built-web' || report.artifact.revision !== candidate || !isSha256(report.artifact.sha256) || !isSha256(report.fixtureSha)
+    || !environment || !isDeepStrictEqual(report.environment, environment)
     || !Array.isArray(report.rows) || !Array.isArray(report.controls)) {
     return ['Quality report is missing, incomplete, diagnostic or from another candidate or workflow attempt.'];
   }
@@ -206,6 +207,12 @@ export function verifyQualityRevisions({ read, trustedRef, candidateRef, changed
   const candidate = candidateText && JSON.parse(candidateText);
   const problems = compareQualitySpecifications(trusted, candidate);
   if (problems.length) return { problems, spec: candidate };
+  const pinned = JSON.parse(at(candidateRef, 'release/visual/references/index.json'))?.environment;
+  const clock = JSON.parse(at(candidateRef, 'release/visual/policy.json'))?.clock;
+  const environment = { platform: pinned?.platform, renderer: pinned?.browser, clock };
+  if (environment.platform !== 'linux' || !/^Chrome\/[\d.]+$/.test(environment.renderer ?? '') || !clock?.instant || !clock.timeZone) {
+    problems.push('Workflow quality requires the pinned Linux renderer and clock.');
+  }
   const workflow = at(candidateRef, '.github/workflows/build-apps.yml');
   if (!workflow?.includes(`\n  ${BROWSER_JOB}:`) || !workflow.includes('node --import tsx scripts/quality/audit.mjs --out quality-report.json') || !workflow.includes(`name: ${REPORT_ARTIFACT}`)) problems.push('The required workflow quality job or its report is missing.');
   if (trusted) {
@@ -243,5 +250,5 @@ export function verifyQualityRevisions({ read, trustedRef, candidateRef, changed
       else before.splice(index, 1);
     }
   }
-  return { problems, spec: candidate };
+  return { problems, spec: candidate, environment };
 }
