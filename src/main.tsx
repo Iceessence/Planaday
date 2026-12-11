@@ -16,16 +16,24 @@ import { installKeyboardInsets } from './core/keyboardInsets';
 import { recordReleaseHistory } from './core/releaseHistory';
 import { loadStopwatches } from './core/stopwatchService';
 import { App } from './App';
+import { sanitizeErrorDiagnostics } from './components/Common/ErrorBoundaries';
 
 // Prompt 2.4: a Layout Explorer live preview frame is sealed off from the user's data before anything else runs.
 installLayoutPreviewSandbox();
+
+const rootErrorOptions: NonNullable<Parameters<typeof ReactDOM.createRoot>[1]> = {
+  // The application boundaries report caught failures with their own area and recovery actions.
+  onCaughtError: () => undefined,
+  onUncaughtError: (error, info) => console.error(sanitizeErrorDiagnostics(error, 'Planaday app', info.componentStack)),
+  onRecoverableError: (error, info) => console.warn(sanitizeErrorDiagnostics(error, 'Planaday rendering', info.componentStack)),
+};
 
 /** A live preview: sample data in storage of its own, no sign-in, no sync, no service worker. */
 async function bootstrapLayoutPreview(root: HTMLElement) {
   const preview = activeLayoutPreview()!;
   await ensureTemporal();
   await prepareLayoutPreview(preview);
-  ReactDOM.createRoot(root).render(<App />);
+  ReactDOM.createRoot(root, rootErrorOptions).render(<App />);
   showLayoutPreviewBadge(preview);
 }
 
@@ -42,7 +50,7 @@ async function bootstrap() {
   // never blocks startup: the store falls back or asks for sign-in again, and planner data is untouched.
   const [, accountReady] = await Promise.all([
     ensureTemporal(),
-    initCredentialStore(db).catch(error => console.warn('Credential storage unavailable', error)).then(() => checkAccountAtStartup()),
+    initCredentialStore(db).catch(error => console.warn(sanitizeErrorDiagnostics(error, 'Credential storage'))).then(() => checkAccountAtStartup()),
   ]);
   if (!accountReady) return;
   await loadStopwatches();
@@ -65,7 +73,7 @@ async function bootstrap() {
   // Prompt 2.2: dialogs and sheets stay above the on-screen keyboard on edge-to-edge Android.
   installKeyboardInsets();
 
-  ReactDOM.createRoot(root).render(
+  ReactDOM.createRoot(root, rootErrorOptions).render(
     <React.StrictMode>
       <App />
     </React.StrictMode>
@@ -73,10 +81,10 @@ async function bootstrap() {
 }
 
 void bootstrap().catch((error) => {
-  console.error('Planaday startup failed', error);
+  console.error(sanitizeErrorDiagnostics(error, 'Planaday startup'));
   const root = document.getElementById('root');
   if (root) {
-    ReactDOM.createRoot(root).render(
+    ReactDOM.createRoot(root, rootErrorOptions).render(
       <main className="dp-paper-sheet dp-stack" style={{ maxWidth: 540, margin: '2rem auto', padding: '1.5rem' }}>
         <h1>Planaday recovery</h1>
         <p role="alert">{error instanceof LegacyAccountRecoveryError

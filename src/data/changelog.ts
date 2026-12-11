@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.15',
+    date: '2026-12-10',
+    title: 'Safer startup and clearer sync status',
+    highlights: ['Sync distinguishes changes saved on this device from changes confirmed by the server.'],
+    bugFixes: ['Incomplete sync replies keep the last confirmed sync position. Recovery diagnostics omit private record text.'],
+    performanceAndSync: [],
+    mobileAndUx: [],
+    storageAndData: ['Server startup keeps a failed additive database upgrade from leaving schema changes behind.'],
+    knownLimitations: ['Owner physical-device testing remains pending.'],
+  },
+  {
     version: '5.1.14',
     date: '2026-12-10',
     title: 'Workflow checks and safer Windows update readiness',

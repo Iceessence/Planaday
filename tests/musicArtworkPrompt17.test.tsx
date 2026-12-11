@@ -245,6 +245,8 @@ describe('Prompt 1.7 (MUSIC-ARTWORK-001) — Offline Artwork, Backfill, Security
   let blobUrlSeq = 0;
 
   beforeEach(async () => {
+    musicPlayer.__resetForTests();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
     blobUrlSeq = 0;
     webCacheStore = new Map();
     origCreateObjectURL = URL.createObjectURL;
@@ -305,6 +307,7 @@ describe('Prompt 1.7 (MUSIC-ARTWORK-001) — Offline Artwork, Backfill, Security
     }
     delete (window as unknown as { Capacitor?: unknown }).Capacitor;
     delete (window as unknown as { dayplanaDesktop?: unknown }).dayplanaDesktop;
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -1074,6 +1077,11 @@ describe('Prompt 1.7 (MUSIC-ARTWORK-001) — Offline Artwork, Backfill, Security
     const albumPng2 = makeSyntheticPng(0, 255, 0);
     const track2Png = makeSyntheticPng(0, 0, 255);
     const providerPng = makeSyntheticPng(128, 128, 128);
+    // An artwork change can refresh a subscribed surface before the explicit request below.
+    const providerFetch = vi.fn(async (input: RequestInfo | URL) => String(input).includes('getCoverArt')
+      ? makeImageResponse(providerPng, 'image/png')
+      : new Response(null, { status: 404 }));
+    vi.stubGlobal('fetch', providerFetch);
 
     // Seed rating & listening history BEFORE artwork changes to assert 100% preservation
     await musicRatings.setRating(profileScope, track1, 18, { source: 'planaday' }); // 9.0★
@@ -1239,7 +1247,6 @@ describe('Prompt 1.7 (MUSIC-ARTWORK-001) — Offline Artwork, Backfill, Security
     });
     expect(ovCheck).toBeNull();
 
-    const providerFetch = vi.fn(async () => makeImageResponse(providerPng, 'image/png'));
     const resetBack = await musicArtworkManager.resolveArtwork({
       profileScope,
       server: srv,
@@ -1251,6 +1258,7 @@ describe('Prompt 1.7 (MUSIC-ARTWORK-001) — Offline Artwork, Backfill, Security
     });
     expect(resetBack.isManualOverride).toBe(false);
     expect(resetBack.status).toBe('saved');
+    expect(resetBack.hash).toBe(await sha256Hex(providerPng.buffer));
 
     // 6. Ratings and listening history 100% preserved across all artwork edits & resets (Item 31)
     expect(musicRatings.getCachedHalfStars(profileScope, srv.id, track1.id)).toBe(18);

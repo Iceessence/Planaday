@@ -175,7 +175,7 @@ describe('Planaday v4.2.0 Acceptance Suite (§3–§7)', () => {
     // Explicit manual sync runs immediately & ONLY pushes ws_lab!
     setSyncEnvironmentOverrides(null);
     const syncedSnap = await runSyncCycle(mockFetch, { manual: true, nowMs: t0 + 2500 });
-    expect(syncedSnap.status).toBe('synced');
+    expect(syncedSnap).toMatchObject({ status: 'deferred', pendingCount: 1 });
     expect(pushedWorkspaces).toEqual(['ws_lab']);
   });
 

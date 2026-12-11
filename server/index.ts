@@ -112,7 +112,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   }
 
   const storage = prepareServerStorage(dataDir, requireExisting);
-  const syncDb = new SyncDatabase(dataDir);
+  const syncDb = new SyncDatabase(dataDir, requireExisting);
   const app = Fastify({
     logger: false,
     forceCloseConnections: 'idle',

@@ -327,7 +327,10 @@ it('Prompt 1.9 synchronizes artist preferences, corrections and native credit sn
   expect(report.artistAttribution.policy).toEqual({ mode: 'all', allocation: 'equal' });
   const correctionOnWindows = report.artistAttribution.resolve(report.events[0]).correction;
   await saveArtistCreditEdit(scope, { kind: 'correction', track: report.events[0], action: 'reset', expectedChangeId: correctionOnWindows?.changeId });
-  expect((await sync()).status).toBe('synced');
+  const afterRestore = await sync();
+  expect(afterRestore).toMatchObject({ status: 'deferred', pendingCount: 2, conflictCount: 0 });
+  expect((await db.outbox.toArray()).map(op => op.record?.type)).toEqual(['music_artist_credit', 'music_artist_credit']);
+  expect(await sync()).toMatchObject({ status: 'synced', pendingCount: 0 });
   settings = await use(android, env);
   expect((await sync()).status).toBe('synced');
   const original = await loadArtistAttribution(scopeOf(settings));

@@ -41,13 +41,25 @@ export class SyncDatabase {
   public readonly dataDir: string;
   public readonly dbPath: string;
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, requireExisting = false) {
     this.dataDir = dataDir;
     fs.mkdirSync(dataDir, { recursive: true });
     this.dbPath = path.join(dataDir, 'dayplana.sqlite');
+    const openingExisting = requireExisting || fs.existsSync(this.dbPath);
     this.db = new DatabaseSync(this.dbPath);
     try {
-      this.initialize();
+      this.db.exec('PRAGMA busy_timeout = 5000');
+      if (openingExisting) {
+        const tables = this.db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('records', 'sync_meta')").all();
+        if (tables.length !== 2) throw new Error('The configured database does not contain the Planaday sync schema. Check the database volume before restarting.');
+      }
+      this.db.exec(`
+        PRAGMA journal_mode = WAL;
+        PRAGMA synchronous = NORMAL;
+        PRAGMA temp_store = MEMORY;
+        PRAGMA cache_size = -16000;
+      `);
+      this.withTransaction(() => this.initialize());
     } catch (error) {
       this.db.close();
       throw error;
@@ -56,11 +68,6 @@ export class SyncDatabase {
 
   private initialize(): void {
     this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
-      PRAGMA temp_store = MEMORY;
-      PRAGMA cache_size = -16000;
-      PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS records (
         id TEXT PRIMARY KEY,
         workspace_id TEXT NOT NULL,

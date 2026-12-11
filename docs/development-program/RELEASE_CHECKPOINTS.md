@@ -1,5 +1,9 @@
 # Release checkpoints
 
+## Prompt 2.4.1A7 / 5.1.15 candidate
+
+The owner authorized A7. Release candidate verification starts from published 5.1.14, Android build 5294 and AI Verified sequence 21. The 5.1.15 packages, independent acceptance, publication, sequence 22 and actual successor installs remain pending. [Integrity architecture](DATA_INTEGRITY.md) · [Requirements matrix](REQUIREMENTS_MATRIX.md)
+
 Durable, public, non-sensitive state for work and releases in progress, so any owner-selected developer can resume after an interruption. Update this file at each gate, not only at the end. Private evidence stays in `docs/development-program/private/`. Never record secrets, private addresses or key material here.
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.

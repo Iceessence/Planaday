@@ -18,6 +18,7 @@ const authorizedCheckpoints: Record<string, { verified: string[]; implemented?: 
   '2.4.1A4': { verified: ['CP-AJ', 'CP-N', 'CP-O', 'CP-P'] },
   '2.4.1A5': { verified: ['CP-AD', 'CP-AE', 'CP-AF', 'CP-AH'] },
   '2.4.1A6': { verified: ['CP-AA', 'CP-AG', 'CP-AI', 'CP-AK', 'CP-AL'] },
+  '2.4.1A7': { verified: [], implemented: ['CP-AM', 'CP-AN', 'CP-AO'] },
 };
 
 function checkpointStatus({ id, stage }: Checkpoint, evidenceMilestones = authorizedCheckpoints) {
@@ -63,7 +64,9 @@ describe('requirements matrix', () => {
     const beforeQualityAcceptance = { ...authorizedCheckpoints, '2.4.1A6': { verified: [], implemented: ['CP-AG'] } };
     expect(checkpointStatus({ id: 'CP-AG', stage: '2.4.1A6', status: 'verified' }, beforeQualityAcceptance)).toBe('implemented');
     expect(checkpointStatus({ id: 'CP-AG', stage: '2.4.1A6', status: 'verified' })).toBe('verified');
-    expect(checkpointStatus({ id: 'CP-AM', stage: '2.4.1A7', status: 'verified' })).toBe('deferred-to-authorized-stage');
+    const beforeIntegrityAcceptance = { ...authorizedCheckpoints, '2.4.1A7': { verified: [], implemented: ['CP-AM', 'CP-AN', 'CP-AO'] } };
+    expect(checkpointStatus({ id: 'CP-AM', stage: '2.4.1A7', status: 'verified' }, beforeIntegrityAcceptance)).toBe('implemented');
+    expect(checkpointStatus({ id: 'CP-AP', stage: '2.4.1A8', status: 'verified' })).toBe('deferred-to-authorized-stage');
     expect(checkpointStatus({ id: 'CP-AG', stage: '2.4.1A5', status: 'verified' })).toBe('deferred-to-authorized-stage');
   });
 

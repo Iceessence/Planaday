@@ -582,33 +582,33 @@
       "title": "Checkpoint AM — Data safety and migration verification",
       "source": "Original 2.4.1A, checkpoint AM",
       "stage": "2.4.1A7",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Published 5.1.14, 46 historical Docker baselines and eight historical capability manifests.",
+      "acceptance": "Verify the assigned controls on exact candidates and complete independent, live-channel and release checks.",
+      "status": "implemented",
+      "evidence": ["docs/development-program/DATA_INTEGRITY.md","tests/databaseMigration241A7.test.ts","tests/serverDisasterRecovery112.test.ts","tests/sqliteBackup.test.ts"],
+      "notes": "Exact candidate and release acceptance are pending."
     },
     {
       "id": "CP-AN",
       "title": "Checkpoint AN — Sync, concurrency and data invariants",
       "source": "Original 2.4.1A, checkpoint AN",
       "stage": "2.4.1A7",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Published 5.1.14, 46 historical Docker baselines and eight historical capability manifests.",
+      "acceptance": "Verify the assigned controls on exact candidates and complete independent, live-channel and release checks.",
+      "status": "implemented",
+      "evidence": ["docs/development-program/DATA_INTEGRITY.md","tests/syncBatchIsolation20.test.ts","tests/serverDataIntegrityAndAccess.test.ts","tests/familySharingSecurity.test.ts"],
+      "notes": "Exact candidate and release acceptance are pending."
     },
     {
       "id": "CP-AO",
       "title": "Checkpoint AO — Security, privacy and supply chain",
       "source": "Original 2.4.1A, checkpoint AO",
       "stage": "2.4.1A7",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Published 5.1.14, 46 historical Docker baselines and eight historical capability manifests.",
+      "acceptance": "Verify the assigned controls on exact candidates and complete independent, live-channel and release checks.",
+      "status": "implemented",
+      "evidence": ["docs/development-program/DATA_INTEGRITY.md","tests/integrityGate241A7.test.ts","tests/malformedRecords20.test.tsx"],
+      "notes": "Exact candidate and release acceptance are pending."
     },
     {
       "id": "CP-AP",

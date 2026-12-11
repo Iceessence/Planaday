@@ -98,7 +98,7 @@ export function validateIncomingSyncPayload(body: unknown): SyncValidationResult
       return { ok: false, code: 'INVALID_OPERATION', error: `Operation "${opId}" must include a non-negative integer baseRev.` };
     }
 
-    if (operation === 'upsert' && raw.record === undefined) {
+    if (operation === 'upsert' && raw.record == null) {
       return { ok: false, code: 'INVALID_OPERATION', error: `Upsert operation "${opId}" requires a record object.` };
     }
     if (raw.restoreAlarm !== undefined && (raw.restoreAlarm !== true || rawOps.length !== 1)) {

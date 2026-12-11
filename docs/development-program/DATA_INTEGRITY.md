@@ -1,0 +1,35 @@
+# Data integrity, compatibility and security verification
+
+Prompt 2.4.1A7 applies these requirements to existing records, sync, backup and release workflows. The requirements matrix tracks implementation and verification separately. [Requirements matrix](REQUIREMENTS_MATRIX.md) · [Database migrations](DATABASE_MIGRATIONS.md) · [Functional quality](FUNCTIONAL_QUALITY.md)
+
+## Storage ownership and compatibility
+
+| Boundary | Authority and version | Preservation checks |
+| --- | --- | --- |
+| Planner records, revisions, undo, search index, drafts and outbox | Account-scoped IndexedDB, Dexie 3 and IndexedDB 30. Android uses `http://localhost` and Windows uses `http://127.0.0.1:41932`. | Preserve exact IDs and data across saves, bulk transactions, reloads, backup and restore. Replacement-server confirmation and revoked-draft cleanup remain mandatory. |
+| Preferences and layouts | Account settings and device-local layout format 2 with history and quarantine. | Carry forward device choices and unreadable values. A newer layout stays read-only until a compatible reader opens it. |
+| Time and media | Planner time records and device stopwatch state, Android alarm ledger, content-addressed attachment store and separate offline music stores. | Preserve elapsed/remaining time, paused state, laps, alarm occurrence state, referenced media, binary hashes and ownership. Device clocks and native handles are reconstructed using the existing restore policy. |
+| Sessions and credentials | Android native vault, Windows secure vault and explicit browser credential storage policy. Server keeps hashed device credentials and applies owner, workspace and record permissions. | Verify session compatibility with disposable accounts. Portable exports omit credentials, active server cursor and native handles. |
+| Sync server | SQLite records, acknowledgements, `sync_meta` with stable server ID and epoch, workspace/account state, attachment grants and blob files. Protocol 2. | The historical Docker matrix exercises prior published images. A failed migration keeps the committed rows and schema. A moved or missing required volume stops the service. |
+| Software Updates | Separate per-device update database and manifest trust. Android package `com.dayplana.planner` and permanent signer, Windows portable identity and storage origin. | Exact package checksums, permanent APK signer, monotonic channel sequence and replay refusal. Isolated native upgrades preserve user-owned fields while update history advances. |
+
+Before upgrading a self-hosted server, verify a combined backup on a separate volume, check available space for SQLite's working files and attachments, confirm database and blob mounts, and retain the current immutable image reference. Restore a verified copy in a fresh disposable destination. The combined backup tooling checks free space and attachment inventory and resumes from its restore journal after an interrupted restore. If startup refuses an existing volume, preserve the database and its companion files together and verify the mount and snapshot before retrying. Use a compatible forward release or a verified pre-upgrade backup if a future release documents a forward-only change. [Server recovery](../deployment/DISASTER_RECOVERY.md) · [Backup portability](BACKUP_PORTABILITY_POLICY.md)
+
+## Sync and conflict rules
+
+Record writes and their pending operations are local transactions. The server authenticates the device and applies its workspace and record rules before applying a batch. The server's applied-operation index makes replay idempotent. A transport failure keeps unacknowledged operations queued. The client checks acknowledgement scope before removing operations and reads a complete pull envelope before advancing its local cursor. Confirmed upload acknowledgements can survive a later failed pull. A last fully synced time advances after the client has no queued planner operations, pending attachments or unresolved conflicts.
+
+Record revisions and server state determine whether an operation can be applied. Older writes cannot silently revive a server tombstone. The existing merge rules preserve supported sets such as chore completions and alarm exclusions. Conflicts that need a decision retain the local and remote versions for review. The server derives device attribution from the authenticated account. Device layout and credentials retain their respective local scopes. Sync can finish transport for selected workspaces with changes in other workspaces still saved locally. Separate music sync keeps its own queue and status, including when an older server lacks music support. [Functional quality](FUNCTIONAL_QUALITY.md) · [Test contracts](BEHAVIOR_CONTRACTS.md)
+
+## Trust boundaries and evidence
+
+| Boundary | Verification |
+| --- | --- |
+| Server sessions, renewals, revocation, sharing and attachments | Use disposable accounts to check permitted actions and denials at the HTTP handler, including read-only shares and revoked access. Assert the remaining data and blob bytes after rejection. |
+| Native bridge and app storage | Use platform vault and updater tests and exact native candidates. Keep renderer access scoped to permitted commands and retain Android backup exclusions. |
+| Imports, backups and diagnostics | Validate the supported formats before writes. Exercise recovery after rejected or interrupted writes. Recovery diagnostics use an allowlisted error type, app version and component names. They omit free-form errors that can contain data. |
+| Dependencies and packaging | Validate npm registry origins and SHA-512 lock entries. Produce both CycloneDX dependency inventories from the lockfiles. Audit direct and transitive dependencies, including the build toolchain. Reject high and critical advisories. Preserve pinned Actions, the normalized native package checks, the pinned server image and release provenance. |
+
+The native `integrity` job runs the designated tests and records results for the exact source, run and attempt. The release policy compares source test and lockfile hashes with the release candidate and reads evidence from the same accepted native run that produced the packages. The trusted release retains the verifier, protected tests and job. Its controls reject missing suites, a changed protected job, modified tests, stale runs, mismatched source or inventories, and unacceptable dependency audit results. These checks are development-only. They supplement package, visual, behavioral, integration and post-release verification. [Release procedure](GITHUB_RELEASE_MANAGEMENT.md)
+
+Windows publisher Authenticode status is separate from signed-channel and package hash verification. Isolated tests cannot establish acceptance on the owner's devices or production server. Advisory results describe the registries checked at the time of the run. An npm SBOM covers the locked JavaScript dependency graph. Operating-system, Gradle and separately distributed native components follow their existing pinning and artifact checks.

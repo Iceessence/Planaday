@@ -75,7 +75,7 @@ The owner expanded Consolidated Prompt 02 into sub-prompts 2.0–2.8 on December
 | 2.4.1A4 | 5.1.12 | Protection | Layout migration and customization protection | 2.4.1A3 | **Complete.** Released as [5.1.12](https://github.com/Iceessence/Planaday/releases/tag/v5.1.12-rc.1), source `cdb2cc9`, Android `5276`; AI Verified at sequence 19, promoted automatically under owner amendment GOV-2026-12-07; D-A3-002 fixed; D-A4-001 corrected under the owner's authorization of December 9, 2026; physical-device testing pending |
 | 2.4.1A5 | 5.1.13 | Protection | Design contracts and visual integrity | 2.4.1A4 | Published and AI Verified, sequence 20. [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a5--5113) |
 | 2.4.1A6 | 5.1.14 | Protection | Functional quality and independent acceptance | 2.4.1A5 | [Released](https://github.com/Iceessence/Planaday/releases/tag/v5.1.14-rc.1), AI Verified sequence 21 |
-| 2.4.1A7 | 5.1.15 | Protection | Data integrity, security and compatibility | 2.4.1A6 | Not started |
+| 2.4.1A7 | 5.1.15 | Protection | Data integrity, security and compatibility | 2.4.1A6 | Authorized, candidate verification pending |
 | 2.4.1A8 | 5.1.16 | Protection | Runtime reliability, performance and recovery | 2.4.1A7 | Not started |
 | 2.4.1A9 | 5.1.17 | Protection | Offline Help Center foundation | 2.4.1A8 | Not started |
 | 2.4.1A10 | 5.1.18 | Protection | Complete application documentation | 2.4.1A9 | Not started |

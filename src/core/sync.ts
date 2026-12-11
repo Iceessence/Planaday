@@ -1494,11 +1494,20 @@ async function pushPendingOperations(
       serverId?: string;
       syncEpoch?: number;
     };
+    const offeredOpIds = new Set(chunk.map(op => op.opId));
+    const offeredRecordIds = new Set(chunk.map(op => op.recordId));
+    if (!pushJson || !Array.isArray(pushJson.acceptedOpIds) ||
+        pushJson.acceptedOpIds.some(id => !offeredOpIds.has(id)) ||
+        (pushJson.conflicts !== undefined && (!Array.isArray(pushJson.conflicts) ||
+          pushJson.conflicts.some(conflict => !conflict || !offeredRecordIds.has(conflict.recordId) ||
+            !conflict.serverRecord || typeof conflict.serverRecord !== 'object')))) {
+      throw new Error('The server returned an invalid sync acknowledgement. Local changes remain queued.');
+    }
     serverId = pushJson.serverId ?? serverId;
     syncEpoch = pushJson.syncEpoch ?? syncEpoch;
 
     await db.transaction('rw', [db.records, db.outbox, db.syncConflicts], async () => {
-      const accepted = new Set(pushJson.acceptedOpIds ?? []);
+      const accepted = new Set(pushJson.acceptedOpIds);
       const acknowledged = chunk.filter(op => accepted.has(op.opId)).map(op => op.opId);
       if (acknowledged.length) await db.outbox.bulkDelete(acknowledged);
       pushedCount += acknowledged.length;
@@ -1509,6 +1518,27 @@ async function pushPendingOperations(
     });
   }
   return { pushedCount, serverId, syncEpoch };
+}
+
+interface SyncPullResponse {
+  seq: number;
+  records: LifeRecord[];
+  revokedRecordIds?: string[];
+  recordCount?: number;
+  serverId?: string;
+  syncEpoch?: number;
+  artistCreditVersion?: number;
+  alarmRecoveryVersion?: number;
+}
+
+async function readSyncPull(response: Response): Promise<SyncPullResponse> {
+  const data = await response.json() as SyncPullResponse | null;
+  if (!data || !Number.isSafeInteger(data.seq) || data.seq < 0 || !Array.isArray(data.records) ||
+      (data.revokedRecordIds !== undefined &&
+        (!Array.isArray(data.revokedRecordIds) || !data.revokedRecordIds.every(validRecordId)))) {
+    throw new Error('The server returned an incomplete sync response. The last confirmed sync position is unchanged.');
+  }
+  return data;
 }
 
 async function syncAgainstBase(
@@ -1598,16 +1628,7 @@ async function syncAgainstBase(
   if (pullCt && !pullCt.includes('json')) {
     throw new Error('Server returned HTML instead of Sync API JSON — enter your Docker URL (e.g. http://192.168.88.31:3000)');
   }
-  let pullJson = (await pullRes.json()) as {
-    seq: number;
-    records: LifeRecord[];
-    revokedRecordIds?: string[];
-    recordCount?: number;
-    serverId?: string;
-    syncEpoch?: number;
-    artistCreditVersion?: number;
-    alarmRecoveryVersion?: number;
-  };
+  let pullJson = await readSyncPull(pullRes);
 
   let pushedCount = push1.pushedCount;
   if (pendingOps.some(op => op.alarmRecovery?.choice)) {
@@ -1640,7 +1661,7 @@ async function syncAgainstBase(
     if (!fullPullRes.ok) {
       throw new Error(`Replacement server reconciliation pull failed (HTTP ${fullPullRes.status})`);
     }
-    pullJson = (await fullPullRes.json()) as typeof pullJson;
+    pullJson = await readSyncPull(fullPullRes);
 
     const remoteById = new Map((pullJson.records ?? []).filter(r => r && typeof r === 'object' && validRecordId(r.id)).map((r) => [r.id, r]));
     // Prompt 2.0: an alarm imported only for a restored change that was then discarded stays on this device unchanged.
@@ -1704,9 +1725,10 @@ async function syncAgainstBase(
       const afterPull = await fetchImpl(`${base}/api/sync/pull?since=0`, {
         headers: buildAuthHeaders(settings.syncAuthToken),
       });
-      if (afterPull.ok) {
-        pullJson = (await afterPull.json()) as typeof pullJson;
+      if (!afterPull.ok) {
+        throw new Error(`Replacement server confirmation failed (HTTP ${afterPull.status})`);
       }
+      pullJson = await readSyncPull(afterPull);
     }
   }
 
@@ -2122,6 +2144,8 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
       const remConflicts = await db.syncConflicts.filter((c) => !c.resolved).count();
 
       const totalBlobFailures = res.failedUploads.length + res.failedDownloads.length;
+      const fullySynced = totalBlobFailures === 0 && res.yieldedBlobTransfers === 0 &&
+        remPendingOps.length === 0 && remUnsyncedBlobs === 0 && remConflicts === 0;
       const totalPending = remPendingOps.length + remUnsyncedBlobs + res.failedDownloads.length;
       const allReceipts = [...res.failedUploads, ...res.failedDownloads, ...res.verifiedReceipts].slice(0, 30);
 
@@ -2136,7 +2160,7 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
         lastSyncServerId: res.serverId ?? settings.lastSyncServerId,
         lastSyncEpoch: res.syncEpoch ?? settings.lastSyncEpoch,
         restoredFromBackupAt: totalBlobFailures === 0 && remPendingOps.length === 0 ? null : settings.restoredFromBackupAt,
-        lastSyncAt: totalBlobFailures === 0 ? now : settings.lastSyncAt,
+        lastSyncAt: fullySynced ? now : settings.lastSyncAt,
       });
 
       // If heavy blobs yielded cleanly because the user started typing, defer cleanly without error!
@@ -2155,7 +2179,7 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
           failedBlobTransfers: 0,
           blobReceipts: allReceipts,
           conflictCount: remConflicts,
-          lastSyncAt: now,
+          lastSyncAt: settings.lastSyncAt,
           serverReachable: true,
           activeServerUrl: base || 'Same-Origin Docker',
           activeEndpointType: epType,
@@ -2202,10 +2226,11 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
 
       nextAutoSyncAtMs = null;
       emitSyncState({
-        status: 'synced',
+        status: fullySynced ? 'synced' : 'deferred',
         userActive: isUserActivelyInteracting(),
         syncMode: policy.mode,
-        syncDeferredReason: undefined,
+        syncDeferredReason: fullySynced ? undefined : remPendingOps.length > 0
+          ? 'Some local changes are still waiting to sync.' : 'Some changes are waiting for conflict review.',
         nextAutoSyncAt: null,
         yieldedBlobTransfers: 0,
         pendingCount: remPendingOps.length,
@@ -2214,7 +2239,7 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
         failedBlobTransfers: 0,
         blobReceipts: allReceipts,
         conflictCount: remConflicts,
-        lastSyncAt: now,
+        lastSyncAt: fullySynced ? now : settings.lastSyncAt,
         serverReachable: true,
         activeServerUrl: base || 'Same-Origin Docker',
         activeEndpointType: epType,

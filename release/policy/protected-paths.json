@@ -19,6 +19,8 @@
   { "pattern": "src/core/updateSecurity.ts", "reason": "update trust" },
   { "pattern": "src/core/db.ts", "reason": "database schema and migrations" },
   { "pattern": "src/core/repository.ts", "reason": "record writes, undo and sync outbox" },
+  { "pattern": "src/core/sync.ts", "reason": "delivery, conflict handling and server-confirmed sync (Prompt 2.4.1A7)" },
+  { "pattern": "src/components/Common/ErrorBoundaries.tsx", "reason": "diagnostic privacy and recovery (Prompt 2.4.1A7)" },
   { "pattern": "src/core/backup.ts", "reason": "backup format" },
   { "pattern": "src/core/restore*.ts", "reason": "restore safety" },
   { "pattern": "src/core/credential*.ts", "reason": "credential protection" },

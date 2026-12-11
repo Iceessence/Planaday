@@ -126,6 +126,17 @@ describe('Prompt 2.0 KI-114-2: validation', () => {
     expect(text).toContain('Components: ChoreCard < ChoresView');
     for (const secret of ['Private chore title', 'owner@example.com', 'C:\\Users', 'abc123', '203.0.113.9']) expect(text).not.toContain(secret);
   });
+
+  it('keeps arbitrary private record values out of copied diagnostics', () => {
+    const error = new TypeError('Fictional case file violet notebook');
+    error.name = 'SyntheticPrivateSurname';
+    error.stack = 'Fictional case file violet notebook';
+    const report = sanitizeErrorDiagnostics(error, 'Chores', 'at ChoreCard');
+    expect(report).toMatch(/Area: Chores\nPlanaday [\d.]+\nError: Error\nComponents: ChoreCard/);
+    expect(report).not.toContain('violet notebook');
+    expect(report).not.toContain('SyntheticPrivateSurname');
+    expect(sanitizeErrorDiagnostics(new RangeError('violet notebook'), 'Chores')).toContain('Error: RangeError');
+  });
 });
 
 describe('Prompt 2.0 KI-114-2: the planner stays usable', () => {

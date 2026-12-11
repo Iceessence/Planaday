@@ -85,7 +85,8 @@ describe('Prompt 2.0: invalid pending operations', () => {
     const env = await startServer();
     await useDevice(env, env.a);
     const held = await createRecord('task', 'Held task', {});
-    await sync();
+    const first = await sync();
+    expect(first.status).toBe('synced');
     expect((await serverRecords(env)).get(held.id)?.rev).toBe(1);
 
     // A queued copy the server would refuse (its details are not an object), then a later valid edit of the same task.
@@ -102,7 +103,7 @@ describe('Prompt 2.0: invalid pending operations', () => {
     expect(refused.status).toBe(400);
     expect((await serverRecords(env)).has(other.id)).toBe(false);
 
-    await sync();
+    expect(await sync()).toMatchObject({ status: 'deferred', pendingCount: 2, lastSyncAt: first.lastSyncAt });
     const remote = await serverRecords(env);
     expect(remote.get(other.id)?.title).toBe('Independent task');
     expect(remote.get(held.id)?.rev).toBe(1);
@@ -115,7 +116,7 @@ describe('Prompt 2.0: invalid pending operations', () => {
     // The person chooses to send this device's current copy instead. The held change is kept in History.
     await resolveHeldOperation('op_damaged', 'send-local');
     expect((await db.revisions.where('recordId').equals(held.id).toArray()).some(rev => rev.label === REPAIR_REVISION_LABEL && rev.content.includes('op_damaged'))).toBe(true);
-    await sync();
+    expect(await sync()).toMatchObject({ status: 'synced', pendingCount: 0 });
     expect((await serverRecords(env)).get(held.id)?.title).toBe('Held task, edited');
     expect(await db.outbox.count()).toBe(0);
   });
@@ -137,6 +138,63 @@ describe('Prompt 2.0: invalid pending operations', () => {
     expect(await db.outbox.get(op.opId)).toBeUndefined();
     expect((await db.revisions.where('recordId').equals(task.id).toArray()).some(rev => rev.content.includes(op.opId))).toBe(true);
     expect(await db.records.get(task.id)).toBeTruthy();
+  });
+});
+
+describe('A7 sync delivery and confirmation', () => {
+  it('keeps an unacknowledged change queued after the server commits and retries it without a second write', async () => {
+    const env = await startServer();
+    await useDevice(env, env.a);
+    const existing = await createRecord('task', 'Unrelated confirmed task', { minutes: 7 });
+    const confirmed = await sync();
+    const queued = await createRecord('task', 'Unacknowledged task', { minutes: 21 });
+    const originalOps = await db.outbox.toArray();
+    const dropReply: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      if (String(input).endsWith('/api/sync/push') && response.ok) {
+        await response.arrayBuffer();
+        throw new TypeError('Fixture lost the connection after the write');
+      }
+      return response;
+    };
+
+    const uncertain = await runSyncCycle(dropReply, { manual: true });
+    expect(uncertain.status).not.toBe('synced');
+    expect(uncertain).toMatchObject({ pendingCount: 1, lastSyncAt: confirmed.lastSyncAt });
+    expect(await db.outbox.toArray()).toEqual(originalOps);
+    const committed = await serverRecords(env);
+    expect(committed.get(queued.id)).toMatchObject({ id: queued.id, rev: 1, title: queued.title, payload: queued.payload });
+
+    expect(await sync()).toMatchObject({ status: 'synced', pendingCount: 0 });
+    expect(await db.outbox.toArray()).toEqual([]);
+    expect(await serverRecords(env)).toEqual(committed);
+    expect((await db.records.get(existing.id))).toEqual(existing);
+  });
+
+  it.each(['missing acknowledgements', 'missing pull records'])('preserves the confirmed sync position after %s', async (fault) => {
+    const env = await startServer();
+    await useDevice(env, env.a);
+    await createRecord('task', 'Previously confirmed task', {});
+    const confirmed = await sync();
+    const cursor = (await getOrInitSettings()).lastSyncSeq;
+    const next = await createRecord('task', 'Still recoverable', { minutes: 17 });
+    const damagedReply: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/api/sync/push' && fault === 'missing acknowledgements') {
+        return Response.json({ seq: cursor });
+      }
+      if (url.pathname === '/api/sync/pull' && fault === 'missing pull records') {
+        return Response.json({ seq: cursor + 40 });
+      }
+      return fetch(input, init);
+    };
+
+    expect(await runSyncCycle(damagedReply, { manual: true })).toMatchObject({ status: 'error', lastSyncAt: confirmed.lastSyncAt });
+    expect((await getOrInitSettings()).lastSyncSeq).toBe(cursor);
+    expect(await db.records.get(next.id)).toEqual(next);
+    expect(await db.outbox.count()).toBe(fault === 'missing acknowledgements' ? 1 : 0);
+    expect(await sync()).toMatchObject({ status: 'synced', pendingCount: 0 });
+    expect((await serverRecords(env)).get(next.id)).toMatchObject({ id: next.id, rev: 1, payload: next.payload });
   });
 });
 

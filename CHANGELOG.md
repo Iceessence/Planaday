@@ -4,6 +4,15 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.15] — December 10, 2026 — Safer startup and clearer sync status (Prompt 2.4.1A7)
+
+- Planaday distinguishes changes saved on this device from changes confirmed by the server. An incomplete server reply leaves the last confirmed sync position intact.
+- Server startup applies the existing additive sync schema changes together. It refuses an unrelated database in the Planaday storage location.
+- Recovery diagnostics include the affected area and error type while keeping private record text out of the report.
+- The database formats, app identities and sync protocol carry forward. Owner physical-device testing remains pending.
+
+---
+
 ## [5.1.14] — December 10, 2026 — Workflow checks and safer Windows update readiness (Prompt 2.4.1A6)
 
 - Release checks verify that common workflows save, restore and export the intended data across supported layouts.

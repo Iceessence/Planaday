@@ -221,6 +221,13 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
     report.quality = { gate: `${qualityFile.label} ${qualityFile.ref.slice(0, 12)}`, workflows: qualitySpec?.workflows?.length ?? 0, report: null };
   }
 
+  const integrityFile = chain('scripts/policy/integrity-gate.mjs');
+  const integrity = integrityFile && await import(pathToFileURL(cached(integrityFile.ref, 'integrity-gate.mjs', integrityFile.bytes)).href);
+  if (integrity) {
+    report.integrity = { gate: `${integrityFile.label} ${integrityFile.ref.slice(0, 12)}`, report: null };
+    report.failures.push(...integrity.verifyIntegrityRevisions({ read: show, trustedRef: trustedSha, candidateRef: sha }));
+  }
+
   const evidence = { collectedBy: 'policy-gate', candidateSha: sha, runs: [] };
   if (mode === 'release' || mode === 'promote') {
     const runs = gh('api', `repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs ?? [];
@@ -234,6 +241,31 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
     const commitTime = Date.parse(git('show', '-s', '--format=%cI', sha));
     report.failures.push(...gate.verifyEvidence(evidence, { candidateSha: sha, required: checks.workflows, trustedWorkflows: checks.workflows.map(w => w.path), commitTime, maxAgeDays: checks.maxEvidenceAgeDays }));
     report.evidence = evidence.runs.map(r => ({ id: r.id, path: r.path, conclusion: r.conclusion }));
+    if (integrity) {
+      const acceptance = parseAt(recordsRef, `release/acceptance/${manifest.release.version}.json`);
+      const run = evidence.runs.find(r => r.id === acceptance?.native?.run && r.attempt === acceptance.native.attempt
+        && r.path === '.github/workflows/build-apps.yml' && r.headSha === sha && r.conclusion === 'success'
+        && r.jobs.some(job => job.name === integrity.JOB && job.conclusion === 'success'));
+      if (!run) report.failures.push('Integrity evidence must come from the successful exact accepted native run and attempt.');
+      else {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-integrity-evidence-'));
+        try {
+          execFileSync('gh', ['run', 'download', String(run.id), '--repo', REPO, '--name', integrity.REPORT_ARTIFACT, '--dir', dir], { cwd: ROOT, stdio: 'pipe' });
+          const read = file => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+          const result = read('integrity-report.json');
+          const problems = integrity.verifyIntegrityReport(result, {
+            candidate: sha, runId: run.id, runAttempt: run.attempt,
+            testHashes: Object.fromEntries(Object.keys(integrity.SUITES).map(file => [file, integrity.digest(show(sha, file))])),
+            locks: Object.fromEntries(integrity.LOCKS.map(file => [file, show(sha, file)])),
+            sboms: { 'package-lock.json': read('root-sbom.json'), 'desktop/package-lock.json': read('desktop-sbom.json') },
+          });
+          report.failures.push(...problems);
+          report.integrity.report = { run: run.id, attempt: run.attempt, passed: problems.length === 0 };
+        } catch {
+          report.failures.push(`Integrity evidence could not be verified from native run ${run.id}.`);
+        } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+      }
+    }
     if (quality && qualitySpec) {
       const version = manifest.release.version;
       const acceptance = parseAt(recordsRef, `release/acceptance/${version}.json`);

@@ -147,7 +147,9 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({ onOpenNavigation, nav
             ? `Synced (${indicatorInfo.shortLabel})`
             : 'Synced'
           : syncState.status === 'deferred'
-            ? `Saved locally (${syncState.pendingCount})`
+            ? syncState.pendingCount === 0 && syncState.conflictCount > 0
+              ? 'Sync conflicts'
+              : `Saved locally (${syncState.pendingCount})`
             : syncState.status === 'syncing'
               ? 'Syncing…'
               : syncState.status === 'offline'

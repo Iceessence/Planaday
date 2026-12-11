@@ -3,25 +3,18 @@
 // Errors are reported (console and on-screen sanitized diagnostics), never swallowed silently, and Retry is bounded so a
 // failure that repeats cannot loop.
 import React from 'react';
-import { redactSensitiveConnectionText } from '../../core/connectionManager';
 import { PLANADAY_RELEASE } from '../../core/releaseInfo';
 
 const MAX_RETRIES = 3;
+const ERROR_TYPES = new Set([
+  'Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'AbortError', 'DataError',
+  'InvalidStateError', 'NotAllowedError', 'NotReadableError', 'QuotaExceededError', 'VersionError',
+]);
 
 /** Error text without record contents, addresses, credentials or local paths. */
 export function sanitizeErrorDiagnostics(error: unknown, area: string, componentStack?: string | null): string {
-  const name = error instanceof Error && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : 'Error';
-  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-  const withoutQuoted = raw
-    .replace(/(["'`])(?:(?!\1)[^\n]){0,400}\1/g, '"…"')
-    .replace(/[A-Za-z]:\\[^\s"']+/g, '[path]')
-    .replace(/(?:^|\s)\/(?:data|storage|home|Users|sdcard)\/[^\s"']+/g, ' [path]')
-    .replace(/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g, '[email]')
-    .replace(/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s"'<>]+/gi, '[address]')
-    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/g, '[address]')
-    .replace(/\[?\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b\]?/gi, '[address]')
-    .replace(/[\r\n\t]+/g, ' ');
-  const message = redactSensitiveConnectionText(withoutQuoted, 200) || '(no message)';
+  // Free-form messages, names and error stacks may contain arbitrary record values.
+  const name = error instanceof Error && ERROR_TYPES.has(error.name) ? error.name : 'Error';
   const components = (componentStack ?? '')
     .split('\n')
     .map(line => line.trim().match(/^(?:at\s+)?([A-Z][A-Za-z0-9_$]{1,60})\b/)?.[1])
@@ -30,7 +23,7 @@ export function sanitizeErrorDiagnostics(error: unknown, area: string, component
   return [
     `Area: ${area}`,
     `Planaday ${PLANADAY_RELEASE.version}`,
-    `Error: ${name}: ${message}`,
+    `Error: ${name}`,
     components.length ? `Components: ${components.join(' < ')}` : '',
     `Time: ${new Date().toISOString()}`,
   ].filter(Boolean).join('\n');
@@ -71,7 +64,7 @@ abstract class BaseBoundary<P extends React.PropsWithChildren<{ area: string }>>
     const diagnostics = sanitizeErrorDiagnostics(error, this.props.area, info?.componentStack);
     this.setState({ diagnostics });
     // Reported, not swallowed: the console keeps the original error for developer tools and packaged log capture.
-    console.error(`Planaday: ${this.props.area} failed and was isolated`, error);
+    console.error(`Planaday: ${this.props.area} failed and was isolated`, diagnostics);
   }
   protected retry = () => {
     this.setState(state => ({ error: null, diagnostics: '', retries: Math.min(state.retries + 1, MAX_RETRIES) }));
@@ -201,8 +194,9 @@ export class AppRecoveryBoundary extends React.Component<React.PropsWithChildren
     return { error: error ?? new Error('Unknown start-up failure') };
   }
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
-    this.setState({ diagnostics: sanitizeErrorDiagnostics(error, 'Planaday app', info?.componentStack) });
-    console.error('Planaday: the app failed and the recovery screen is shown', error);
+    const diagnostics = sanitizeErrorDiagnostics(error, 'Planaday app', info?.componentStack);
+    this.setState({ diagnostics });
+    console.error(diagnostics);
   }
   private retry = () => this.setState(state => ({ error: null, diagnostics: '', retries: Math.min(state.retries + 1, MAX_RETRIES) }));
   private backup = async () => {
