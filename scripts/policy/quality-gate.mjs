@@ -213,6 +213,19 @@ export function verifyQualityRevisions({ read, trustedRef, candidateRef, changed
   if (environment.platform !== 'linux' || !/^Chrome\/[\d.]+$/.test(environment.renderer ?? '') || !clock?.instant || !clock.timeZone) {
     problems.push('Workflow quality requires the pinned Linux renderer and clock.');
   }
+  const trustedEnvironment = JSON.parse(at(trustedRef, 'release/visual/references/index.json'))?.environment;
+  const trustedClock = JSON.parse(at(trustedRef, 'release/visual/policy.json'))?.clock;
+  const visualChanges = JSON.parse(at(candidateRef, `release/visual/changes/${manifest.release.version}.json`))?.records ?? [];
+  if (trustedEnvironment && !isDeepStrictEqual(pinned, trustedEnvironment)
+    && !visualChanges.some(record => record.classification === 'environment'
+      && isDeepStrictEqual(record.environment?.from, trustedEnvironment) && isDeepStrictEqual(record.environment?.to, pinned))) {
+    problems.push('The renderer differs from the trusted release without its exact recorded environment change.');
+  }
+  if (trustedClock && !isDeepStrictEqual(clock, trustedClock)
+    && !visualChanges.some(record => record.classification === 'fixture'
+      && isDeepStrictEqual(record.clock?.from, trustedClock) && isDeepStrictEqual(record.clock?.to, clock))) {
+    problems.push('The fixture clock differs from the trusted release without its exact recorded fixture change.');
+  }
   const workflow = at(candidateRef, '.github/workflows/build-apps.yml');
   if (!workflow?.includes(`\n  ${BROWSER_JOB}:`) || !workflow.includes('node --import tsx scripts/quality/audit.mjs --out quality-report.json') || !workflow.includes(`name: ${REPORT_ARTIFACT}`)) problems.push('The required workflow quality job or its report is missing.');
   if (trusted) {

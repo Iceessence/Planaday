@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import spec from '../release/quality/workflows.json';
 // @ts-expect-error Node-only policy module is shared with the release CLI.
-import { ACCEPTANCE_DIMENSIONS, compareQualitySpecifications, placeholderHandlers, verifyQualityAcceptance, verifyQualityReport, workflowProof } from '../scripts/policy/quality-gate.mjs';
+import { ACCEPTANCE_DIMENSIONS, compareQualitySpecifications, placeholderHandlers, verifyQualityAcceptance, verifyQualityReport, verifyQualityRevisions, workflowProof } from '../scripts/policy/quality-gate.mjs';
 
 const candidate = 'a'.repeat(40);
 const environment = { platform: 'linux', renderer: 'Chrome/159.0.8154.6', clock: { instant: '2026-12-16T14:00:00', timeZone: 'UTC' } };
@@ -113,6 +113,37 @@ describe('workflow quality verification', () => {
       expect.stringContaining('configuration simple@1280x800:bottom was removed'),
       expect.stringContaining('outcome tasks.create-and-recover:save was removed or rewritten'),
       expect.stringContaining('Protected quality control'),
+    ]));
+  });
+
+  it('refuses silent renderer or fixture clock changes and delivered placeholder claims', () => {
+    const objects = {
+      'release/quality/workflows.json': spec,
+      'release/visual/references/index.json': { environment: { platform: 'linux', browser: environment.renderer } },
+      'release/visual/policy.json': { clock: environment.clock },
+    };
+    const candidateObjects = {
+      ...objects,
+      'release/visual/references/index.json': { environment: { platform: 'linux', browser: 'Chrome/160.0.0.1' } },
+      'release/visual/policy.json': { clock: { ...environment.clock, instant: '2026-12-15T14:00:00' } },
+    };
+    const read = (ref: string, file: keyof typeof objects) => {
+      const value = (ref === 'trusted' ? objects : candidateObjects)[file];
+      return value ? Buffer.from(JSON.stringify(value)) : null;
+    };
+    const result = verifyQualityRevisions({
+      read, trustedRef: 'trusted', candidateRef: 'candidate', changed: [],
+      manifest: {
+        release: { version: '5.1.14' }, features: [{ id: 'fixture.empty-control', status: 'implemented', revision: 'new' }],
+        featureDetail: spec.workflows.map(row => ({ id: row.feature, views: [row.view], actions: [row.action] })),
+        contracts: spec.workflows.map(row => ({ id: row.contract, feature: row.feature })),
+        tests: Object.values(spec.serviceEvidence).flat().map(id => ({ id })),
+      },
+    });
+    expect(result.problems).toEqual(expect.arrayContaining([
+      expect.stringContaining('renderer differs from the trusted release'),
+      expect.stringContaining('fixture clock differs from the trusted release'),
+      expect.stringContaining('fixture.empty-control has no outcome workflow'),
     ]));
   });
 

@@ -317,8 +317,7 @@ export async function verifyPublication({ tag }) {
   if (versionDigest !== digest) fail(`${IMAGE}:${version} is ${versionDigest}, not the released ${digest}.`);
   const { labels } = await registryLabels(digest);
   if (labels['org.opencontainers.image.revision'] !== tagCommit) fail('The image revision label differs from the release commit.');
-  return { tag, version, source: tagCommit, files: [...files.keys()], digest, checks: image.IsolatedChecks,
-    packageHashes: { android: provenance.android.sha256, windows: provenance.windows.sha256 } };
+  return { tag, version, source: tagCommit, files: [...files.keys()], digest, checks: image.IsolatedChecks };
 }
 
 async function start({ dryRun, publishImage }) {
@@ -387,7 +386,7 @@ export async function promote({ tag, dryRunOnly = false }) {
   const before = await channelState();
   if (before.version === version) { console.log(`The verified channel already names ${version} (sequence ${before.sequence}). Nothing to do.`); return; }
   // GOV-2026-12-07: AI Verified, judged on the records GitHub main holds, before anything is dispatched.
-  await policyGate(published.source, 'promote', 'origin/main', published.packageHashes);
+  await policyGate(published.source, 'promote', 'origin/main');
   for (const dry of dryRunOnly ? [true] : [true, false]) {
     const at = Date.now();
     sh('gh', ['workflow', 'run', PROMOTE_WORKFLOW, '--repo', REPO, '--ref', 'main', '-f', `tag=${tag}`, '-f', `dry_run=${dry}`]);
