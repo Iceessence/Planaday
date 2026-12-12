@@ -1,0 +1,224 @@
+{
+  "version": "5.1.16",
+  "summary": [
+    "Choose a maximum alarm ringing time for the device or an individual alarm. Review expired or missed alarm occurrences from Alarms.",
+    "The timer, stopwatch and paused-update protections carry forward. The release adds permanent runtime evidence bound to the exact candidate."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [],
+      "windows": [
+        "5.1.15"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5",
+        "5.1.6",
+        "5.1.7",
+        "5.1.8",
+        "5.1.9",
+        "5.1.10",
+        "5.1.11",
+        "5.1.12",
+        "5.1.13",
+        "5.1.14",
+        "5.1.15"
+      ]
+    },
+    "notes": [
+      "Isolated packaged verification covered Android and Windows alarm outcomes, recurrence, notification navigation on Android and restart persistence. The production-channel upgrade is exercised after promotion.",
+      "The exact Docker candidate verified all 47 retained upgrade, rollback and recovery baselines."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "Preserves existing storage origins, IndexedDB, SQLite and sync protocol 2. The alarm configuration and missed history use additive versioned fields."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "Owner physical-device and assistive-technology testing remain pending. Package observations used an emulator and an isolated Windows profile.",
+    "Physical acoustic output and Windows hardware sleep or resume were outside these measurements. Windows portable integrity uses the signed update channel and the exact package hash.",
+    "The exact Android and Windows production-channel upgrades from 5.1.15 follow promotion."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "Owner physical-device testing on Android and Windows remains pending."
+    ]
+  },
+  "releaseNotes": {
+    "added": [
+      "Shared and per-alarm ringing limits, optional automatic snooze and missed occurrence history."
+    ],
+    "improved": [
+      "Alarm delivery and recovery preserve the next recurrence and guard against duplicate or stale delivery."
+    ],
+    "fixed": [
+      "The updater preserves a due alarm or snooze while waiting for a safe installation window."
+    ],
+    "knownIssues": [
+      "Physical-device testing and production-channel successor checks were pending when this report was prepared."
+    ]
+  },
+  "verification": {
+    "format": 1,
+    "status": "ai-verified",
+    "version": "5.1.16",
+    "sourceCommit": "dc3eeced9e85f8dc95ffab635774e54fd0b24094",
+    "verifiedAt": "2026-12-12T00:24:41.272Z",
+    "sections": [
+      {
+        "id": "tests",
+        "title": "Automated tests",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "The local complete suite passed 1,929 tests in 182 files with six opt-in Windows helper skips. The exact Windows helper job ran separately."
+        ]
+      },
+      {
+        "id": "ci",
+        "title": "Continuous integration",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "All 16 exact native jobs passed, including the mandatory JVM ledger and the Windows restore check at the original five-second limit. Separate design, quality, integrity and runtime jobs passed."
+        ]
+      },
+      {
+        "id": "interaction-audit",
+        "title": "Interaction and notification audit",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "26 configurations, 2,658 view runs, 14,823 checks, zero findings. In five presentations the deliberate alarm phase exercised Back and Dismiss and a separate real one-minute expiry."
+        ]
+      },
+      {
+        "id": "capabilities",
+        "title": "Capability preservation",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The exact candidate reports zero removed capabilities across earlier baselines. The Pinned Alarms shortcut remains in place."
+        ]
+      },
+      {
+        "id": "android",
+        "title": "Android 17 package",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "Exact signed build 5305 ran a real background alarm. Its expiry notification opened the matching editor. A reboot preserved the next scheduled occurrence and one missed result."
+        ]
+      },
+      {
+        "id": "windows",
+        "title": "Windows 11 package",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The exact Windows portable showed and expired a real alarm dialog. Restart preserved the recurring alarm, missed history, paused countdown, elapsed stopwatch and lap."
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Docker server",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The exact fail-closed candidate passed 3,824 of 3,824 checks against 47 retained historical baselines. Publication reused the tested image archive."
+        ]
+      },
+      {
+        "id": "upgrade",
+        "title": "Upgrade safety",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "Synthetic profile upgrades and restarts retained schedules and paused timing. The production-channel checks from 5.1.15 follow promotion."
+        ]
+      },
+      {
+        "id": "performance",
+        "title": "Runtime performance",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Seven-sample small and large Phone, Advanced and Computer runs used candidate APK web assets. Repeated predecessor Phone results and exact candidate bundle sizes are retained."
+        ]
+      },
+      {
+        "id": "artifacts",
+        "title": "Release files and identity",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The Android package, Windows portable and Docker image share the same accepted source. Public asset checksums, registry digest and provenance were verified."
+        ]
+      },
+      {
+        "id": "integrations",
+        "title": "Workflow, runtime and independent review",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Nine workflow outcomes and eleven controlled faults passed. A separate review independently checked the exact source and runtime and packaged evidence."
+        ]
+      },
+      {
+        "id": "physical",
+        "title": "Owner physical-device testing",
+        "level": "physical",
+        "result": "pending",
+        "facts": [
+          "Owner physical-device evidence remains pending."
+        ]
+      }
+    ],
+    "metrics": {
+      "testFiles": 182,
+      "testsPassed": 1929,
+      "testsFailed": 0,
+      "testsSkipped": 6,
+      "ciJobs": 16,
+      "ciJobsPassed": 16,
+      "interactionConfigurations": 26,
+      "interactionViewRuns": 2658,
+      "interactionChecks": 14823,
+      "interactionFindings": 0,
+      "capabilitiesRemoved": 0,
+      "dockerAssertionsPassed": 3824,
+      "dockerAssertionsTotal": 3824,
+      "dockerBaselines": 47
+    },
+    "runs": {
+      "native": "48859643447",
+      "dockerCandidate": "48859643500",
+      "dockerPublication": "48905357025"
+    }
+  }
+}

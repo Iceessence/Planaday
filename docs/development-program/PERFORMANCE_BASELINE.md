@@ -1,5 +1,22 @@
 # Performance baseline
 
+## Prompt 2.4.1A8 runtime comparison
+
+December 11, 2026. The comparison used archived and candidate signed APK web assets on the same Windows host. The predecessor retest reused the 16-record fixture and ran two interleaved blocks of seven cold starts per release. Phone medians for 5.1.14 were 103.2 and 93.5 ms and for 5.1.15 were 96.1 and 101.1 ms. Typing p95 was 8.0 and 8.7 ms on 5.1.14 and 7.9 and 8.0 ms on 5.1.15. The 5.1.7 foundation measured 93.7 ms and 8.0 ms. Some samples approached 393 ms. The direction changed across runs, so the earlier A7 timing differences did not reproduce consistently under these conditions.
+
+The exact 5.1.16 APK (build 5305) supplied the assets for seven startup samples per presentation and fixture size. Startup is the median time to first usable screen. Navigation is median route time, typing is p95, and heap is browser JavaScript memory from the benchmark.
+
+| Presentation | Records | Startup | Navigation | Typing | Heap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Phone | 16 | 90.7 ms | 12.2 ms | 8.0 ms | 13.5 MB |
+| Advanced | 16 | 97.1 ms | 19.5 ms | 11.5 ms | 14.6 MB |
+| Computer | 16 | 108.0 ms | 19.7 ms | 7.9 ms | 15.4 MB |
+| Phone | 4,687 | 163.4 ms | 44.4 ms | 11.9 ms | 21.5 MB |
+| Advanced | 4,687 | 178.1 ms | 58.1 ms | 12.2 ms | 22.5 MB |
+| Computer | 4,687 | 157.1 ms | 63.6 ms | 11.9 ms | 22.9 MB |
+
+The [exact runtime job](https://github.com/Iceessence/Planaday/actions/runs/48859643447) measured 5,874,969 B JavaScript, 149,603 B CSS and 3,978,724 B for the eager entry. JavaScript grew by 19,644 B and the eager entry by 15,024 B compared with 5.1.15. The committed [runtime limits](../../release/verification/runtime-budgets.json) passed. The browser results do not measure native cold boot, acoustic output, physical suspend or owner workloads. The [exact Docker candidate](https://github.com/Iceessence/Planaday/actions/runs/48859643500) completed in 348 seconds with 3,824 passing checks from 47 baselines. The permanent CI budget reports remain bound to the candidate and run attempt.
+
 ## Prompt 2.4.1A7 comparison with 5.1.14 and 5.1.7
 
 December 11, 2026. The same Windows 11 x64 host ran the exact web bytes from signed Android builds 5242, 5294 and 5299 in isolated headless Chrome profiles. The 16-record fixture ran five cold loads per version and presentation, for 45 samples. Navigation, 50-character typing and browser heap were measured on the same fixture.
