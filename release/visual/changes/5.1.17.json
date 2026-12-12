@@ -1,0 +1,241 @@
+{
+ "version": "5.1.17",
+ "records": [
+  {
+   "id": "VC-5.1.17-01",
+   "classification": "defect-fix",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom",
+    "computer@1440x900:bottom:empty",
+    "computer@1440x900:bottom:long",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@390x844:bottom:empty",
+    "phone@390x844:bottom:long",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "diary"
+   ],
+   "reason": "The existing journal now explains autosave and the limits of global Undo. Mood dates use readable foregrounds.",
+   "evidence": "Reviewed pinned captures from run 49004976401 at 593695168e42c69cf589ed6044a4389d38dc896b. No increase to discrepancy budgets or comparison tolerances."
+  },
+  {
+   "id": "VC-5.1.17-02",
+   "classification": "defect-fix",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom",
+    "computer@1440x900:bottom:empty",
+    "computer@1440x900:bottom:long",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@390x844:bottom:empty",
+    "phone@390x844:bottom:long",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "guide"
+   ],
+   "reason": "The existing changelog button identifies version 5.1.17.",
+   "evidence": "Reviewed pinned captures from run 49004976401 at 593695168e42c69cf589ed6044a4389d38dc896b. No increase to discrepancy budgets or comparison tolerances."
+  },
+  {
+   "id": "VC-5.1.17-03",
+   "classification": "defect-fix",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom",
+    "computer@1440x900:bottom:long",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@390x844:bottom:long",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "kanban"
+   ],
+   "reason": "Board controls identify the specific task or chore that moves to Trash. Existing board layout and actions remain in place.",
+   "evidence": "Reviewed pinned captures from run 49004976401 at 593695168e42c69cf589ed6044a4389d38dc896b. No increase to discrepancy budgets or comparison tolerances."
+  },
+  {
+   "id": "VC-5.1.17-04",
+   "classification": "defect-fix",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom",
+    "computer@1440x900:bottom:long",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@390x844:bottom:long",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "meals"
+   ],
+   "reason": "The meal control names its reversible move to Trash.",
+   "evidence": "Reviewed pinned captures from run 49004976401 at 593695168e42c69cf589ed6044a4389d38dc896b. No increase to discrepancy budgets or comparison tolerances."
+  },
+  {
+   "id": "VC-5.1.17-05",
+   "classification": "defect-fix",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom",
+    "computer@1440x900:bottom:empty",
+    "computer@1440x900:bottom:long",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@390x844:bottom:empty",
+    "phone@390x844:bottom:long",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "media"
+   ],
+   "reason": "The create fields identify the media title and hobby project name to assistive technology.",
+   "evidence": "Reviewed pinned captures from run 49004976401 at 593695168e42c69cf589ed6044a4389d38dc896b. No increase to discrepancy budgets or comparison tolerances."
+  },
+  {
+   "id": "VC-5.1.17-06",
+   "classification": "defect-fix",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom",
+    "computer@1440x900:bottom:long",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@390x844:bottom:long",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "pantry"
+   ],
+   "reason": "Lot controls now identify the move to Trash and retain the ingredient name.",
+   "evidence": "Reviewed pinned captures from run 49004976401 at 593695168e42c69cf589ed6044a4389d38dc896b. No increase to discrepancy budgets or comparison tolerances."
+  },
+  {
+   "id": "VC-5.1.17-07",
+   "classification": "defect-fix",
+   "material": false,
+   "configs": [
+    "computer@1440x900:bottom:dark",
+    "phone@390x844:bottom:dark"
+   ],
+   "views": [
+    "ai_assistant",
+    "alarms",
+    "all_in_one",
+    "automations",
+    "book_writing",
+    "calculator",
+    "calendar",
+    "chores",
+    "clock",
+    "code_studio",
+    "countdown",
+    "diary",
+    "digital_planner",
+    "events",
+    "files",
+    "finance",
+    "game_dev",
+    "goals",
+    "guide",
+    "habits",
+    "health",
+    "history",
+    "home",
+    "home_assets",
+    "household",
+    "insights",
+    "kanban",
+    "lab",
+    "learning",
+    "meals",
+    "media",
+    "music",
+    "notes",
+    "pantry",
+    "pdf_studio",
+    "people",
+    "photo_studio",
+    "planner",
+    "presentations",
+    "projects",
+    "quick_glance",
+    "receipts",
+    "recipes",
+    "reports",
+    "rituals",
+    "scanner",
+    "settings",
+    "shared",
+    "shopping",
+    "smart_home",
+    "spaces",
+    "spreadsheets",
+    "stopwatch",
+    "task_calendar",
+    "tasks",
+    "thoughts",
+    "timers",
+    "today",
+    "trash",
+    "travel",
+    "whiteboard"
+   ],
+   "reason": "Dark now renders the selected dark palette and readable ink instead of the light surfaces used across the previous dark captures. The same navigation, editor and layout contracts apply.",
+   "evidence": "Reviewed pinned captures from run 49004976401 at 593695168e42c69cf589ed6044a4389d38dc896b. No increase to discrepancy budgets or comparison tolerances."
+  }
+ ]
+}

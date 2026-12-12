@@ -841,7 +841,14 @@ class OfflineMusicManager {
   }
 
   public async listOfflineTracks(profileScope: string): Promise<OfflineTrackRecord[]> {
-    return offlineMusicDb.downloads.where('profileScope').equals(profileScope).reverse().sortBy('downloadedAt');
+    const rows = await offlineMusicDb.downloads.where('profileScope').equals(profileScope).reverse().sortBy('downloadedAt');
+    // Some stored downloads only identify the server on the enclosing record. Resolve that identity
+    // in memory when the full key agrees, without guessing from a bare track ID or the active server.
+    return rows.map(row => {
+      if (row.track?.serverId || !row.serverId || !row.trackId || row.track?.id !== row.trackId ||
+          row.key !== makeOfflineKey(profileScope, row.serverId, row.trackId)) return row;
+      return { ...row, track: { ...row.track, serverId: row.serverId } };
+    });
   }
 
   public async getProfileStorageUsageBytes(profileScope: string): Promise<{ usedBytes: number; count: number; backend: string }> {

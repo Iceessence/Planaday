@@ -2985,7 +2985,7 @@ export const MusicView: React.FC = () => {
                       type="button"
                       className="dp-music-icon-btn"
                       aria-label={`Play offline track ${rec.track.title}`}
-                      onClick={() => void musicPlayer.playQueue(offlineRecords.map((x) => x.track), idx, true)}
+                      onClick={() => void musicPlayer.playQueue(offlineRecords.map((x) => x.track), idx, true, { offlineOnly: true, queueSource: 'direct' })}
                     >
                       <Play size={14} aria-hidden="true" />
                     </button>

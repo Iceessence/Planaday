@@ -11,6 +11,7 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 - The Calculator displays small nonzero results accurately. Dark and System switch the app palette while your saved theme colors remain available.
 - Required create fields show feedback. Recovery, address approval and Music confirmations use Planaday dialogs. New Music server forms start with empty addresses.
 - PDF page preview explains its runtime requirement and saved PDFs can still be exported. Owner physical-device testing remains pending.
+- Offline Music keeps individual plays local and can recover a missing server identifier from a matching download record.
 
 ## [5.1.16] — December 11, 2026 — Alarm ringing limits and missed alarms (Prompt 2.4.1A8)
 

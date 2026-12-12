@@ -18,7 +18,7 @@ import {
   shuffleTrackKey,
 } from '../src/core/musicShuffle';
 import type { NavidromeTrack } from '../src/core/navidrome';
-import { offlineMusicDb } from '../src/core/offlineMusic';
+import { offlineMusicDb, offlineMusicManager } from '../src/core/offlineMusic';
 
 const ARTISTS = ['Aurora Echoes', 'Basalt', 'Cinder & Wren', 'Dune Static'];
 
@@ -244,6 +244,22 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
 describe('Prompt 2.1 player: Continuous Shuffle, repeat precedence and unplayable downloads', () => {
   beforeEach(resetMusic);
+
+  it('recovers a missing track server from the exact download key without altering stored metadata or mixing libraries', async () => {
+    const songs = ['first', 'second'].map(serverId => ({ serverId, id: 'same-id', title: 'Fixture', album: 'Offline', artist: 'Test', durationSec: 3 }));
+    await downloaded(songs);
+    const key = 'local_primary:first:same-id';
+    await offlineMusicDb.downloads.update(key, { 'track.serverId': undefined });
+    const before = await offlineMusicDb.downloads.get(key);
+    const list = () => offlineMusicManager.listOfflineTracks('local_primary');
+    expect((await list()).map(item => item.track.serverId).sort()).toEqual(['first', 'second']);
+    expect(await offlineMusicDb.downloads.get(key)).toEqual(before);
+    expect(await offlineMusicManager.listOfflineTracks('unrelated')).toEqual([]);
+    await offlineMusicDb.downloads.update(key, { serverId: 'wrong' });
+    expect((await list()).find(item => item.key === key)?.track.serverId).toBeUndefined();
+    await offlineMusicDb.downloads.update(key, { serverId: 'first', 'track.id': 'different' });
+    expect((await list()).find(item => item.key === key)?.track.serverId).toBeUndefined();
+  });
 
   async function startOfflineShuffle(tracks: NavidromeTrack[], continuous: boolean, repeatMode: 'off' | 'all' | 'one' = 'off', windowed = false) {
     const media = installNativeMedia(windowed);
