@@ -1,0 +1,138 @@
+{
+  "format": 1,
+  "version": "5.1.17",
+  "sourceCommit": "51b2b970e19a3bd32c6f767ff64ae207696d19a3",
+  "nativeRun": 49036885620,
+  "nativeAttempt": 1,
+  "artifacts": {
+    "android": "6b81cee747e483e24cebf2817f087f8b056f3ee0eb9cd18fa69de5bc93738acf",
+    "windows": "0e29747a192d5a274495ac38c8444bda1ad121688062ab9ba00258da868d0fa3"
+  },
+  "nativeArtifacts": {
+    "Planaday-Android-Signed-Release-APK": "sha256:7e788f8b48ded89fdb3e761ba9367460b5945855148b61f5b644f1ce4de652ac",
+    "Planaday-Windows-Desktop-App": "sha256:af0d1547644ebb2135ba9713791ba7e89de323d288a9f05df9edcf899d823ea4"
+  },
+  "workflowReportSha256": "725af79ea29722d181edd13f1cccb503b99f81a4a926ce040a18d21b4e6b6ea7",
+  "dimensions": {
+    "requirements": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Checked the authorized correction list against retained behavior, the feature registry, recovery and exact-package requirements. No retirements."
+      ]
+    },
+    "implementation": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Both native clients recovered the fourth offline download and corrected an old failure count on direct retry. The shared repository tests exercised grouped Undo, Redo and stale writes."
+      ]
+    },
+    "preservation": {
+      "level": "ci",
+      "status": "passed",
+      "evidence": [
+        "All 16 native jobs passed including the three interaction shards. All 76 controlled behavioral mutations were detected and no capability was removed."
+      ]
+    },
+    "presentation": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "The 14 workflow configurations include attachment recovery in five presentations with 289 other records preserved per run. All 12 fault controls were detected."
+      ]
+    },
+    "designContract": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "The trusted comparison against 5.1.16 inspected 62 views with no material change or design problem. The correction uses the existing action and feedback components."
+      ]
+    },
+    "visual": {
+      "level": "visual",
+      "status": "passed",
+      "evidence": [
+        "The pinned visual gate and three design shards passed. The reviewed palette sample covered 31,997 checks over 61 views before the final playback-only corrections."
+      ]
+    },
+    "usability": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "On exact packaged web assets, both live card types required confirmation. Cancel preserved their records. Trash and Undo affected the named item. Four populated direct Trash controls gave feedback and recovered."
+      ]
+    },
+    "accessibility": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Rendered invalid forms retained visible focus. Named PDF attachment controls distinguished two files. Dialog tests checked initial Cancel focus and focus return."
+      ]
+    },
+    "performance": {
+      "level": "measured",
+      "status": "passed",
+      "evidence": [
+        "The exact runtime job passed its original budgets. The packaged web bundle measured 5,888,553 bytes of JavaScript and 3,482,640 eager bytes. Seven Phone starts on 16 synthetic records had a 110.3 ms median."
+      ]
+    },
+    "permissions": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Shared confirmation tests covered cancellation on navigation and caller loss. Playback result writes required matching profile, server and track. The existing integrity suites passed."
+      ]
+    },
+    "persistence": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Both isolated native snapshots preserved records, settings, timing state, pending changes and downloads through candidate replacement. Rendered checks included grouped recovery and attachment identity."
+      ]
+    },
+    "synchronization": {
+      "level": "integration",
+      "status": "passed",
+      "evidence": [
+        "The integration gate passed 3,902 Docker checks across 48 historical baselines. Native fixtures preserved pending writes. No production synchronization was performed."
+      ]
+    },
+    "documentation": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Reviewed the release scope, feature integration, visual decisions, regression evidence and stated native and physical testing limits."
+      ]
+    },
+    "packages": {
+      "level": "packaged",
+      "status": "passed",
+      "evidence": [
+        "Verified the permanent Android signer and exact archive digests. Android 17 emulator and Windows 11 portable both played all four offline items, continued across cycles and skipped an unavailable fifth item."
+      ]
+    },
+    "owner": {
+      "level": "owner",
+      "status": "pending",
+      "evidence": [
+        "Owner physical-device and assistive-technology testing remain pending."
+      ]
+    }
+  },
+  "review": {
+    "kind": "separate-ai-review",
+    "reviewer": "Codex independent read-only F1 reviewer",
+    "implementer": "Codex implementing developer",
+    "sourceCommit": "51b2b970e19a3bd32c6f767ff64ae207696d19a3",
+    "status": "passed",
+    "evidence": [
+      "The separate reviewer checked the corrected source, exact package identities, before and after regression results, workflow report, state comparisons and offline playback traces. Re-review passed after the legacy retry correction. The release controller separately requires all CI jobs."
+    ]
+  },
+  "limitations": [
+    "Owner physical-device and assistive technology testing remain pending.",
+    "The playback tests used small synthetic downloads and sampled transport state. Overlapping playback was not reproduced.",
+    "Full PDF previews require a compatible current engine. Live successor checks follow promotion."
+  ]
+}
