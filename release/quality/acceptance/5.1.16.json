@@ -1,0 +1,138 @@
+{
+  "format": 1,
+  "version": "5.1.16",
+  "sourceCommit": "dc3eeced9e85f8dc95ffab635774e54fd0b24094",
+  "nativeRun": 48859643447,
+  "nativeAttempt": 1,
+  "artifacts": {
+    "android": "bcfe4c6726f9ac14ecd58beb7696fcdadad6a0414896e9200998baa67cc9e77b",
+    "windows": "d075f39b9e86a96e4fd7715711b1748243f4b78c1355277be216eacf9d8fba2a"
+  },
+  "nativeArtifacts": {
+    "Planaday-Android-Signed-Release-APK": "sha256:4b9eface9ca70bbf8910d46f18a5c58527de6354af3147fb521cd2bfb9f9f408",
+    "Planaday-Windows-Desktop-App": "sha256:3a8166e09b8fea73f94fd3c99750509f83988aef082ee89d8c8cffef310de6b4"
+  },
+  "workflowReportSha256": "c20fd1cf88fcee20a112cc3cfd4571c9c2f093e79f14f9eb84701bf291b5b648",
+  "dimensions": {
+    "requirements": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Reviewed AP, AQ, AR and ALM requirements against exact source and retained protections."
+      ]
+    },
+    "implementation": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Ten runtime suites including the mandatory JVM exercised ownership, interruption, clock separation, containment and deferred updates."
+      ]
+    },
+    "preservation": {
+      "level": "ci",
+      "status": "passed",
+      "evidence": [
+        "Capability gate found zero removals. Exact Docker passed 3,824 checks on 47 retained images."
+      ]
+    },
+    "presentation": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Limit settings and intentional Back, Dismiss and expiry outcomes passed across the applicable built-web presentations."
+      ]
+    },
+    "designContract": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Maintained existing Time Suite ownership, Pinned Alarms, alarm editor and navigation placement."
+      ]
+    },
+    "visual": {
+      "level": "visual",
+      "status": "passed",
+      "evidence": [
+        "All three pinned-renderer shards passed with only the scoped Guide caption reference change."
+      ]
+    },
+    "usability": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Duration works from both settings surfaces and the Android notification opened the exact alarm."
+      ]
+    },
+    "accessibility": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Browser interaction, visual and workflow checks exercised configured accessibility and notification controls."
+      ]
+    },
+    "performance": {
+      "level": "measured",
+      "status": "passed",
+      "evidence": [
+        "Exact bundle sizes passed the permanent budget. Repeated synthetic startup and input measurements used archived and candidate APK web assets."
+      ]
+    },
+    "permissions": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "The Android emulator scheduled an exact native callback and delivered the private notification. Existing permission suites passed."
+      ]
+    },
+    "persistence": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Missed history survived packaged restart and reboot. The Windows paused timer, stopwatch elapsed value and lap matched the predecessor fixture."
+      ]
+    },
+    "synchronization": {
+      "level": "integration",
+      "status": "passed",
+      "evidence": [
+        "Mixed-version alarm merge cases, integrity suites and historical server upgrade compatibility passed in CI."
+      ]
+    },
+    "documentation": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Documented runtime ownership, grace and lookback, history and release evidence."
+      ]
+    },
+    "packages": {
+      "level": "packaged",
+      "status": "passed",
+      "evidence": [
+        "Exact package hashes and isolated packaged outcomes match the engineering acceptance."
+      ]
+    },
+    "owner": {
+      "level": "owner",
+      "status": "pending",
+      "evidence": [
+        "Owner physical-device and assistive-technology testing remain pending."
+      ]
+    }
+  },
+  "review": {
+    "kind": "separate-ai-review",
+    "reviewer": "Codex independent A8 reviewer",
+    "implementer": "Codex implementing developer",
+    "sourceCommit": "dc3eeced9e85f8dc95ffab635774e54fd0b24094",
+    "status": "passed",
+    "evidence": [
+      "Separate read-only review verified exact source corrections, reran source-bound runtime and ringing report validators, and inspected exact Windows expiry and Android service observations."
+    ]
+  },
+  "limitations": [
+    "Owner physical-device and assistive-technology testing remain pending.",
+    "Packaged observations used an Android 17 emulator and isolated Windows 11 profile. Physical acoustic output and Windows hardware sleep/resume were outside the measurements.",
+    "Windows portable trust uses the signed channel and package hash. Production-channel successor exercises follow promotion."
+  ]
+}
