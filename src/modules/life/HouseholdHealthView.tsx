@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useRef, useState } from 'react';
 import { Activity, Bell, Check, Dumbbell, Edit3, Pill, Plus, RefreshCw, SkipForward, Trash2, Users } from 'lucide-react';
@@ -779,9 +780,9 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
                   type="button"
                   className="dp-icon-btn"
                   style={{ width: 22, height: 22 }}
-                  title="Delete wellness log"
-                  aria-label={`Delete wellness log for ${p.date}`}
-                  onClick={() => void softDeleteRecord(wl.id)}
+                  title="Move wellness log to Trash"
+                  aria-label={`Move wellness log for ${p.date} to Trash`}
+                  onClick={() => void trashWithFeedback(wl.id, pushToast)}
                 >
                   <Trash2 size={12} />
                 </button>

@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -679,7 +680,7 @@ export const ProjectsView: React.FC = () => {
                               </td>
                             ))}
                             <td>
-                              <button aria-label="Delete record" title="Delete record" type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
+                              <button aria-label="Move record to Trash" title="Move record to Trash" type="button" className="dp-btn" onClick={() => void trashWithFeedback(ent.id, pushToast)}><Trash2 size={12} /></button>
                             </td>
                           </tr>
                         );
@@ -695,7 +696,7 @@ export const ProjectsView: React.FC = () => {
                       <div key={ent.id} style={{ padding: '0.6rem', border: '1px solid var(--dp-border)', borderRadius: 'var(--dp-radius)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <strong>{ent.title}</strong>
-                          <button aria-label="Delete record" title="Delete record" type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
+                          <button aria-label="Move record to Trash" title="Move record to Trash" type="button" className="dp-btn" onClick={() => void trashWithFeedback(ent.id, pushToast)}><Trash2 size={12} /></button>
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.35rem', fontSize: '0.78rem' }}>
                           {schemaPayload.fields.map((f) => (

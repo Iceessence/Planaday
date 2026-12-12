@@ -339,6 +339,12 @@ export const NotesView: React.FC = () => {
     ]
   );
   const blobUrls = useBlobUrls(activeAttachmentHashes, false);
+  const fileHashes = activeNote?.payload.attachmentBlobIds;
+  const fileDetails = useLiveQuery(async () => {
+    if (!fileHashes?.length) return new Map<string, { name: string; mimeType: string }>();
+    const files = await db.blobs.bulkGet(fileHashes);
+    return new Map(files.flatMap(file => file ? [[file.hash, { name: file.name, mimeType: file.mimeType }] as const] : []));
+  }, [fileHashes?.join(',')]);
   useEffect(() => {
     setLightboxUrl(null);
   }, [activeNote?.id]);
@@ -2027,13 +2033,17 @@ export const NotesView: React.FC = () => {
                 <div className="dp-stack" style={{ gap: 8 }}>
                   <div className="dp-row" style={{ flexWrap: 'wrap' }}>
                     {(activeNote.payload.attachmentBlobIds ?? []).map((hash, index) => (
-                      <div key={hash} className="dp-stack" style={{ gap: 4 }}>
-                        {blobUrls[hash] ? (
+                      <div key={hash} className="dp-stack" style={{ gap: 4, maxWidth: '100%' }}>
+                        <span id={`note-file-${index}`} className="dp-muted" style={{ overflowWrap: 'anywhere' }}>
+                          {fileDetails?.get(hash)?.name || `Attachment ${index + 1}`}
+                        </span>
+                        {blobUrls[hash] && fileDetails?.get(hash)?.mimeType?.startsWith('image/') ? (
                           <img src={blobUrls[hash]} alt={`Note attachment ${index + 1}`}
                             style={{ height: 86, borderRadius: 8, border: '1px solid var(--dp-border)', cursor: 'pointer' }}
                             onClick={() => setLightboxUrl(blobUrls[hash])} />
-                        ) : <span className="dp-muted">Attachment {index + 1}</span>}
+                        ) : null}
                         <button type="button" className="dp-btn dp-btn-sm" aria-label={`Remove attachment ${index + 1} from note`}
+                          aria-describedby={`note-file-${index}`}
                           onClick={() => void detachAttachment(activeNote.id, hash)}>Remove attachment</button>
                       </div>
                     ))}

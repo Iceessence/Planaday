@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { requireViewText, useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useRef, useState } from 'react';
 import { Edit3, Package, Plus, Receipt, ScanBarcode, ScanLine, ShoppingCart, Snowflake, Trash2 } from 'lucide-react';
@@ -464,7 +465,7 @@ export const PantryView: React.FC = () => {
                 >
                   <Edit3 size={14} />
                 </button>
-                <button type="button" className="dp-icon-btn" aria-label={`Delete ${lot.payload.ingredientName}`} onClick={() => void softDeleteRecord(lot.id)}>
+                <button type="button" className="dp-icon-btn" aria-label={`Move ${lot.payload.ingredientName} to Trash`} onClick={() => void trashWithFeedback(lot.id, pushToast)}>
                   <Trash2 size={14} />
                 </button>
               </div>

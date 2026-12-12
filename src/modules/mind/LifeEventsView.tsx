@@ -1,8 +1,9 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { requireViewText, useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useRef, useState } from 'react';
 import { Cake, Edit3, Gift, Hourglass, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { createRecord, updateRecord } from '../../core/repository';
 import { diffDaysIso, resolveAnnualFloatingDate } from '../../core/temporal';
 import { DialogActions, ProtectedDialog } from '../../components/Common/PhoneLayout';
 import { IntegerInput, SuggestInput } from '../../components/Common/Fields';
@@ -263,7 +264,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                     >
                       {p.muted ? 'Unmute' : 'Gentle Mute'}
                     </button>
-                    <button aria-label="Delete occasion" title="Delete occasion" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(ev.id)}>
+                    <button aria-label="Move occasion to Trash" title="Move occasion to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(ev.id, pushToast)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -310,7 +311,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                         >
                           <Edit3 size={13} />
                         </button>
-                        <button aria-label="Delete countdown" title="Delete countdown" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(c.id)}>
+                        <button aria-label="Move countdown to Trash" title="Move countdown to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(c.id, pushToast)}>
                           <Trash2 size={14} />
                         </button>
                       </div>

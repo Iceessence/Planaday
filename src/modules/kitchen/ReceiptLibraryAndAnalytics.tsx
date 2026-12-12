@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -19,7 +20,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { createRecord, updateRecord } from '../../core/repository';
 import { useBlobUrl } from '../../core/useBlobUrl';
 import { triggerBrowserDownload } from '../../core/backup';
 import { canonicalizeIngredientName, inferAisle } from '../../core/kitchenActions';
@@ -748,7 +749,7 @@ export const ProductCatalogPanel: React.FC = () => {
                         Scope: {a.payload.merchantScope || 'All Stores'} · Ingredient: {a.payload.canonicalIngredient} · Used {a.payload.useCount}×
                       </div>
                     </div>
-                    <button type="button" className="dp-icon-btn" title="Delete learned mapping" onClick={() => void softDeleteRecord(a.id)}>
+                    <button type="button" className="dp-icon-btn" title="Move learned mapping to Trash" onClick={() => void trashWithFeedback(a.id, pushToast)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -843,7 +844,7 @@ export const ProductCatalogPanel: React.FC = () => {
                         Common Ingredient: <strong>{activeProduct.payload.canonicalIngredient}</strong> · Category: {activeProduct.payload.category}
                       </span>
                     </div>
-                    <button type="button" className="dp-icon-btn" title="Delete product" onClick={() => void softDeleteRecord(activeProduct.id)}>
+                    <button type="button" className="dp-icon-btn" title="Move product to Trash" onClick={() => void trashWithFeedback(activeProduct.id, pushToast)}>
                       <Trash2 size={14} />
                     </button>
                   </div>

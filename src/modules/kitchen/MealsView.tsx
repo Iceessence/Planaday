@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { History, Plus, Search, ShoppingCart, Trash2, Utensils } from 'lucide-react';
@@ -10,7 +11,7 @@ import {
   moveMealPlanDate,
   scheduleMealWithPrepReminder,
 } from '../../core/kitchenActions';
-import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { createRecord, updateRecord } from '../../core/repository';
 import { analyzeRecipesWithPantryAndPrices } from '../../core/productCatalog';
 import type { FoodLogPayload, LifeRecord, MealPlanPayload, PantryLotPayload, ProductCatalogPayload, RecipePayload } from '../../core/types';
 
@@ -402,7 +403,7 @@ export const MealsView: React.FC = () => {
                       {it.date}{it.time ? ` · ${it.time}` : ''}{it.ingredients.length ? ` · Ingredients: ${it.ingredients.join(', ')}` : ''}{it.notes ? ` · ${it.notes}` : ''}
                     </div>
                   </div>
-                  <button type="button" className="dp-icon-btn" aria-label={`Move ${it.name} to Trash`} onClick={() => void softDeleteRecord(it.id)} title="Move to Trash">
+                  <button type="button" className="dp-icon-btn" aria-label={`Move ${it.name} to Trash`} onClick={() => void trashWithFeedback(it.id, pushToast)} title="Move to Trash">
                     <Trash2 size={13} />
                   </button>
                 </div>
@@ -624,7 +625,7 @@ export const MealsView: React.FC = () => {
                           >
                             ⇅
                           </button>
-                          <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} aria-label={`Remove ${m.title}`} title="Remove meal" onClick={() => void softDeleteRecord(m.id)}>
+                          <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} aria-label={`Move ${m.title} to Trash`} title="Move meal to Trash" onClick={() => void trashWithFeedback(m.id, pushToast)}>
                             <Trash2 size={12} />
                           </button>
                         </div>

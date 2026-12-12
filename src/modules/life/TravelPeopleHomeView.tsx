@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { Box, Car, Check, Gift, HeartHandshake, PawPrint, Plane, Plus, Printer, Trash2, Wrench } from 'lucide-react';
@@ -134,7 +135,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                   <strong>✈️ {tr.title}</strong>
                   <div className="dp-row" style={{ gap: 6 }}>
                     <span className="dp-pill">{p.startDate} → {p.endDate} ({p.travelers} ppl)</span>
-                    <button type="button" className="dp-icon-btn" title="Delete trip" aria-label={`Delete trip ${tr.title}`} onClick={() => void softDeleteRecord(tr.id)}>
+                    <button type="button" className="dp-icon-btn" title="Move trip to Trash" aria-label={`Move trip ${tr.title} to Trash`} onClick={() => void trashWithFeedback(tr.id, pushToast)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -261,7 +262,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                   <div className="dp-row">
                     <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(pt.id, (c) => ({ ...c, payload: { ...c.payload, guestCount: Math.max(1, p.guestCount - 1) } }))}>−1 Guest</button>
                     <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(pt.id, (c) => ({ ...c, payload: { ...c.payload, guestCount: p.guestCount + 1 } }))}>+1 Guest</button>
-                    <button type="button" className="dp-icon-btn" title="Delete party" aria-label={`Delete party ${pt.title}`} onClick={() => void softDeleteRecord(pt.id)}>
+                    <button type="button" className="dp-icon-btn" title="Move party to Trash" aria-label={`Move party ${pt.title} to Trash`} onClick={() => void trashWithFeedback(pt.id, pushToast)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -436,7 +437,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                   >
                     Stage: {p.stage} → {nextStage}
                   </button>
-                  <button type="button" className="dp-icon-btn" title="Delete gift idea" aria-label={`Delete gift idea ${g.title}`} onClick={() => void softDeleteRecord(g.id)}>
+                  <button type="button" className="dp-icon-btn" title="Move gift idea to Trash" aria-label={`Move gift idea ${g.title} to Trash`} onClick={() => void trashWithFeedback(g.id, pushToast)}>
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -511,7 +512,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               <strong>{si.title}</strong>
               <div className="dp-row" style={{ gap: 6 }}>
                 <span className="dp-pill highlight">📦 {String((si.payload as { binLocation?: string }).binLocation)}</span>
-                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete storage item" aria-label={`Delete ${si.title}`} onClick={() => void softDeleteRecord(si.id)}>
+                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Move storage item to Trash" aria-label={`Move ${si.title} to Trash`} onClick={() => void trashWithFeedback(si.id, pushToast)}>
                   <Trash2 size={12} />
                 </button>
               </div>
@@ -583,7 +584,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                   <strong>{v.title}</strong>
                   <div className="dp-row" style={{ gap: 6 }}>
                     <span className="dp-pill">{p.mileage.toLocaleString()} mi · Next oil: {p.nextOilChangeMileage.toLocaleString()} mi</span>
-                    <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete vehicle" aria-label={`Delete ${v.title}`} onClick={() => void softDeleteRecord(v.id)}>
+                    <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Move vehicle to Trash" aria-label={`Move ${v.title} to Trash`} onClick={() => void trashWithFeedback(v.id, pushToast)}>
                       <Trash2 size={12} />
                     </button>
                   </div>
@@ -659,7 +660,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               <strong>{pp.title}</strong>
               <div className="dp-row" style={{ gap: 6 }}>
                 <span className="dp-muted">{String((pp.payload as { careNotes?: string }).careNotes || '')}</span>
-                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete care card" aria-label={`Delete ${pp.title}`} onClick={() => void softDeleteRecord(pp.id)}>
+                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Move care card to Trash" aria-label={`Move ${pp.title} to Trash`} onClick={() => void trashWithFeedback(pp.id, pushToast)}>
                   <Trash2 size={12} />
                 </button>
               </div>

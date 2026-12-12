@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import {
@@ -24,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createId } from '../../core/db';
-import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { createRecord, updateRecord } from '../../core/repository';
 import { addDaysIso } from '../../core/temporal';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { SafeTextarea } from '../../components/Common/SafeTextEditor';
@@ -475,7 +476,7 @@ export const LabWorkspaceView: React.FC = () => {
                       >
                         <Info size={13} />
                       </button>
-                      <button aria-label="Delete sample" title="Delete sample" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(s.id)}><Trash2 size={13} /></button>
+                      <button aria-label="Move sample to Trash" title="Move sample to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(s.id, pushToast)}><Trash2 size={13} /></button>
                     </div>
                   </div>
                 );
@@ -545,7 +546,7 @@ export const LabWorkspaceView: React.FC = () => {
                     <option value="delayed">Delayed — Follow Up</option>
                     <option value="received">Report Received</option>
                   </select>
-                  <button aria-label="Delete subcontract job" title="Delete subcontract job" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(s.id)}><Trash2 size={13} /></button>
+                  <button aria-label="Move subcontract job to Trash" title="Move subcontract job to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(s.id, pushToast)}><Trash2 size={13} /></button>
                 </div>
               </div>
             );
@@ -624,7 +625,7 @@ export const LabWorkspaceView: React.FC = () => {
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(i.id, (c) => ({ ...c, payload: { ...c.payload, quantity: Math.max(0, Number(c.payload.quantity) - 1) } }))}>−</button>
                   <strong>{p.quantity} {p.unit}</strong>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(i.id, (c) => ({ ...c, payload: { ...c.payload, quantity: Number(c.payload.quantity) + 1 } }))}>+</button>
-                  <button aria-label="Delete inventory item" title="Delete inventory item" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(i.id)}><Trash2 size={13} /></button>
+                  <button aria-label="Move inventory item to Trash" title="Move inventory item to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(i.id, pushToast)}><Trash2 size={13} /></button>
                 </div>
               </div>
             );
@@ -713,7 +714,7 @@ export const LabWorkspaceView: React.FC = () => {
                     <option value="partial">Partial Received</option>
                     <option value="received">Received ✓</option>
                   </select>
-                  <button aria-label="Delete purchase order" title="Delete purchase order" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(o.id)}><Trash2 size={13} /></button>
+                  <button aria-label="Move purchase order to Trash" title="Move purchase order to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(o.id, pushToast)}><Trash2 size={13} /></button>
                 </div>
               </div>
             );
@@ -756,7 +757,7 @@ export const LabWorkspaceView: React.FC = () => {
                   <strong>{b.payload.category} ({b.payload.period})</strong>
                   <div className="dp-row" style={{ gap: 8 }}>
                     <span><strong>${spent.toFixed(2)}</strong> / ${Number(b.payload.limit).toFixed(2)} ({pct}%)</span>
-                    <button aria-label="Delete budget" title="Delete budget" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(b.id)}><Trash2 size={13} /></button>
+                    <button aria-label="Move budget to Trash" title="Move budget to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(b.id, pushToast)}><Trash2 size={13} /></button>
                   </div>
                 </div>
                 <div className="dp-progress-track">
@@ -920,7 +921,7 @@ export const LabWorkspaceView: React.FC = () => {
                   >
                     +$5 (Archive Old)
                   </button>
-                  <button aria-label="Delete price" title="Delete price" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(p.id)}><Trash2 size={13} /></button>
+                  <button aria-label="Move price to Trash" title="Move price to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(p.id, pushToast)}><Trash2 size={13} /></button>
                 </div>
               </div>
             ))}
@@ -1101,7 +1102,7 @@ export const LabWorkspaceView: React.FC = () => {
                     >
                       <Copy size={13} /> Copy Email
                     </button>
-                    <button type="button" className="dp-icon-btn" title="Delete email draft" onClick={() => void softDeleteRecord(selectedEmail.id)}><Trash2 size={13} /></button>
+                    <button type="button" className="dp-icon-btn" title="Move email draft to Trash" onClick={() => void trashWithFeedback(selectedEmail.id, pushToast)}><Trash2 size={13} /></button>
                   </div>
                 </div>
                 <div className="dp-row" style={{ gap: 6 }}>
@@ -1200,7 +1201,7 @@ export const LabWorkspaceView: React.FC = () => {
                   <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => void logOutcome(p.nextDueDate < logicalToday ? 'completed_late' : 'completed')}>Done</button>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => void logOutcome('postponed')}>Postpone</button>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => void logOutcome('missed')}>Missed</button>
-                  <button aria-label="Delete lab task" title="Delete lab task" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(t.id)}><Trash2 size={13} /></button>
+                  <button aria-label="Move lab task to Trash" title="Move lab task to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(t.id, pushToast)}><Trash2 size={13} /></button>
                 </div>
               </div>
             );
@@ -1266,7 +1267,7 @@ export const LabWorkspaceView: React.FC = () => {
               <div className="dp-card dp-stack" style={{ padding: 12, gap: 8 }}>
                 <div className="dp-between">
                   <strong>{selectedMeeting.title} ({selectedMeeting.payload.date})</strong>
-                  <button aria-label="Delete meeting" title="Delete meeting" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(selectedMeeting.id)}><Trash2 size={13} /></button>
+                  <button aria-label="Move meeting to Trash" title="Move meeting to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(selectedMeeting.id, pushToast)}><Trash2 size={13} /></button>
                 </div>
                 <SafeTextarea
                   recordKey={`lab_mt:${selectedMeeting.id}`}
@@ -1391,7 +1392,7 @@ export const LabWorkspaceView: React.FC = () => {
                     >
                       Log / Revise Result
                     </button>
-                    <button aria-label="Delete calibration record" title="Delete calibration record" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(c.id)}><Trash2 size={13} /></button>
+                    <button aria-label="Move calibration record to Trash" title="Move calibration record to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(c.id, pushToast)}><Trash2 size={13} /></button>
                   </div>
                 </div>
                 {editingCalId === c.id && (
@@ -1533,7 +1534,7 @@ export const LabWorkspaceView: React.FC = () => {
                   <option value="approved">Approved ✓</option>
                   <option value="flagged">Needs Follow-Up</option>
                 </select>
-                <button aria-label="Delete time entry" title="Delete time entry" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(w.id)}><Trash2 size={13} /></button>
+                <button aria-label="Move time entry to Trash" title="Move time entry to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(w.id, pushToast)}><Trash2 size={13} /></button>
               </div>
             </div>
           ))}
@@ -1589,7 +1590,7 @@ export const LabWorkspaceView: React.FC = () => {
                   Owner: {q.payload.owner || '—'} · Review/Due: {q.payload.dueDate} {q.payload.notes ? `· ${q.payload.notes}` : ''}
                 </div>
               </div>
-              <button aria-label="Delete quality record" title="Delete quality record" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(q.id)}><Trash2 size={13} /></button>
+              <button aria-label="Move quality record to Trash" title="Move quality record to Trash" type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(q.id, pushToast)}><Trash2 size={13} /></button>
             </div>
           ))}
         </div>

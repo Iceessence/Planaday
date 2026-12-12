@@ -2,6 +2,22 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import { ActionConfirmationProvider, useActionConfirmation } from '../src/components/Common/ActionConfirmation';
+import { applySettingsToDocument } from '../src/core/AppContext';
+import { getOrInitSettings } from '../src/core/db';
+import { THEME_PRESETS } from '../src/data/themes';
+
+it('keeps the selected accent in both palettes without overwriting stored theme colors', async () => {
+  const settings = await getOrInitSettings();
+  const preset = THEME_PRESETS[0];
+  const customTokens = { ...preset.tokens, primaryAccent: '#4f7a65' };
+  const original = structuredClone(customTokens);
+  for (const colorScheme of ['dark', 'light'] as const) {
+    applySettingsToDocument({ ...settings, themePresetId: preset.id, customTokens, colorScheme });
+    expect(document.documentElement.dataset.palette).toBe(colorScheme);
+    expect(document.documentElement.style.getPropertyValue('--dp-accent')).toBe(original.primaryAccent);
+    expect(customTokens).toEqual(original);
+  }
+});
 
 describe('Action confirmation lifecycle', () => {
   it('requires explicit confirmation and drops requests on navigation or loss of the caller', async () => {

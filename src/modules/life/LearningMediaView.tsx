@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { IntegerInput, SuggestInput } from '../../components/Common/Fields';
@@ -231,7 +232,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
                   <strong>{m.title}</strong>
                   <div className="dp-row" style={{ gap: 4 }}>
                     <span className="dp-pill">{p.kind} · {p.shelfStatus}</span>
-                    <button type="button" className="dp-icon-btn" style={{ width: 24, height: 24 }} title="Delete media item" onClick={() => void softDeleteRecord(m.id)}>
+                    <button type="button" className="dp-icon-btn" style={{ width: 24, height: 24 }} title="Move media item to Trash" onClick={() => void trashWithFeedback(m.id, pushToast)}>
                       <Trash2 size={13} />
                     </button>
                   </div>
@@ -324,7 +325,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
                 >
                   +$10
                 </button>
-                <button type="button" className="dp-icon-btn" title="Delete hobby project" onClick={() => void softDeleteRecord(h.id)}>
+                <button type="button" className="dp-icon-btn" title="Move hobby project to Trash" onClick={() => void trashWithFeedback(h.id, pushToast)}>
                   <Trash2 size={14} />
                 </button>
               </div>

@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import {
@@ -18,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createId } from '../../core/db';
-import { createRecord, softDeleteRecord } from '../../core/repository';
+import { createRecord } from '../../core/repository';
 import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
 
 /** Prompt 2.2: calculator inputs are live (results follow each valid keystroke); anything that is not a number is refused, never coerced to zero. */
@@ -1310,7 +1311,7 @@ export const CalculatorView: React.FC = () => {
                     <div className="dp-muted" style={{ fontSize: '0.76rem', fontFamily: 'monospace' }}>{p.expr} = {p.result}</div>
                     {p.notes && <div className="dp-muted" style={{ fontSize: '0.74rem' }}>{p.notes}</div>}
                   </div>
-                  <button type="button" className="dp-btn" onClick={() => void softDeleteRecord(rec.id)} title="Delete saved calculation">
+                  <button type="button" className="dp-btn" onClick={() => void trashWithFeedback(rec.id, pushToast)} title="Move saved calculation to Trash">
                     <Trash2 size={13} />
                   </button>
                 </div>

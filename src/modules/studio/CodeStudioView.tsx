@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useBufferedText } from '../../components/Common/SafeTextEditor';
@@ -343,7 +344,7 @@ export const CodeStudioView: React.FC = () => {
                     >
                       {sn.title} ({sp.language})
                     </span>
-                    <button aria-label="Delete snippet" title="Delete snippet" type="button" className="dp-btn" style={{ padding: '1px 4px' }} onClick={() => void softDeleteRecord(sn.id)}><Trash2 size={10} /></button>
+                    <button aria-label="Move snippet to Trash" title="Move snippet to Trash" type="button" className="dp-btn" style={{ padding: '1px 4px' }} onClick={() => void trashWithFeedback(sn.id, pushToast)}><Trash2 size={10} /></button>
                   </div>
                 );
               })}

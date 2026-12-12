@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import {
@@ -470,7 +471,7 @@ export const BookStudioView: React.FC = () => {
                       <div key={ent.id} style={{ padding: '0.6rem', border: '1px solid var(--dp-border)', borderRadius: 'var(--dp-radius)', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <strong>{ent.title}</strong>
-                          <button aria-label="Delete entry" title="Delete entry" type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
+                          <button aria-label="Move entry to Trash" title="Move entry to Trash" type="button" className="dp-btn" onClick={() => void trashWithFeedback(ent.id, pushToast)}><Trash2 size={12} /></button>
                         </div>
                         <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', fontSize: '0.73rem' }}>
                           {ep.role && <span className="dp-badge">{ep.role}</span>}

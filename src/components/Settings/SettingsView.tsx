@@ -679,7 +679,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
 
   const updateToken = (key: keyof ThemeTokens, value: string) => {
     const customTokens = { ...settings.customTokens, [key]: value };
-    void patchSettings({ customTokens, colorScheme: relativeLuminance(customTokens.paper) < 0.25 ? 'dark' : 'light' });
+    void patchSettings(key === 'paper'
+      ? { customTokens, colorScheme: relativeLuminance(customTokens.paper) < 0.25 ? 'dark' : 'light' }
+      : { customTokens });
   };
 
   // Settings-only import. Full restores go through RestorePanel (preview, categories, report, undo).

@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import { useMinuteClock } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -598,7 +599,7 @@ export const QuickGlanceView: React.FC = () => {
               <button type="button" className="dp-btn dp-btn-sm" onClick={() => void convertInboxItem(it, 'meal')}>
                 → Meal
               </button>
-              <button type="button" className="dp-icon-btn" aria-label="Trash inbox item" onClick={() => void softDeleteRecord(it.id)}>
+              <button type="button" className="dp-icon-btn" aria-label="Trash inbox item" onClick={() => void trashWithFeedback(it.id, pushToast)}>
                 <Trash2 size={13} />
               </button>
             </div>

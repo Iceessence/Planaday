@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { requireViewText, useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Edit3, Info, Plus, Receipt, ScanLine, ShieldCheck, Trash2, Wallet } from 'lucide-react';
@@ -339,7 +340,7 @@ export const FinanceView: React.FC = () => {
                 >
                   <Edit3 size={13} />
                 </button>
-                <button type="button" className="dp-btn dp-btn-danger dp-btn-sm" aria-label={`Move ${b.title} to Trash`} onClick={() => void softDeleteRecord(b.id)}>Trash</button>
+                <button type="button" className="dp-btn dp-btn-danger dp-btn-sm" aria-label={`Move ${b.title} to Trash`} onClick={() => void trashWithFeedback(b.id, pushToast)}>Trash</button>
               </div>
             </div>
           );
@@ -428,7 +429,7 @@ export const FinanceView: React.FC = () => {
                     >
                       <Edit3 size={12} />
                     </button>
-                    <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete budget envelope" aria-label={`Delete ${env.title} budget`} onClick={() => void softDeleteRecord(env.id)}>
+                    <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Move budget envelope to Trash" aria-label={`Move ${env.title} budget to Trash`} onClick={() => void trashWithFeedback(env.id, pushToast)}>
                       <Trash2 size={12} />
                     </button>
                   </div>
@@ -549,7 +550,7 @@ export const FinanceView: React.FC = () => {
                     >
                       <Edit3 size={12} />
                     </button>
-                    <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete expense" aria-label={`Delete ${ex.title}`} onClick={() => void softDeleteRecord(ex.id)}>
+                    <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Move expense to Trash" aria-label={`Move ${ex.title} to Trash`} onClick={() => void trashWithFeedback(ex.id, pushToast)}>
                       <Trash2 size={12} />
                     </button>
                   </div>
@@ -586,7 +587,7 @@ export const FinanceView: React.FC = () => {
               <span><Receipt size={13} /> {w.title}</span>
               <div className="dp-row" style={{ gap: 6 }}>
                 <span className="dp-pill">Exp: {String((w.payload as { expiresDate?: string }).expiresDate)}</span>
-                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete warranty" aria-label={`Delete warranty ${w.title}`} onClick={() => void softDeleteRecord(w.id)}>
+                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Move warranty to Trash" aria-label={`Move warranty ${w.title} to Trash`} onClick={() => void trashWithFeedback(w.id, pushToast)}>
                   <Trash2 size={12} />
                 </button>
               </div>
@@ -633,7 +634,7 @@ export const FinanceView: React.FC = () => {
                   >
                     Bought
                   </button>
-                  <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete wishlist item" aria-label={`Delete ${w.title} from the wishlist`} onClick={() => void softDeleteRecord(w.id)}>
+                  <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Move wishlist item to Trash" aria-label={`Move ${w.title} from the wishlist to Trash`} onClick={() => void trashWithFeedback(w.id, pushToast)}>
                     <Trash2 size={12} />
                   </button>
                 </div>

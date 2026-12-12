@@ -1,8 +1,9 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { Download, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { createRecord, updateRecord } from '../../core/repository';
 import { computeWetNirComparison, type WetNirPairRecord } from '../../core/labStats';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import type { LifeRecord } from '../../core/types';
@@ -390,7 +391,7 @@ export const LabWetNirView: React.FC = () => {
                   </button>
                 </td>
                 <td>
-                  <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(pt.record.id)} aria-label="Trash comparison">
+                  <button type="button" className="dp-icon-btn" onClick={() => void trashWithFeedback(pt.record.id, pushToast)} aria-label="Trash comparison">
                     <Trash2 size={12} />
                   </button>
                 </td>

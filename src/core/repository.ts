@@ -489,7 +489,8 @@ export async function softDeleteSelection(ids: ReadonlySet<string>, type: 'event
 
 export async function softDeleteRecord(
   id: string,
-  cascade: DeleteCascadeOptions = {}
+  cascade: DeleteCascadeOptions = {},
+  operationId?: string
 ): Promise<{ trashed: LifeRecord | null; affectedCount: number }> {
   const target = await db.records.get(id);
   const settings = await getOrInitSettings();
@@ -583,6 +584,7 @@ export async function softDeleteRecord(
       return changes;
     }, {
       guardSnapshots: target.type === 'pantry_zone' ? true : undefined,
+      operationId,
     });
   } catch (error) {
     await applyAlarmChanges([{ before: trashed, after: target }]);

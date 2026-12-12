@@ -1,3 +1,4 @@
+import { trashWithFeedback } from '../../components/Common/trashAction';
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
@@ -302,7 +303,7 @@ export const FileManagerView: React.FC = () => {
                       <button type="button" className="dp-btn dp-btn-primary" onClick={() => openDocument(doc)}>
                         <ExternalLink size={12} /> Open
                       </button>
-                      <button type="button" className="dp-btn" onClick={() => void softDeleteRecord(doc.id)} title="Move to Trash">
+                      <button type="button" className="dp-btn" onClick={() => void trashWithFeedback(doc.id, pushToast)} title="Move to Trash">
                         <Trash2 size={12} />
                       </button>
                     </div>

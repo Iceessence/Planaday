@@ -424,7 +424,12 @@ export function applySettingsToDocument(settings: AppSettings, presentation?: Pr
   );
   const authoredDark = relativeLuminance(authoredTokens.paper) < 0.25;
   const fallback = prefersDark ? THEME_PRESETS.find(theme => theme.id === 'midnight-studio')! : THEME_PRESETS[0];
-  const tokens = authoredDark === Boolean(prefersDark) ? authoredTokens : fallback.tokens;
+  const tokens = authoredDark === Boolean(prefersDark) ? authoredTokens : {
+    ...fallback.tokens,
+    // Quick Accent may explicitly select the preset's own value. Keep it across scheme changes.
+    primaryAccent: authoredTokens.primaryAccent,
+    secondaryAccent: authoredTokens.secondaryAccent,
+  };
   const minRatio = settings.contrastLevel === 'AAA' ? 7.0 : 4.5;
   const computed = computeGuardedTheme(tokens, minRatio);
 

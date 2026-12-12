@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, storeBlob, updateSettings } from '../src/core/db';
+import { trashWithFeedback } from '../src/components/Common/trashAction';
 import {
   createRecord,
   detachNoteAttachment,
@@ -227,6 +228,22 @@ describe('Phase 0 — Kernel & UX Shell Verification Gate', () => {
     await expect(detachNoteAttachment(task.id, 'shared')).rejects.toThrow('no longer available');
     expect(await db.undoStack.count()).toBe(previous);
     expect(await db.records.bulkGet([note.id, task.id])).toEqual([note, task]);
+  });
+
+  it('binds Trash feedback to its own committed write and does not offer Undo for an unavailable item', async () => {
+    const item = await createRecord('pantry_lot', 'Oats', { quantity: 3 });
+    const reports: { message: string; canUndo?: boolean; operationId?: string }[] = [];
+    const remove = () => trashWithFeedback(item.id, (message, options) => reports.push({ message, ...options }));
+    await remove();
+    const top = await db.undoStack.orderBy('timestamp').last();
+    expect(reports[0].message).toContain('Oats');
+    expect(reports[0].canUndo).toBe(true);
+    expect(reports[0].operationId).toBeTruthy();
+    expect(reports[0].operationId).toBe(top?.operationId);
+    await remove();
+    expect(reports[1].canUndo).toBeFalsy();
+    expect((await performUndoEntries([top!.id])).ok).toBe(true);
+    expect((await db.records.get(item.id))?.deletedAt).toBeNull();
   });
 
   it('rolls back an invalid selection and refuses stale Undo and Redo as an entire group', async () => {
