@@ -269,6 +269,10 @@ describe('Prompt 2.1 player: Continuous Shuffle, repeat precedence and unplayabl
     const baseline = await list();
     await offlineMusicManager.recordPlaybackResult('other', tracks[0], false);
     expect(await list()).toEqual(baseline);
+    const legacyFailures = new Set(['first:same']);
+    expect(offlineDownloadSummary(baseline, legacyFailures).failedPlayback).toBe(1);
+    await offlineMusicManager.recordPlaybackResult('local_primary', tracks[0], true);
+    expect(offlineDownloadSummary(await list(), legacyFailures).failedPlayback).toBe(0);
     await offlineMusicManager.recordPlaybackResult('local_primary', tracks[0], false);
     const failed = await list();
     expect(offlineDownloadSummary(failed)).toMatchObject({ total: 2, verified: 2, playable: 1, failedPlayback: 1 });

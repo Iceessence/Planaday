@@ -811,7 +811,9 @@ class OfflineMusicManager {
     const changed = await offlineMusicDb.transaction('rw', offlineMusicDb.downloads, async () => {
       const row = await offlineMusicDb.downloads.get(key);
       if (!row || row.profileScope !== profileScope || row.serverId !== track.serverId || row.trackId !== track.id) return false;
-      if (Boolean(row.playbackFailed) === !played) return false;
+      // An absent result still defers to legacy deck failures. The first direct
+      // success must explicitly supersede that history, even outside a shuffle.
+      if (row.playbackFailed === !played) return false;
       await offlineMusicDb.downloads.update(key, { playbackFailed: !played });
       return true;
     });
