@@ -12,6 +12,7 @@ import {
   buildNextShuffleCycle,
   buildShuffledTracks,
   getShuffleCycleProgress,
+  offlineDownloadSummary,
   recordShuffleDeckEvent,
   SHUFFLE_MODE_CATALOG,
   shuffleDeckId,
@@ -259,6 +260,23 @@ describe('Prompt 2.1 player: Continuous Shuffle, repeat precedence and unplayabl
     expect((await list()).find(item => item.key === key)?.track.serverId).toBeUndefined();
     await offlineMusicDb.downloads.update(key, { serverId: 'first', 'track.id': 'different' });
     expect((await list()).find(item => item.key === key)?.track.serverId).toBeUndefined();
+  });
+
+  it('updates playable counts on a direct offline failure and a successful retry, isolated by profile and library', async () => {
+    const tracks = ['first', 'second'].map(serverId => ({ serverId, id: 'same', title: 'Fixture', album: 'Offline', artist: 'Test', durationSec: 3 }));
+    await downloaded(tracks);
+    const list = () => offlineMusicManager.listOfflineTracks('local_primary');
+    const baseline = await list();
+    await offlineMusicManager.recordPlaybackResult('other', tracks[0], false);
+    expect(await list()).toEqual(baseline);
+    await offlineMusicManager.recordPlaybackResult('local_primary', tracks[0], false);
+    const failed = await list();
+    expect(offlineDownloadSummary(failed)).toMatchObject({ total: 2, verified: 2, playable: 1, failedPlayback: 1 });
+    expect(failed.find(row => row.serverId === 'second')).toEqual(baseline.find(row => row.serverId === 'second'));
+    await offlineMusicManager.recordPlaybackResult('local_primary', tracks[0], true);
+    const recovered = await list();
+    expect(offlineDownloadSummary(recovered, new Set(['first:same']))).toMatchObject({ playable: 2, failedPlayback: 0 });
+    expect(recovered.map(r => r.fileUri)).toEqual(baseline.map(r => r.fileUri));
   });
 
   async function startOfflineShuffle(tracks: NavidromeTrack[], continuous: boolean, repeatMode: 'off' | 'all' | 'one' = 'off', windowed = false) {

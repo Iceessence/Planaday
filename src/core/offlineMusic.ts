@@ -44,6 +44,8 @@ export interface OfflineTrackRecord {
   sha256?: string;
   downloadedAt: string;
   verified: boolean;
+  /** Local playback outcome, independent of the original download verification. */
+  playbackFailed?: boolean;
   // Prompt 1.7 (MUSIC-ARTWORK-001): Durable offline artwork metadata (purely additive, preserves legacy downloads)
   artworkKey?: string;
   artworkHash?: string;
@@ -799,6 +801,25 @@ class OfflineMusicManager {
   };
 
   public getJobsSnapshot = (): DownloadJobProgress[] => this.snapshot;
+
+  private playbackRevision = 0;
+  public getPlaybackRevision = () => this.playbackRevision;
+
+  public async recordPlaybackResult(profileScope: string, track: Pick<NavidromeTrack, 'serverId' | 'id'>, played: boolean) {
+    if (!track.serverId || !track.id) return;
+    const key = makeOfflineKey(profileScope, track.serverId, track.id);
+    const changed = await offlineMusicDb.transaction('rw', offlineMusicDb.downloads, async () => {
+      const row = await offlineMusicDb.downloads.get(key);
+      if (!row || row.profileScope !== profileScope || row.serverId !== track.serverId || row.trackId !== track.id) return false;
+      if (Boolean(row.playbackFailed) === !played) return false;
+      await offlineMusicDb.downloads.update(key, { playbackFailed: !played });
+      return true;
+    });
+    if (changed) {
+      this.playbackRevision++;
+      this.notify();
+    }
+  }
 
   private ensureBridgeProgressListeners() {
     if (this.nativeListenersWired) return;

@@ -1102,6 +1102,10 @@ class PlanadayMusicPlayerStore {
   }
 
   private noteShuffleEvent(track: NavidromeTrack, event: ShuffleDeckEvent): void {
+    if ((this.state.offlineOnly || this.state.playingOffline) && (event === 'failed' || event === 'started')) {
+      void offlineMusicManager.recordPlaybackResult(this.profileScope, track, event === 'started')
+        .catch(() => this.recordDiagnostic('Could not save the local playback result'));
+    }
     if (!this.activeShuffleScopeKey) return;
     void recordShuffleDeckEvent(this.profileScope, this.activeShuffleScopeKey, track, event, track.shuffleCycle);
   }

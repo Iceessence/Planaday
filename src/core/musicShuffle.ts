@@ -553,7 +553,7 @@ export interface OfflineDownloadSummary {
 
 /** Prompt 2.1 (MUSIC-21-16): the counts the Downloads screen shows, each measured, none estimated. */
 export function offlineDownloadSummary(
-  records: ReadonlyArray<{ verified: boolean; sizeBytes: number; fileUri: string; track: Pick<NavidromeTrack, 'serverId' | 'id'> }>,
+  records: ReadonlyArray<{ verified: boolean; playbackFailed?: boolean; sizeBytes: number; fileUri: string; track: Pick<NavidromeTrack, 'serverId' | 'id'> }>,
   failedKeys: ReadonlySet<string> = new Set(),
 ): OfflineDownloadSummary {
   let verified = 0;
@@ -562,7 +562,7 @@ export function offlineDownloadSummary(
   for (const record of records) {
     if (!record.verified || !(record.sizeBytes > 0)) continue;
     verified++;
-    if (failedKeys.has(shuffleTrackKey(record.track))) failedPlayback++;
+    if (record.playbackFailed ?? failedKeys.has(shuffleTrackKey(record.track))) failedPlayback++;
     else if (record.fileUri) playable++;
   }
   return { total: records.length, verified, playable, unverified: records.length - verified, failedPlayback };

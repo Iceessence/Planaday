@@ -72,7 +72,7 @@ import { DEFAULT_RADIO_PREFS, generateRadioTracks, type RadioSeed } from '../../
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { loadStoredMusicSyncStatus } from '../../core/musicSync';
 import {
-  buildShuffledTracks, DEFAULT_SHUFFLE_WEIGHTS, getShuffleCycleProgress, loadFailedShuffleKeys, offlineDownloadSummary, SHUFFLE_MODE_CATALOG,
+  buildShuffledTracks, DEFAULT_SHUFFLE_WEIGHTS, getShuffleCycleProgress, loadFailedShuffleKeys, offlineDownloadSummary, shuffleTrackKey, SHUFFLE_MODE_CATALOG,
   type ShuffleCycleChoice, type ShuffleCycleProgress,
 } from '../../core/musicShuffle';
 import {
@@ -182,6 +182,7 @@ export const MusicView: React.FC = () => {
   const { settings, patchSettings, pushToast, records, setActiveView, setSelectedNoteId, devicePrefs, patchDevicePrefs, presentationMode } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
   const downloadJobs = useSyncExternalStore(offlineMusicManager.subscribe, offlineMusicManager.getJobsSnapshot);
+  const playbackRevision = useSyncExternalStore(offlineMusicManager.subscribe, offlineMusicManager.getPlaybackRevision);
   const activeFlights = useSyncExternalStore(musicActionGuard.subscribe, musicActionGuard.getSnapshot);
   const ratingsVer = useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
   const analyticsVer = useSyncExternalStore(musicAnalytics.subscribe, musicAnalytics.getVersion);
@@ -391,7 +392,7 @@ export const MusicView: React.FC = () => {
 
   useEffect(() => {
     void refreshOffline();
-  }, [refreshOffline, downloadJobs.length, artworkVer]);
+  }, [refreshOffline, downloadJobs.length, artworkVer, playbackRevision]);
 
   // Schedule bounded, non-blocking background backfill for legacy offline downloads missing local artwork
   useEffect(() => {
@@ -1359,6 +1360,9 @@ export const MusicView: React.FC = () => {
         </div>
       )}
 
+      {snap.offlineOnly && (snap.error || snap.playbackNotice) && (
+        <div className="dp-banner" role="status">{snap.error || snap.playbackNotice}</div>
+      )}
       {errorBanner && (
         <div className="dp-banner danger" role="alert">
           <span>{errorBanner}</span>
@@ -3005,7 +3009,10 @@ export const MusicView: React.FC = () => {
                         {rec.track.artist} · {rec.track.album} · {fmtBytes(rec.sizeBytes)} · {rec.quality}
                       </div>
                       <div className="dp-row" style={{ gap: '0.3rem', flexWrap: 'wrap', marginTop: 3 }}>
-                        <span className="dp-artwork-status-pill">Audio: Offline Ready</span>
+                        <span className="dp-artwork-status-pill">
+                          Audio: {!rec.verified || !rec.fileUri || rec.sizeBytes <= 0 ? 'Incomplete'
+                            : (rec.playbackFailed ?? failedOfflineKeys.has(shuffleTrackKey(rec.track))) ? 'Failed to play' : 'Offline Ready'}
+                        </span>
                         <span className={`dp-artwork-status-pill ${artStatus !== 'saved' ? 'is-warn' : ''}`}>{artLabel}</span>
                       </div>
                     </div>
