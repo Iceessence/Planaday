@@ -1,5 +1,26 @@
 # Testing and verification
 
+## Prompt 2.4.1A8 verification
+
+Exact source `dc3eeced9e85f8dc95ffab635774e54fd0b24094` supplied the signed Android build 5305, Windows x64 portable and Docker candidate. [Engineering acceptance](../../release/acceptance/5.1.16.json) · [Independent acceptance](../../release/quality/acceptance/5.1.16.json) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a8--5116)
+
+| Evidence | Observed result |
+| --- | --- |
+| Local automated | 182 files and 1,929 passing tests. Six Windows helper cases opt in and ran in their separate hosted job. |
+| Exact native CI | All 16 jobs passed. Required JVM ledger, protected Windows restore with its original 4 MiB fixture and five-second limit, helper, three visual shards, integrity and runtime passed. Existing Game Menu Pinned Alarms stayed in place. [Native run](https://github.com/Iceessence/Planaday/actions/runs/48859643447) |
+| Browser interaction and workflow | 26 configurations, 2,658 view runs and 14,823 checks with zero findings. Five shipped presentations kept Back and explicit Dismiss, then stopped an actual separate timed ring after 59.949–60.107 seconds and stored exactly one expiry. Nine workflow rows and eleven injected controls passed. |
+| Android 17 emulator | The background exact alarm delivered after 5 ms and logged native synthesizer onset after 59 ms. The foreground service ran through the configured minute and stopped. One silent, private notification opened the matching alarm editor. A real reboot restored the next exact recurrence and kept one missed record without replay. |
+| Windows 11 portable | The real alarm dialog was still open at 58.3 seconds and closed by 61.4 seconds. Restart retained one missed result, the enabled recurrence, the paused timer, the stopwatch elapsed value and its saved lap. |
+| Runtime and performance | Ten source-bound runtime suites and the bundle budgets passed. Small and larger Phone, Advanced and Computer benchmarks used the exact APK web assets. The A7 Phone timing difference did not consistently reproduce in a repeated comparison. [Measurements](PERFORMANCE_BASELINE.md#prompt-241a8-runtime-comparison) |
+| Docker and containment | 3,824 checks, zero failures, 47 preserved baselines. Existing restore, mixed-version field preservation, permissions, signing and conflict handling remain protected. [Docker run](https://github.com/Iceessence/Planaday/actions/runs/48859643500) |
+| Independent review | Separate read-only review checked the corrected occurrence identity, durable Android recovery, Windows moment-of-install fence and exact source-bound evidence. The review also checked packaged timing and the protected Windows restore test. |
+| Android production-channel upgrade | Published build 5299 discovered 5.1.16 at sequence 23 and staged the verified APK. The system installer preserved the original first-install timestamp and installed the exact build 5305. IndexedDB v30 retained 14 records, two alarms, 12 outbox entries and the attachment reference. Record, content, outbox and attachment-reference fingerprints matched. The paused 3,600-second timer, stopwatch elapsed time of 21,677 ms and its saved lap matched exactly. The app launched and reported Up to date without an install action. |
+| Windows production-channel upgrade | The published 5.1.15 portable found sequence 23 and used Update & Restart. The installed executable and retained predecessor matched their published hashes, and the update startup receipt confirmed 5.1.16. IndexedDB v30 retained 17 records, 15 outbox entries, the attachment reference and matching stored data fingerprints. The layout comparison changed only the version. The paused 3,600-second timer, 16,275 ms stopwatch and saved lap matched exactly. The app reported Up to date without an install action. |
+| Owner deployment | The documented server health endpoint refused a read-only connection from the verification host. The owner stack's running version and health are unconfirmed. Exact Docker publication, image identity and CI health and compatibility checks passed in isolated environments. |
+| Remaining physical verification | Owner hardware, assistive technology, physical acoustic output, and Windows physical sleep and resume remain pending. Browser timings establish scope for synthetic fixtures. The Android notification result was observed with the appropriate permissions granted. |
+
+The 5.1.15 production-channel fixtures had no A8 missed-history field to carry forward. The separate exact-package reboot and restart tests above verified persistence of the new missed occurrence on both platforms.
+
 ## Prompt 2.4.1A7 verification
 
 Exact source `700d267f435302a254a542d9ed262df6d4e1295e`. The owner-authorized independent review examined the first candidate, its corrections, the exact packages and the hosted evidence. The issues identified in sync metadata validation, malformed pulls and startup logging were corrected and retested. [Integrity architecture](DATA_INTEGRITY.md) · [Engineering acceptance](../../release/acceptance/5.1.15.json) · [Quality and independent acceptance](../../release/quality/acceptance/5.1.15.json)

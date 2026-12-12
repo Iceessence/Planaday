@@ -1,5 +1,13 @@
 # Defect inventory
 
+## Prompt 2.4.1A8 candidate defects
+
+| ID | Observed problem | Correction and evidence |
+| --- | --- | --- |
+| D-A8-001 | The Windows restore validation case reached its five-second limit while preparing the same 4 MiB backup for preview and apply. | Apply the prepared preview exactly as the app's Restore panel does. The same fixture and assertions run within the unchanged limit in the [final native run](https://github.com/Iceessence/Planaday/actions/runs/48859643447). |
+| D-A8-002 | In the first candidate the new Missed Alarms action displaced Pinned Alarms in the Game Menu shortcut strip. | Preserve the existing shortcut order and keep the new action in the registry and Alarms views. Final structure and interaction verification passed. |
+| D-A8-003 | A renamed conditional JVM test and a change in a shared protected workflow helper blocked capability acceptance. | Run the ledger check unconditionally in the required JVM environment. Preserve the existing exact helper and put the new expiry exercise in its own protected probe. Exact source-bound evidence passed. |
+
 This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08, OWNER-FIX-09, maintenance 2.4.1A1-M1, Prompt 2.4.1A2, Prompt 2.4.1A3 and Prompt 2.4.1A4) and of
 how each one was corrected. Add new audit findings here with the next free identifier. Never reuse or renumber an
 identifier.

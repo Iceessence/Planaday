@@ -1,11 +1,17 @@
 # Known issues and verification gaps
 
+Prompt 2.4.1A8 (5.1.16, runtime reliability):
+
+- Owner hardware and assistive-technology acceptance, acoustic verification and Windows physical sleep and resume remain pending. The expected sound onset and duration were logged by the Android synthesizer on a disposable emulator. On Windows the package demonstrated the alert dialog and durable expiry. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a8-verification)
+- The alarm journal can establish observed expiry, interruption or overdue delivery. A device-off interval, restricted permissions or a killed process may leave the precise cause unknown. Android notification delivery depends on permission. [Runtime behavior](RUNTIME_RELIABILITY.md)
+- The historical offline shuffle queue regression has engine coverage. Unexpected live Music termination and overlap on other native configurations have no new confirmed reproduction in A8. The complete Music redesign and further multi-device clock work retain their authorized future scope.
+
 Prompt 2.4.1A7 (5.1.15, data integrity, security and compatibility):
 
 - Owner physical-device testing on Android and Windows remains pending. Production-channel tests used an isolated Android 17 emulator and a Windows 11 profile populated with synthetic data. Windows has no publisher Authenticode signature. The production channel signature and exact package hash verified on both platforms. [A7 verification](TESTING_AND_VERIFICATION.md#prompt-241a7-verification)
 - Mixed-version integration covered Tasks in both directions on loopback, using APK web bytes and source-rebuilt Node servers in disposable open mode. Separate authenticated fixtures covered device, account and workspace boundaries. A broader mixed-version run with real network transitions, clock skew and concurrent edits across modules remains unverified. Insufficient-space and permission failures were injected. The SQLite write-lock check used a real second connection. [Integrity acceptance](DATA_INTEGRITY.md#prompt-241a7-acceptance-on-5115)
 - The Windows build toolchain audit reported 11 moderate advisories and zero high or critical entries. The root npm audit reported zero. The hosted SBOMs cover both npm lockfiles. The other native and server dependencies follow their existing pinning and artifact checks. [Dependency evidence](DATA_INTEGRITY.md#trust-boundaries-and-evidence)
-- A2-SUP-5 (alarm ringing limit and missed alarms) remains assigned to A8. Existing design discrepancies and feature adoption work retain their assigned batches. [Future dependencies](FUTURE_DEPENDENCIES.md)
+- A2-SUP-5 (alarm ringing limit and missed alarms) was assigned to A8 for 5.1.16. Existing design discrepancies and feature adoption work retain their assigned batches. [Future dependencies](FUTURE_DEPENDENCIES.md)
 
 Prompt 2.4.1A5 (5.1.13, design integrity):
 

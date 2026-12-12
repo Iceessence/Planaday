@@ -617,9 +617,9 @@
       "stage": "2.4.1A8",
       "baseline": "Not started; existing guards and records stay in force.",
       "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "status": "verified",
+      "evidence": ["docs/development-program/RUNTIME_RELIABILITY.md", "release/acceptance/5.1.16.json", "tests/alarmRuntime241A8.test.ts"],
+      "notes": "The exact Android emulator and Windows packaged alarm lifecycle checks passed. Hardware acoustic and suspend acceptance remain pending."
     },
     {
       "id": "CP-AQ",
@@ -628,9 +628,9 @@
       "stage": "2.4.1A8",
       "baseline": "Not started; existing guards and records stay in force.",
       "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "status": "verified",
+      "evidence": ["release/verification/runtime-budgets.json", "docs/development-program/PERFORMANCE_BASELINE.md", "tests/runtimeGate241A8.test.ts"],
+      "notes": "Exact bundle budgets and repeated synthetic presentation benchmarks passed. The predecessor Phone timing difference did not reproduce consistently."
     },
     {
       "id": "CP-AR",
@@ -639,9 +639,9 @@
       "stage": "2.4.1A8",
       "baseline": "Not started; existing guards and records stay in force.",
       "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "status": "verified",
+      "evidence": ["docs/development-program/RUNTIME_RELIABILITY.md", "docs/development-program/TESTING_AND_VERIFICATION.md", "tests/nativeAlarmLedger.test.ts"],
+      "notes": "Mandatory JVM, browser, restore and runtime checks passed. Exact packaged restart and emulator reboot preserved one missed result and the next eligible recurrence."
     },
     {
       "id": "A1-S1",
@@ -1451,9 +1451,9 @@
       "stage": "2.4.1A8",
       "baseline": "An alarm rings until it is dismissed or snoozed, on Android through the native ringing service (observed in 5.1.9 acceptance; unchanged since earlier releases).",
       "acceptance": "Requirements ALM-1 to ALM-6 in docs/development-program/FUTURE_DEPENDENCIES.md, with the owner decisions named there.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": "Not part of 5.1.10: it changes alarm behavior on every platform and needs its own candidate, and the 5.1.10 candidates were already accepted. Assigned to 2.4.1A8 (5.1.16) unless the owner authorizes an earlier maintenance release."
+      "status": "verified",
+      "evidence": ["release/acceptance/5.1.16.json", "release/quality/acceptance/5.1.16.json", "docs/development-program/RUNTIME_RELIABILITY.md"],
+      "notes": "Implemented and technically verified in 5.1.16. Default unlimited, configured elapsed limit, recurring delivery, private notification and missed history carry the recorded scope and hardware limits."
     },
     {
       "id": "A2-SUP-6",

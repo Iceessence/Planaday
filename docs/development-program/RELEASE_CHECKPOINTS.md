@@ -4,6 +4,19 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 2.4.1A8 — 5.1.16
+
+| Gate | Evidence |
+| --- | --- |
+| Exact source and acceptance | `dc3eeced9e85f8dc95ffab635774e54fd0b24094`, [engineering acceptance](../../release/acceptance/5.1.16.json) and [independent acceptance](../../release/quality/acceptance/5.1.16.json) on `a862fe3`. [Channel input](../../release/channel/inputs/5.1.16.json) on `0f9cbcb`. |
+| Exact candidate | [Native 48859643447](https://github.com/Iceessence/Planaday/actions/runs/48859643447), 16 of 16 jobs passed. [Docker 48859643500](https://github.com/Iceessence/Planaday/actions/runs/48859643500), 3,824 of 3,824 checks passed on 47 historical baselines. |
+| Unified prerelease | [v5.1.16-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.1.16-rc.1) published December 11, 2026 at 4:26:45 p.m. Pacific. Anonymous checks verified source, the six checksummed assets and the registry digest. Android `com.dayplana.planner` build 5305, 6,373,915 B, SHA-256 `bcfe4c6726f9ac14ecd58beb7696fcdadad6a0414896e9200998baa67cc9e77b`, permanent signer SHA-256 `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`. Windows x64 portable, 113,111,772 B, SHA-256 `d075f39b9e86a96e4fd7715711b1748243f4b78c1355277be216eacf9d8fba2a`. |
+| Docker publication | [Run 48905357025](https://github.com/Iceessence/Planaday/actions/runs/48905357025) reused the accepted archive. Image `sha256:d2c8ece624e1fd47473568b811afe6fd2dc5a1a51db37341cfdfe2ef8258f89b`. |
+| AI Verified | [Dry run 48905891281](https://github.com/Iceessence/Planaday/actions/runs/48905891281) and [production promotion 48906093134](https://github.com/Iceessence/Planaday/actions/runs/48906093134) passed. Sequence 23, channel commit `98eb5df0dc3f5ab67993997f4d4d9e6ebeaf3688`, signed payload SHA-256 `2d5ce3a0ca7da09c5ad0bb96a72c1caa353d9a53508a3edd65a9baa6738dacad`. Attached envelope SHA-256 `43508b23d9eb1711d6ccd7aa48dfdc8d109f0d350134f26a0c1f1299f2815632` matched the live bytes. The production verifier refused a tampered payload and replay of sequence 22. The Verified image digest matched the signed release. |
+| Live updates | Published builds 5299 and the 5.1.15 Windows portable found 5.1.16 through Software Updates. Android installed build 5305 with the original first-install timestamp. Windows Update & Restart replaced the exact portable and retained the previous executable. Both launched on the same isolated storage origin, preserved the compared data and reported Up to date afterward. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a8-verification) |
+| Baselines and post-release CI | [Machine checkpoint](../../release/checkpoints/5.1.16.json), [tenth capability manifest](../../release/baselines/manifests/5.1.16.json) and [48th Docker baseline](../../release/docker-baselines.json). All ten capability manifests regenerate from their published tags. [Records commit history and check status](https://github.com/Iceessence/Planaday/commits/main/) |
+| Remaining acceptance | Owner hardware and assistive-technology acceptance remain pending. The documented owner deployment health endpoint refused the read-only connection from the verification host. The registry release and isolated Docker verification passed. |
+
 ## Prompt 2.4.1A7 — 5.1.15
 
 | Gate | Evidence |
@@ -16,7 +29,7 @@ How to resume: read the latest entry, confirm it against `git log origin/main`, 
 | Live updates | Android installed 5299 through Software Updates and the system installer. Windows staged over the live channel, retained exact bytes after cancellation and installed automatically on the next eligible startup. Its paused timer retained its identity and 3,600 seconds remaining. Its paused stopwatch retained 16,275 ms elapsed and one saved lap. Both installed hashes and compared profile data matched. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a7-verification) |
 | Baselines | [Machine checkpoint](../../release/checkpoints/5.1.15.json), [ninth capability manifest](../../release/baselines/manifests/5.1.15.json) and [47th Docker baseline](../../release/docker-baselines.json), recorded at `32418d81e80d6fa73d90901cdf593781b9069930`. All nine manifests regenerated from their published tags. |
 | Post-release CI | [Native 48797043625](https://github.com/Iceessence/Planaday/actions/runs/48797043625) passed 15 of 15 jobs, including 74 integrity checks in 11 suites. The capability gate trusted the published 5.1.15 source and found zero cumulative removals across nine manifests. [Docker 48797043579](https://github.com/Iceessence/Planaday/actions/runs/48797043579) passed 3,824 of 3,824 checks with zero failures on 47 historical baselines. Both workflows verified `32418d8`. |
-| Remaining acceptance | Owner physical-device testing remains pending. Prompt 2.4.1A8 targets 5.1.16 and requires separate owner authorization. |
+| Remaining acceptance | Owner physical-device testing remains pending. A8 was subsequently authorized for 5.1.16. |
 
 ## Prompt 2.4.1A6 — 5.1.14
 

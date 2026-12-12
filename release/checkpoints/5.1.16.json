@@ -1,0 +1,113 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-12T00:32:39.209Z",
+ "version": "5.1.16",
+ "head": "0f9cbcbe7a73a066d86411cdfbf2087c9be47316",
+ "originMain": "0f9cbcbe7a73a066d86411cdfbf2087c9be47316",
+ "dirty": true,
+ "source": "dc3eeced9e85f8dc95ffab635774e54fd0b24094",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.1.16",
+  "sourceCommit": "dc3eeced9e85f8dc95ffab635774e54fd0b24094",
+  "prompt": "2.4.1A8",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Exact permanent-signed Android 17 artifact 5305 from run 48859643447.1, SHA-256 bcfe4c6726f9ac14ecd58beb7696fcdadad6a0414896e9200998baa67cc9e77b. A scheduled background alarm used the native service and logged audio onset. After its one-minute limit one missed notification opened the exact alarm editor. A real emulator reboot preserved the missed occurrence and next recurring alarm without replay. Owner physical-device testing is pending."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Exact Windows 11 portable from run 48859643447.1, SHA-256 d075f39b9e86a96e4fd7715711b1748243f4b78c1355277be216eacf9d8fba2a. A real alarm displayed at 58.3 seconds and closed by 61.4 seconds. The exact missed occurrence and enabled recurrence persisted after restarting the packaged process. An isolated 5.1.15 profile retained its paused timer, stopwatch and lap. The package uses signed-channel verification and a package hash."
+   },
+   "integrations": {
+    "status": "passed",
+    "evidence": "Sixteen exact native CI jobs and 3,824 immutable Docker checks on 47 historical baselines passed. The five built-web modes kept Back and explicit Dismiss, then recorded one actual timed expiry each. The exact runtime, functional workflow, integrity, design and behavior checks passed. Independent review checked the candidate source, runtime and ringing evidence, Windows persistence and Android service observations. Live channel checks follow promotion."
+   }
+  },
+  "native": {
+   "run": 48859643447,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 16562157902,
+     "digest": "sha256:4b9eface9ca70bbf8910d46f18a5c58527de6354af3147fb521cd2bfb9f9f408"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 16560894886,
+     "digest": "sha256:3a8166e09b8fea73f94fd3c99750509f83988aef082ee89d8c8cffef310de6b4"
+    }
+   }
+  },
+  "docker": {
+   "run": 48859643500,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 16562549099,
+     "digest": "sha256:181b4bb88930c7662b4b545f589df505d47c059cbc7b2d40699b26f01755ad3a"
+    },
+    "docker-verification-summary": {
+     "id": 16563580088,
+     "digest": "sha256:146c2e73196f219eca818e105117b18812f0c9deae72c829d590f1e3e0df4274"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.1.16-rc.1"
+ ],
+ "native": [
+  {
+   "id": 48859643447,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/48859643447",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 48859643500,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/48859643500",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 48905357025,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/48905357025",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 48859643500,
+ "registry": {
+  "versionTag": "sha256:d2c8ece624e1fd47473568b811afe6fd2dc5a1a51db37341cfdfe2ef8258f89b",
+  "commitTag": "sha256:d2c8ece624e1fd47473568b811afe6fd2dc5a1a51db37341cfdfe2ef8258f89b",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.1.16",
+  "sequence": 23,
+  "expires": "2027-01-11T00:31:19Z"
+ },
+ "channelInput": true,
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}

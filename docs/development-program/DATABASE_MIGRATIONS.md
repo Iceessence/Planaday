@@ -1,5 +1,9 @@
 # Database migrations
 
+### Alarm lifecycle fields in 5.1.16
+
+`ringingLimitV1` and `missedOccurrencesV1` are additive alarm payload fields. The existing IndexedDB, SQLite, update database and native ledger formats are retained. Current writers preserve alarm state omitted by an older writer and reconcile missed occurrences by scheduled identity. Local claims are bounded in existing device preferences. Android keeps lifecycle events in its existing ledger envelope. Legacy field preservation and interrupted delivery are covered by the exact candidate tests. [Runtime rules](RUNTIME_RELIABILITY.md) · [Verification](TESTING_AND_VERIFICATION.md#prompt-241a8-verification)
+
 ## Prompt 2.4.1A7 compatibility (5.1.15)
 
 The release keeps the Android and Windows storage origins, application IndexedDB schema 30, update database schema 2, layout format 2, existing SQLite schemas and sync protocol 2. The signed update metadata records `schemaChanges: false`. SQLite adds any missing supported structures in one transaction and preserves the server ID, cursor and epoch. Existing-database validation requires an existing file, checks its identity and metadata, and fails before writing when those checks fail.
