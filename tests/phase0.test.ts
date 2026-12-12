@@ -5,11 +5,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db, storeBlob, updateSettings } from '../src/core/db';
 import {
   createRecord,
+  detachNoteAttachment,
+  performUndoEntries,
   performRedo,
   performUndo,
   purgeExpiredTrash,
   restoreFromTrash,
   softDeleteRecord,
+  softDeleteSelection,
   updateRecord,
   wipeSampleData,
 } from '../src/core/repository';
@@ -175,6 +178,102 @@ describe('Phase 0 — Kernel & UX Shell Verification Gate', () => {
     const wiped = await wipeSampleData();
     expect(wiped).toBe(1);
     expect(await db.records.get(r.id)).toBeDefined();
+  });
+
+  it.each(['event', 'note'] as const)('restores and reapplies an entire %s selection as one undo step', async type => {
+    const records = await Promise.all(['First', 'Second', 'Third', 'Unselected'].map(title => createRecord(type, title, {})));
+    const ids = records.map(record => record.id);
+    const selection = new Set(ids.slice(0, 3));
+    const deleted = async () => (await db.records.bulkGet(ids)).map(record => Boolean(record?.deletedAt));
+    const previousSteps = await db.undoStack.count();
+
+    expect(await softDeleteSelection(selection, type)).toBe(3);
+    expect(await db.undoStack.count()).toBe(previousSteps + 1);
+    expect(await deleted()).toEqual([true, true, true, false]);
+    expect((await performUndo()).ok).toBe(true);
+    expect(await deleted()).toEqual([false, false, false, false]);
+    expect((await performRedo()).ok).toBe(true);
+    expect(await deleted()).toEqual([true, true, true, false]);
+    expect((await db.records.get(ids[3]))?.rev).toBe(records[3].rev);
+  });
+
+  it('preserves shared bytes and ordered references offline [contract:notes.files.detach:behavior,offline,persistence,recovery]', async () => {
+    const file = await storeBlob(new Blob([new Uint8Array([1, 2, 3])]), 'shared.bin');
+    const ids = ['first', file.hash, 'last'];
+    const note = await createRecord('note', 'One', { attachmentBlobIds: ids, content: 'Draft' });
+    const other = await createRecord('note', 'Two', { attachmentBlobIds: [file.hash] });
+    const read = () => db.records.get(note.id);
+    await detachNoteAttachment(note.id, file.hash);
+    expect((await read())?.payload).toEqual({ attachmentBlobIds: ['first', 'last'], content: 'Draft' });
+    expect(await db.records.get(other.id)).toEqual(other);
+    expect(await db.blobs.get(file.hash)).toBeDefined();
+    expect((await performUndo()).ok).toBe(true);
+    expect((await read())?.payload.attachmentBlobIds).toEqual(ids);
+    expect((await performRedo()).ok).toBe(true);
+    expect((await read())?.payload.attachmentBlobIds).toEqual(['first', 'last']);
+    const entry = await db.undoStack.orderBy('timestamp').last();
+    expect((await performUndoEntries([entry!.id])).ok).toBe(true);
+    await db.records.update(note.id, { title: 'New title' });
+    expect(await performRedo()).toEqual({ ok: false, changed: true });
+    expect((await read())?.title).toBe('New title');
+    expect((await read())?.payload.attachmentBlobIds).toEqual(ids);
+  });
+
+  it('rejects stale and unrelated file requests without new history [contract:notes.files.detach:validation]', async () => {
+    const note = await createRecord('note', 'One', { attachmentBlobIds: ['shared'] });
+    const task = await createRecord('task', 'Other', { attachmentBlobIds: ['shared'] });
+    const previous = await db.undoStack.count();
+    await expect(detachNoteAttachment(note.id, 'other')).rejects.toThrow('no longer available');
+    await expect(detachNoteAttachment(task.id, 'shared')).rejects.toThrow('no longer available');
+    expect(await db.undoStack.count()).toBe(previous);
+    expect(await db.records.bulkGet([note.id, task.id])).toEqual([note, task]);
+  });
+
+  it('rolls back an invalid selection and refuses stale Undo and Redo as an entire group', async () => {
+    const first = await createRecord('note', 'First', {});
+    const second = await createRecord('note', 'Second', {});
+    const firstAndSecond = new Set([first.id, second.id]);
+    const read = () => db.records.bulkGet([first.id, second.id]);
+    const start = await read();
+    const beforeOutbox = await db.outbox.toArray();
+    await expect(softDeleteSelection(new Set([...firstAndSecond, 'missing']), 'note')).rejects.toThrow('selection changed');
+    expect(await read()).toEqual(start);
+    expect(await db.outbox.toArray()).toEqual(beforeOutbox);
+
+    await softDeleteSelection(firstAndSecond, 'note');
+    const trashed = await read();
+    await db.records.update(second.id, { title: 'Changed on another device' });
+    const changed = await read();
+    expect(await performUndo()).toEqual({ ok: false, changed: true });
+    expect(await read()).toEqual(changed);
+    await db.records.put(trashed[1]!);
+    expect((await performUndo()).ok).toBe(true);
+
+    await db.records.update(second.id, { title: 'Edited after Undo' });
+    const edited = await read();
+    expect(await performRedo()).toEqual({ ok: false, changed: true });
+    expect(await read()).toEqual(edited);
+  });
+
+  it('restores a Pantry zone and all of its lots without changing quantities or other workspaces', async () => {
+    const zone = await createRecord('pantry_zone', 'Shelf 3', {});
+    const makeLot = (title: string, quantity: number, workspaceId?: string) => createRecord('pantry_lot', title,
+      { ingredientName: title, quantity, zone: zone.title }, { category: zone.title, ...(workspaceId ? { workspaceId } : {}) });
+    const first = await makeLot('Spices', 4);
+    const second = await makeLot('Pasta', 9);
+    const unrelated = await makeLot('Beans', 2, 'other-workspace');
+    const readLots = async () => (await db.records.bulkGet([first.id, second.id])).map(record =>
+      [record?.category, record?.payload.zone, record?.payload.quantity, record?.deletedAt]);
+
+    expect((await softDeleteRecord(zone.id)).affectedCount).toBe(3);
+    expect(await readLots()).toEqual([['Unassigned', 'Unassigned', 4, null], ['Unassigned', 'Unassigned', 9, null]]);
+    expect((await performUndo()).ok).toBe(true);
+    expect((await db.records.get(zone.id))?.deletedAt).toBeNull();
+    expect(await readLots()).toEqual([[zone.title, zone.title, 4, null], [zone.title, zone.title, 9, null]]);
+    expect((await performRedo()).ok).toBe(true);
+    expect((await db.records.get(zone.id))?.deletedAt).toBeTruthy();
+    expect(await readLots()).toEqual([['Unassigned', 'Unassigned', 4, null], ['Unassigned', 'Unassigned', 9, null]]);
+    expect(await db.records.get(unrelated.id)).toEqual(unrelated);
   });
 
   it('syncs records & blobs against the self-hosted Docker SQLite server and preserves conflict copies', async () => {

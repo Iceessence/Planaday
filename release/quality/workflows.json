@@ -101,6 +101,28 @@
       }
     },
     {
+      "id": "notes.detach-file",
+      "feature": "notes.detachAttachment",
+      "contract": "notes.files.detach",
+      "view": "notes",
+      "action": null,
+      "configurations": "all",
+      "identity": { "phases": ["attach", "remove", "undo", "reload"], "type": "fixture", "value": "note_10000000-0000-4000-8000-000000000031" },
+      "unrelatedRecords": 289,
+      "proof": {
+        "attach": { "files": 1 },
+        "remove": { "files": 0, "bytesRetained": true },
+        "undo": { "sameFile": true },
+        "reload": { "sameFile": true }
+      },
+      "outcomes": {
+        "attach": "A file selected in the editor is stored and linked to the original note.",
+        "remove": "The chosen attachment is detached and the file remains recoverable.",
+        "undo": "One Undo restores the same file and preserves the note body.",
+        "reload": "The original file remains associated with the note after reload."
+      }
+    },
+    {
       "id": "layouts.module-override",
       "feature": "layouts.moduleOverride",
       "contract": "layouts.override.independent",
@@ -120,6 +142,7 @@
     }
   ],
   "negativeControls": [
+    { "id": "notes-detach-no-write", "scenario": "notes.detach-file", "failure": "remove" },
     { "id": "task-save-no-write", "scenario": "tasks.create-and-recover", "failure": "save" },
     { "id": "task-save-wrong-value", "scenario": "tasks.create-and-recover", "failure": "save" },
     { "id": "task-save-extra-record", "scenario": "tasks.create-and-recover", "failure": "isolation" },

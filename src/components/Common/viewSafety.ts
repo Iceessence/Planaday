@@ -4,6 +4,20 @@ import { db } from '../../core/db';
 import { isRecordVisibleForProfile } from '../../core/recordVisibility';
 import type { AppSettings, LifeRecord, RecordType } from '../../core/types';
 
+/** Keeps the draft and directs the existing form error feedback to the missing field. */
+export function requireViewText(form: HTMLFormElement, name: string, message: string): string {
+  const field = form.elements.namedItem(name);
+  if (!(field instanceof HTMLInputElement)) throw new Error(message);
+  const text = field.value.trim();
+  if (text) return text;
+  field.focus();
+  // Give immediate feedback even when earlier notifications are still queued.
+  field.setCustomValidity(message);
+  field.reportValidity();
+  field.setCustomValidity('');
+  throw new Error(message);
+}
+
 /** Guard one form at a time, including rapid Enter presses before React rerenders. */
 export function useViewFormGuard(report: (message: string) => void) {
   const busy = useRef(new Set<string>());

@@ -305,7 +305,7 @@ export const MusicView: React.FC = () => {
 
   // Server editor state
   const [srvName, setSrvName] = useState('Home Navidrome');
-  const [srvLocalUrl, setSrvLocalUrl] = useState('http://192.168.88.31:4533');
+  const [srvLocalUrl, setSrvLocalUrl] = useState('');
   const [srvRemoteUrl, setSrvRemoteUrl] = useState('');
   const [srvUsername, setSrvUsername] = useState('');
   const [srvPassword, setSrvPassword] = useState('');
@@ -3104,11 +3104,11 @@ export const MusicView: React.FC = () => {
               </label>
               <label className="dp-stack" style={{ gap: '0.2rem' }}>
                 <span>Primary Local URL (LAN)</span>
-                <input className="dp-input" value={srvLocalUrl} onChange={(e) => setSrvLocalUrl(e.target.value)} placeholder="http://192.168.88.31:4533" />
+                <input className="dp-input" value={srvLocalUrl} onChange={(e) => setSrvLocalUrl(e.target.value)} placeholder="http://music.example:4533" />
               </label>
               <label className="dp-stack" style={{ gap: '0.2rem' }}>
                 <span>Remote / Tailscale Fallback URL</span>
-                <input className="dp-input" value={srvRemoteUrl} onChange={(e) => setSrvRemoteUrl(e.target.value)} placeholder="http://100.96.52.82:4533 or https://..." />
+                <input className="dp-input" value={srvRemoteUrl} onChange={(e) => setSrvRemoteUrl(e.target.value)} placeholder="https://music.example" />
               </label>
               <label className="dp-stack" style={{ gap: '0.2rem' }}>
                 <span>Navidrome Username</span>

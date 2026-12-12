@@ -1,4 +1,4 @@
-import { useViewFormGuard, useViewActionGuard, useMinuteClock } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard, useViewActionGuard, useMinuteClock } from '../../components/Common/viewSafety';
 import { diffDaysIso, getZonedClockParts, shiftCalendarMonth } from '../../core/temporal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -40,7 +40,7 @@ import {
 } from '../../core/planActions';
 import { exportEventsToIcs, parseIcsCalendar } from '../../core/ics';
 import { triggerBrowserDownload } from '../../core/backup';
-import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { createRecord, softDeleteRecord, softDeleteSelection, updateRecord } from '../../core/repository';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { ConfirmSheet, SegmentedTabs } from '../../components/Common/Mobile';
 import { IntegerInput, PercentageInput, SuggestInput } from '../../components/Common/Fields';
@@ -563,9 +563,9 @@ export const FlowCalendarView: React.FC = () => {
     [builtRecurrence, startDate]
   );
 
-  const handleSaveEvent = async (e: React.FormEvent) => {
+  const handleSaveEvent = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    requireViewText(e.currentTarget, 'recordTitle', 'Enter an event title.');
     if (!startDate || !endDate || endDate < startDate || (!allDay && (!startTime || !endTime))) { pushToast('Choose valid event dates and times.', { tone: 'warn' }); return; }
     if (!allDay && endDate === startDate && endTime <= startTime) { pushToast('End must follow start. Choose the next date for an overnight event.', { tone: 'warn' }); return; }
 
@@ -728,11 +728,13 @@ export const FlowCalendarView: React.FC = () => {
   };
 
   const handleBatchDelete = async () => {
-    for (const id of selectedIds) {
-      await softDeleteRecord(id);
+    try {
+      const count = await softDeleteSelection(selectedIds, 'event');
+      if (count) pushToast(`Moved ${count} ${count === 1 ? 'event' : 'events'} to Trash`, { canUndo: true });
+      setSelectedIds(new Set());
+    } catch {
+      pushToast('Could not move the selected events to Trash. Review your selection and try again.', { tone: 'warn' });
     }
-    pushToast(`Moved ${selectedIds.size} events to Trash`, { canUndo: true });
-    setSelectedIds(new Set());
   };
 
   const handleImportIcs = async (icsText: string) => {
@@ -2070,7 +2072,7 @@ export const FlowCalendarView: React.FC = () => {
             required
             className="dp-input"
             placeholder="Event title"
-            value={title}
+            name="recordTitle" aria-required="true" value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
 

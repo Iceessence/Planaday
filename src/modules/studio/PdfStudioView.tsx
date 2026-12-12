@@ -119,6 +119,7 @@ export const PdfStudioView: React.FC = () => {
   const [metaInfo, setMetaInfo] = useState<PdfMetadataInfo | null>(null);
   const [formDraft, setFormDraft] = useState<Record<string, string | boolean>>({});
   const [renderedPages, setRenderedPages] = useState<Record<number, string>>({});
+  const [previewError, setPreviewError] = useState('');
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [splitPagesInput, setSplitPagesInput] = useState('1');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -188,13 +189,15 @@ export const PdfStudioView: React.FC = () => {
     let cancelled = false;
     let dispose: (() => Promise<void>) | undefined;
     setLoadedPdf(null);
+    setPreviewError('');
     if (!activeDoc || !activeHash) return;
     const docId = activeDoc.id;
     const hash = activeHash;
     void (async () => {
       try {
         const bytes = await loadActiveBytes();
-        if (!bytes || cancelled) return;
+        if (cancelled) return;
+        if (!bytes) throw new Error('The saved PDF file is unavailable on this device.');
         const pdfjs = await loadPdfJs();
         if (cancelled) return;
         const task = pdfjs.getDocument({ data: bytes, useWorkerFetch: false });
@@ -207,7 +210,7 @@ export const PdfStudioView: React.FC = () => {
         }
         setLoadedPdf({ docId, hash, pdf });
       } catch (err) {
-        if (!cancelled) console.warn('PDF worker load failed', err);
+        if (!cancelled) setPreviewError(err instanceof Error ? err.message : 'This PDF could not be previewed.');
         if (dispose) await dispose().catch(() => {});
       }
     })();
@@ -225,6 +228,7 @@ export const PdfStudioView: React.FC = () => {
     const urls: string[] = [];
     setRenderedPages({});
     if (!activeDoc || !loadedPdf || loadedPdf.docId !== activeDoc.id || loadedPdf.hash !== activeHash) return;
+    setPreviewError('');
     const pdf = loadedPdf.pdf;
     void (async () => {
       try {
@@ -258,7 +262,9 @@ export const PdfStudioView: React.FC = () => {
             }
           } finally { canvas.width = 0; canvas.height = 0; page.cleanup(); }
         }
-      } catch (err) { if (!cancelled) console.warn('PDF rendering failed', err); }
+      } catch {
+        if (!cancelled) setPreviewError('This PDF page could not be rendered. You can still export the saved PDF.');
+      }
     })();
     return () => { cancelled = true; cancelRender?.(); urls.forEach(url => URL.revokeObjectURL(url)); };
   }, [loadedPdf, activeDoc?.id, activeHash, activeDoc?.payload.currentPage, activeDoc?.payload.zoom, activeDoc?.payload.viewMode]);
@@ -930,6 +936,8 @@ export const PdfStudioView: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {previewError && <p className="dp-field-error" role="alert">{previewError}</p>}
 
             {/* Annotation, Drawing & Secure Redaction Toolbar */}
             <div className="dp-row" style={{ gap: 5, flexWrap: 'wrap', padding: '6px 8px', background: 'var(--dp-surface-2)', borderRadius: 8, fontSize: '0.78rem' }}>

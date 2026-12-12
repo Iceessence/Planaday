@@ -24,6 +24,7 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 | `layouts.responsivePlacement` | app | Implemented | 5.1.12 | 5.1.12 (r1) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
 | `music.playback.offline` | music | Platform-specific | baseline | 5.1.2 (r3) | unavailable | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `music.transport` | music | Implemented | 5.1.5 | 5.1.5 (r1) | unavailable | user configurable | user configurable | primary action | secondary action | future dependency | future dependency |
+| `notes.detachAttachment` | notes | Implemented | 5.1.17 | 5.1.17 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `presentations.minimalist` | app | Planned | 5.1.5 | 5.1.5 (r1) | unavailable | unavailable | unavailable | unavailable | unavailable | future dependency | future dependency |
 | `settings.individualPlacement` | app | Implemented | 5.1.5 | 5.1.7 (r2) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
 | `sync.outbox` | app | Implemented | baseline | 5.1.7 (r3) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
@@ -560,6 +561,35 @@ Play, pause, skip and shuffle from any placement without leaving the current scr
 | phone | user configurable | The mini player and quick actions. | — |
 | game_menu | primary action | Quick-actions bar. | — |
 | computer | secondary action | The music toolbar and quick actions. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `notes.detachAttachment` — Remove a file from a note
+
+Remove one attachment from the open note and use Undo to restore its place.
+
+- **Owner:** notes
+- **Status:** Implemented
+- **Classification:** record editing, secondary action; integration review 5.1.17 (owner review not required)
+- **Platforms:** Android full, Windows full, browser full
+- **Navigation:** `notes`
+- **Records:** note (attachmentBlobIds)
+- **Context:** records belong to the current workspace
+- **Offline:** full; **sync:** synced; **visibility:** optional
+- **Capabilities:** `detach` Remove just the selected file reference, keeping other notes and shared bytes intact. `restore` Undo restores the original order and Redo respects newer edits.
+- **Accessibility:** `removeButton` Each file has a keyboard accessible removal button with an accessible name.
+- **Behavioral contracts:** `notes.files.detach` ([details](BEHAVIOR_CONTRACTS.md))
+- **Migration:** Uses the existing attachment list and history format. Earlier history entries remain readable.
+- **Documentation:** `docs/development-program/NOTE_ATTACHMENTS.md`
+- **Verification:** `tests/phase0.test.ts`; audit audit:notes; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | nested destination | Notes → open note → Remove attachment. Notes must be enabled. | — |
+| advanced | nested destination | Notes → open note → Remove attachment. | — |
+| phone | nested destination | Notes → open note → Remove attachment. | — |
+| game_menu | nested destination | Notes tile → open note → Remove attachment. | — |
+| computer | nested destination | Notes → open note → Remove attachment. | — |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 

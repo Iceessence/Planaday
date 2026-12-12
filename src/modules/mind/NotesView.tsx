@@ -28,6 +28,8 @@ import {
   createRecord,
   getNoteRevisions,
   softDeleteRecord,
+  softDeleteSelection,
+  detachNoteAttachment,
   updateRecord,
 } from '../../core/repository';
 import {
@@ -559,6 +561,11 @@ export const NotesView: React.FC = () => {
     }));
     pushToast(`Attached "${file.name}" in local blob storage`);
   };
+
+  const detachAttachment = (noteId: string, hash: string) => guardAction('detach-attachment', async () => {
+    await detachNoteAttachment(noteId, hash);
+    pushToast('Removed attachment from this note', { canUndo: true });
+  })();
 
   const toggleVoiceRecording = async () => {
     if (!activeNote) return;
@@ -1105,12 +1112,16 @@ export const NotesView: React.FC = () => {
                     type="button"
                     className="dp-btn dp-btn-danger dp-btn-sm"
                     onClick={async () => {
-                      for (const id of selectedNoteIds) await softDeleteRecord(id);
-                      setSelectedNoteIds(new Set());
-                      pushToast('Moved selected notes to Trash', { canUndo: true });
+                      try {
+                        const count = await softDeleteSelection(selectedNoteIds, 'note');
+                        if (count) pushToast(`Moved ${count} ${count === 1 ? 'note' : 'notes'} to Trash`, { canUndo: true });
+                        setSelectedNoteIds(new Set());
+                      } catch {
+                        pushToast('Could not move the selected notes to Trash. Review your selection and try again.', { tone: 'warn' });
+                      }
                     }}
                   >
-                    Trash
+                    Move to Trash
                   </button>
                   <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" onClick={() => setSelectedNoteIds(new Set())}>
                     Clear
@@ -2014,17 +2025,22 @@ export const NotesView: React.FC = () => {
               {/* Inline Attachments, Sketch & Voice Memos */}
               {(activeNote.payload.attachmentBlobIds?.length || activeNote.payload.sketchBlobId || activeNote.payload.voiceMemoBlobIds?.length) ? (
                 <div className="dp-stack" style={{ gap: 8 }}>
-                  <div className="dp-row">
-                    {[...(activeNote.payload.attachmentBlobIds ?? []), ...(activeNote.payload.sketchBlobId ? [activeNote.payload.sketchBlobId] : [])].map((hash) =>
-                      blobUrls[hash] ? (
-                        <img
-                          key={hash}
-                          src={blobUrls[hash]}
-                          alt="Note attachment"
-                          style={{ height: 86, borderRadius: 8, border: '1px solid var(--dp-border)', cursor: 'pointer' }}
-                          onClick={() => setLightboxUrl(blobUrls[hash])}
-                        />
-                      ) : null
+                  <div className="dp-row" style={{ flexWrap: 'wrap' }}>
+                    {(activeNote.payload.attachmentBlobIds ?? []).map((hash, index) => (
+                      <div key={hash} className="dp-stack" style={{ gap: 4 }}>
+                        {blobUrls[hash] ? (
+                          <img src={blobUrls[hash]} alt={`Note attachment ${index + 1}`}
+                            style={{ height: 86, borderRadius: 8, border: '1px solid var(--dp-border)', cursor: 'pointer' }}
+                            onClick={() => setLightboxUrl(blobUrls[hash])} />
+                        ) : <span className="dp-muted">Attachment {index + 1}</span>}
+                        <button type="button" className="dp-btn dp-btn-sm" aria-label={`Remove attachment ${index + 1} from note`}
+                          onClick={() => void detachAttachment(activeNote.id, hash)}>Remove attachment</button>
+                      </div>
+                    ))}
+                    {activeNote.payload.sketchBlobId && blobUrls[activeNote.payload.sketchBlobId] && (
+                      <img src={blobUrls[activeNote.payload.sketchBlobId]} alt="Note sketch"
+                        style={{ height: 86, borderRadius: 8, border: '1px solid var(--dp-border)', cursor: 'pointer' }}
+                        onClick={() => setLightboxUrl(blobUrls[activeNote.payload.sketchBlobId!])} />
                     )}
                   </div>
                   {(activeNote.payload.voiceMemoBlobIds ?? []).map((hash) =>

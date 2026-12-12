@@ -7,7 +7,7 @@
   "tab": 130,
   "action": 66,
   "sheet": 57,
-  "confirm": 7,
+  "confirm": 8,
   "menu": 5,
   "dialog": 45
  },
@@ -1706,6 +1706,13 @@
     "src/modules/studio/KanbanView.tsx"
    ],
    "pieces": [
+    {
+     "id": "kanban/confirm:KanbanView-confirm-1",
+     "kind": "confirm",
+     "component": "ConfirmSheet",
+     "label": null,
+     "file": "src/modules/studio/KanbanView.tsx"
+    },
     {
      "id": "kanban/action:kanban.createCard",
      "kind": "action",

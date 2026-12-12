@@ -39,7 +39,12 @@ async function loadPdfLib() {
 }
 
 let pdfjsConfigured = false;
+export const PDF_PREVIEW_NEEDS_MODERN_RUNTIME = 'PDF page preview needs a current browser or Android System WebView. You can still export the saved PDF.';
+
 export async function loadPdfJs() {
+  if (typeof window !== 'undefined' && (typeof Reflect.get(Promise, 'try') !== 'function' || typeof Reflect.get(Promise, 'withResolvers') !== 'function')) {
+    throw new Error(PDF_PREVIEW_NEEDS_MODERN_RUNTIME);
+  }
   const pdfjs = await import('pdfjs-dist');
   if (!pdfjsConfigured) {
     pdfjsConfigured = true;

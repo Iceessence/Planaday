@@ -4,6 +4,62 @@ import type { FeatureDigest } from './featureAccess';
 
 export const FEATURE_DIGEST: readonly FeatureDigest[] = [
   {
+    "id": "notes.detachAttachment",
+    "title": "Remove a file from a note",
+    "summary": "Remove one attachment from the open note and use Undo to restore its place.",
+    "owner": "notes",
+    "status": "implemented",
+    "statusLabel": "Implemented",
+    "delivered": true,
+    "visibility": "optional",
+    "platforms": {
+      "android": "full",
+      "windows": "full",
+      "web": "full"
+    },
+    "record": false,
+    "surfaces": [],
+    "capabilities": [
+      "Remove just the selected file reference, keeping other notes and shared bytes intact.",
+      "Undo restores the original order and Redo respects newer edits."
+    ],
+    "presentations": {
+      "simple": {
+        "kind": "nested_destination",
+        "where": "Notes → open note → Remove attachment.",
+        "condition": "Notes must be enabled."
+      },
+      "advanced": {
+        "kind": "nested_destination",
+        "where": "Notes → open note → Remove attachment."
+      },
+      "phone": {
+        "kind": "nested_destination",
+        "where": "Notes → open note → Remove attachment."
+      },
+      "game_menu": {
+        "kind": "nested_destination",
+        "where": "Notes tile → open note → Remove attachment."
+      },
+      "computer": {
+        "kind": "nested_destination",
+        "where": "Notes → open note → Remove attachment."
+      },
+      "minimalist": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode.",
+        "dependsOn": "Prompt 2.5 (Minimalist)"
+      },
+      "custom": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Custom is a reserved mode; the Custom Layout Editor will place this feature as a component.",
+        "dependsOn": "Prompt 2.6 (Custom Layout Editor)"
+      }
+    }
+  },
+  {
     "id": "chores.recurrence.calendarUnits",
     "title": "Chores repeat in calendar units",
     "summary": "A chore repeats every N days, weeks, months or years, counted on the calendar.",

@@ -1,4 +1,4 @@
-import { useViewFormGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useRef, useState } from 'react';
 import { Edit3, Package, Plus, Receipt, ScanBarcode, ScanLine, ShoppingCart, Snowflake, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
@@ -151,7 +151,8 @@ export const PantryView: React.FC = () => {
         style={{ padding: 12 }}
         onSubmit={guardForm('form-1', async (e) => {
           e.preventDefault();
-          if (!name.trim() || qtyInvalid.qty || qtyInvalid.par) return;
+          requireViewText(e.currentTarget, 'ingredientName', 'Enter an ingredient or food item.');
+          if (qtyInvalid.qty || qtyInvalid.par) return;
           if (!Number.isFinite(qty) || qty < 0 || !Number.isFinite(parLevel) || parLevel < 0) { pushToast('Enter valid nonnegative quantities.', { tone: 'warn' }); return; }
           await createRecord<PantryLotPayload>(
             'pantry_lot',
@@ -178,7 +179,7 @@ export const PantryView: React.FC = () => {
         })}
       >
         <div className="dp-row">
-          <input aria-label="Ingredient or food item" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Ingredient / food item…" value={name} onChange={(e) => setName(e.target.value)} />
+          <input aria-label="Ingredient or food item" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Ingredient / food item…" name="ingredientName" aria-required="true" value={name} onChange={(e) => setName(e.target.value)} />
           <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0} max={100000} value={qty}
             onCommit={(next) => { if (next !== null) setQty(next); }} onValidityChange={markQty('qty')} />
           <SuggestInput suggestions={['item', 'cup', 'tbsp', 'tsp', 'oz', 'lb', 'g', 'kg', 'ml', 'L', 'can', 'box', 'bag', 'bunch', 'pack', 'bottle']} className="dp-input" style={{ width: 92 }} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="unit…" aria-label="Unit" />
@@ -223,15 +224,19 @@ export const PantryView: React.FC = () => {
                   type="button"
                   className="dp-icon-btn"
                   style={{ width: 22, height: 22 }}
-                  title={`Delete custom zone "${z}" (moves lots to Unassigned)`}
-                  aria-label={`Delete zone ${z}`}
+                  title={`Move zone "${z}" to Trash (moves lots to Unassigned)`}
+                  aria-label={`Move zone ${z} to Trash`}
                   onClick={async () => {
-                    for (const l of lots.filter((x) => x.payload.zone === z)) {
-                      await updateRecord<PantryLotPayload>(l.id, (c) => ({ ...c, category: 'Unassigned', payload: { ...c.payload, zone: 'Unassigned' } }));
+                    try {
+                      const { trashed, affectedCount } = await softDeleteRecord(customRec.id);
+                      if (!trashed) return;
+                      if (zoneFilter === z) setZoneFilter('All');
+                      const lotsMoved = affectedCount - 1;
+                      const summary = lotsMoved ? ` and moved ${lotsMoved} ${lotsMoved === 1 ? 'lot' : 'lots'} to Unassigned` : '';
+                      pushToast(`Moved zone "${z}" to Trash${summary}`, { canUndo: true });
+                    } catch {
+                      pushToast('Could not move the zone to Trash. Review the zone and try again.', { tone: 'warn' });
                     }
-                    await softDeleteRecord(customRec.id);
-                    if (zoneFilter === z) setZoneFilter('All');
-                    pushToast(`Deleted custom zone "${z}" and moved lots to Unassigned`, { canUndo: true });
                   }}
                 >
                   <Trash2 size={11} />

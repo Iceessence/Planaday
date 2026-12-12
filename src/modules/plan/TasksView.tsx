@@ -1,4 +1,4 @@
-import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowUp, CalendarPlus, CalendarRange, Check, ChevronLeft, Columns3, GripVertical, List as ListIcon, Pause, Pencil, Play, Plus,
@@ -443,9 +443,9 @@ export const TasksView: React.FC = () => {
     pushToast(past.length ? `Carried ${past.length} unfinished task(s) to today (history & age preserved)` : 'No past-date unfinished tasks.');
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    requireViewText(e.currentTarget, 'recordTitle', 'Enter a task title.');
     const tags = tagsText
       .split(/[,\s#]+/)
       .map((s) => s.trim().toLowerCase())
@@ -1171,7 +1171,7 @@ export const TasksView: React.FC = () => {
               aria-label="New task title"
               placeholder="New task title…"
               enterKeyHint="done"
-              value={title}
+              name="recordTitle" aria-required="true" value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
             <input type="date" aria-label="Do Date" className="dp-input" style={{ width: 'auto' }} value={doDate} onChange={(e) => setDoDate(e.target.value)} title="Planned Do Date" />

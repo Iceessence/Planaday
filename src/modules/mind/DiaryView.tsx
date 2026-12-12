@@ -1,3 +1,4 @@
+import { guardReadableInk } from '../../data/themes';
 import { scopeKey, withScopedRecords } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Download, Image as ImageIcon, Plus, Save, Shuffle, Sparkles, Trash2 } from 'lucide-react';
@@ -665,6 +666,9 @@ export const DiaryView: React.FC = () => {
                   : 'Synced ✓'}
             </span>
           </div>
+          <span className="dp-muted" style={{ fontSize: '0.76rem' }}>
+            Diary edits save automatically and are excluded from global Undo. Use text Undo while editing.
+          </span>
           <div className="dp-row" style={{ gap: 6 }}>
             <button
               type="button"
@@ -952,6 +956,7 @@ export const DiaryView: React.FC = () => {
                   borderRadius: 5,
                   border: '1px solid var(--dp-border)',
                   background: bg,
+                  color: m ? guardReadableInk(bg).color : undefined,
                   cursor: 'pointer',
                   fontSize: '0.65rem',
                 }}

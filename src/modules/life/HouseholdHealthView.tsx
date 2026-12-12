@@ -1,4 +1,4 @@
-import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useRef, useState } from 'react';
 import { Activity, Bell, Check, Dumbbell, Edit3, Pill, Plus, RefreshCw, SkipForward, Trash2, Users } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
@@ -238,7 +238,8 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           className={isPhone ? 'dp-stack' : 'dp-row'}
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
-            if (!memberName.trim() || numInvalid.memberWeight) return;
+            requireViewText(e.currentTarget, 'memberName', 'Enter a member name.');
+            if (numInvalid.memberWeight) return;
             await createRecord('household_member', memberName.trim(), {
               role: memberRole.trim() || 'Member',
               weight: memberWeight,
@@ -249,7 +250,7 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
             pushToast('Added household member', { canUndo: true });
           })}
         >
-          <input aria-label="Member name" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Member name…" value={memberName} onChange={(e) => setMemberName(e.target.value)} />
+          <input aria-label="Member name" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Member name…" name="memberName" aria-required="true" value={memberName} onChange={(e) => setMemberName(e.target.value)} />
           <SuggestInput
             suggestions={['Adult', 'Parent', 'Child', 'Teen', 'Roommate']}
             className="dp-input"
@@ -335,14 +336,15 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
         {isPhone && <PhoneFab action="health.addMedication" label="Add medication" showLabel onClick={() => setAddOpen(true)} />}
         <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add medication"
           dirty={Boolean(medName.trim() || medSecondTime)} discardTitle="Discard this medication?" onDiscard={() => { setMedName(''); setMedSecondTime(''); }}
-          footer={(close) => <DialogActions formId="dp-med-add-form" onCancel={close} saveLabel="Add Med" saveDisabled={!medName.trim() || medFormInvalid} />}>
+          footer={(close) => <DialogActions formId="dp-med-add-form" onCancel={close} saveLabel="Add Med" saveDisabled={medFormInvalid} />}>
         <form
           id="dp-med-add-form" data-action="health.addMedication"
           className="dp-stack"
           style={{ gap: 10 }}
           onSubmit={guardForm('form-2', async (e) => {
             e.preventDefault();
-            if (!medName.trim() || medFormInvalid) return;
+            requireViewText(e.currentTarget, 'medicine-name', 'Enter a medication or supplement name.');
+            if (medFormInvalid) return;
             await createRecord<MedicationPayload>('medication', medName.trim(), {
               dose: medDose.trim() || '1 dose',
               frequency: medFrequency.trim() || 'Once daily',
@@ -364,7 +366,7 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           })}
         >
           <div className="dp-row">
-            <input aria-label="Medication or supplement name" enterKeyHint="next" className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Medication / supplement name…" value={medName} onChange={(e) => setMedName(e.target.value)} />
+            <input name="medicine-name" aria-required="true" aria-label="Medication or supplement name" enterKeyHint="next" className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Medication / supplement name…" value={medName} onChange={(e) => setMedName(e.target.value)} />
             <SuggestInput
               suggestions={MED_DOSE_OPTIONS}
               className="dp-input"

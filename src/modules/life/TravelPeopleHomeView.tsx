@@ -1,4 +1,4 @@
-import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { Box, Car, Check, Gift, HeartHandshake, PawPrint, Plane, Plus, Printer, Trash2, Wrench } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
@@ -76,14 +76,15 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
         {isPhone && <PhoneFab label="Plan trip" showLabel action="travel.createTrip" onClick={() => setAddOpen(true)} />}
         <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Plan a trip"
           dirty={Boolean(tripTitle.trim() || tripNotes.trim())} discardTitle="Discard this trip?" onDiscard={() => { setTripTitle(''); setTripNotes(''); }}
-          footer={(close) => <DialogActions formId="dp-trip-add-form" onCancel={close} saveLabel="Plan Trip" saveDisabled={!tripTitle.trim() || tripInvalid} />}>
+          footer={(close) => <DialogActions formId="dp-trip-add-form" onCancel={close} saveLabel="Plan Trip" saveDisabled={tripInvalid} />}>
         <form
           id="dp-trip-add-form" data-action="travel.createTrip"
           className="dp-card dp-stack"
           style={{ padding: 12 }}
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
-            if (!tripTitle.trim() || tripInvalid) return;
+            const title = requireViewText(e.currentTarget, 'destination', 'Enter a trip destination.');
+            if (tripInvalid) return;
             const packing = [
               { item: 'Outfits / Tops', qty: tripDays * tripTravelers, packed: false },
               { item: 'Socks & Underwear', qty: (tripDays + 1) * tripTravelers, packed: false },
@@ -91,7 +92,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               { item: 'Toiletries Bag', qty: tripTravelers, packed: false },
               { item: 'Pre-departure: Pause mail & water plants', qty: 1, packed: false },
             ];
-            await createRecord('trip', tripTitle.trim(), {
+            await createRecord('trip', title, {
               startDate: tripStart,
               endDate: addDaysIso(tripStart, Math.max(1, tripDays - 1)),
               days: tripDays,
@@ -106,7 +107,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
           })}
         >
           <div className="dp-row">
-            <input aria-label="Trip destination" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Trip destination…" value={tripTitle} onChange={(e) => setTripTitle(e.target.value)} />
+            <input name="destination" aria-required="true" aria-label="Trip destination" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Trip destination…" value={tripTitle} onChange={(e) => setTripTitle(e.target.value)} />
             <input aria-label="Trip start date" type="date" className="dp-input" style={{ width: 'auto' }} value={tripStart} onChange={(e) => setTripStart(e.target.value)} />
             <IntegerInput className="dp-field-inline dp-field-xs" label="Duration" unit="days" min={1} max={60} value={tripDays}
               onCommit={(next) => { if (next !== null) setTripDays(next); }} onValidityChange={markNum('tripDays')} />
@@ -237,13 +238,14 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             className="dp-row"
             onSubmit={guardForm('form-2', async (e) => {
               e.preventDefault();
-              if (!partyTitle.trim() || numInvalid.partyGuests) return;
+              requireViewText(e.currentTarget, 'party-title', 'Enter a name for the gathering.');
+              if (numInvalid.partyGuests) return;
               await createRecord('party', partyTitle.trim(), { guestCount: partyGuests, dietaryNotes: 'None', rsvps: [] });
               setPartyTitle('');
               pushToast('Created party hosting workspace');
             })}
           >
-            <input aria-label="Gathering or dinner party" className="dp-input" style={{ flex: 2 }} placeholder="Gathering / dinner party…" value={partyTitle} onChange={(e) => setPartyTitle(e.target.value)} />
+            <input name="party-title" aria-required="true" aria-label="Gathering or dinner party" className="dp-input" style={{ flex: 2 }} placeholder="Gathering / dinner party…" value={partyTitle} onChange={(e) => setPartyTitle(e.target.value)} />
             <IntegerInput className="dp-field-inline dp-field-xs" label="Guests" min={2} max={200} value={partyGuests}
               onCommit={(next) => { if (next !== null) setPartyGuests(next); }} onValidityChange={markNum('partyGuests')} />
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={Boolean(numInvalid.partyGuests)}>Create Party</button>
@@ -331,14 +333,15 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
         <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add a person"
           dirty={Boolean(personName.trim() || personCoffee.trim() || personSizes.trim())} discardTitle="Discard this person?"
           onDiscard={() => { setPersonName(''); setPersonCoffee(''); setPersonSizes(''); }}
-          footer={(close) => <DialogActions formId="dp-person-add-form" onCancel={close} saveLabel="Add Person" saveDisabled={!personName.trim() || Boolean(numInvalid.personCadence)} />}>
+          footer={(close) => <DialogActions formId="dp-person-add-form" onCancel={close} saveLabel="Add Person" saveDisabled={Boolean(numInvalid.personCadence)} />}>
         <form
           id="dp-person-add-form" data-action="people.create"
           className={isPhone ? 'dp-stack' : 'dp-card dp-row'}
           style={{ padding: isPhone ? 0 : 12 }}
           onSubmit={guardForm('form-3', async (e) => {
             e.preventDefault();
-            if (!personName.trim() || numInvalid.personCadence) return;
+            requireViewText(e.currentTarget, 'person-name', 'Enter the person’s name.');
+            if (numInvalid.personCadence) return;
             await createRecord('person', personName.trim(), {
               keepInTouchDays: personCadence,
               nextReachOutDate: addDaysIso(logicalToday, personCadence),
@@ -352,7 +355,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             pushToast('Saved relationship card');
           })}
         >
-          <input aria-label="Person's name" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Person's name…" value={personName} onChange={(e) => setPersonName(e.target.value)} />
+          <input name="person-name" aria-required="true" aria-label="Person's name" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Person's name…" value={personName} onChange={(e) => setPersonName(e.target.value)} />
           <input aria-label="Favorite coffee or food" className="dp-input" style={{ flex: 1 }} placeholder="Favorite coffee / food…" value={personCoffee} onChange={(e) => setPersonCoffee(e.target.value)} />
           <input aria-label="Clothing or shoe sizes" className="dp-input" style={{ flex: 1 }} placeholder="Clothing / shoe sizes…" value={personSizes} onChange={(e) => setPersonSizes(e.target.value)} />
           <IntegerInput className="dp-field-inline dp-field-xs" label="Keep in touch every" unit="days" min={1} max={365} value={personCadence}
@@ -405,13 +408,14 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             className="dp-row"
             onSubmit={guardForm('form-4', async (e) => {
               e.preventDefault();
-              if (!giftIdea.trim() || numInvalid.giftBudget) return;
+              requireViewText(e.currentTarget, 'gift-idea', 'Enter a gift idea.');
+              if (numInvalid.giftBudget) return;
               await createRecord('gift', giftIdea.trim(), { recipient: giftFor || 'Friend', budget: giftBudget, stage: 'Idea' });
               setGiftIdea('');
               pushToast('Saved gift idea');
             })}
           >
-            <input aria-label="Gift idea" className="dp-input" style={{ flex: 2 }} placeholder="Gift idea…" value={giftIdea} onChange={(e) => setGiftIdea(e.target.value)} />
+            <input name="gift-idea" aria-required="true" aria-label="Gift idea" className="dp-input" style={{ flex: 2 }} placeholder="Gift idea…" value={giftIdea} onChange={(e) => setGiftIdea(e.target.value)} />
             <input aria-label="Gift recipient" className="dp-input" style={{ flex: 1 }} placeholder="For whom?" value={giftFor} onChange={(e) => setGiftFor(e.target.value)} />
             <CurrencyInput className="dp-field-inline dp-field-xs" label="Budget" min={0} max={1_000_000} value={giftBudget}
               onCommit={(next) => { if (next !== null) setGiftBudget(next); }} onValidityChange={markNum('giftBudget')} />
@@ -522,14 +526,14 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             className="dp-row"
             onSubmit={guardForm('form-6', async (e) => {
               e.preventDefault();
-              if (!assetName.trim()) return;
+              requireViewText(e.currentTarget, 'assetName', 'Enter an asset name.');
               await createRecord('home_asset', assetName.trim(), { modelNumber: assetSpec });
               setAssetName('');
               setAssetSpec('');
               pushToast('Saved home asset');
             })}
           >
-            <input data-action="home_assets.create" aria-label="Home asset" className="dp-input" style={{ flex: 1 }} placeholder="Asset (e.g., HVAC Furnace)" value={assetName} onChange={(e) => setAssetName(e.target.value)} />
+            <input data-action="home_assets.create" aria-label="Home asset" className="dp-input" style={{ flex: 1 }} placeholder="Asset (e.g., HVAC Furnace)" name="assetName" aria-required="true" value={assetName} onChange={(e) => setAssetName(e.target.value)} />
             <input aria-label="Filter size, paint code or serial" className="dp-input" style={{ flex: 1 }} placeholder="Filter size / paint code / serial" value={assetSpec} onChange={(e) => setAssetSpec(e.target.value)} />
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save</button>
           </form>
@@ -538,7 +542,12 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               <strong>{a.title}</strong>
               <div className="dp-row" style={{ gap: 6 }}>
                 <span className="dp-muted">{String((a.payload as { modelNumber?: string }).modelNumber || '')}</span>
-                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete home asset" aria-label={`Delete ${a.title}`} onClick={() => void softDeleteRecord(a.id)}>
+                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Move home asset to Trash" aria-label={`Move ${a.title} to Trash`}
+                  onClick={guardAction(`trash-asset-${a.id}`, async () => {
+                    const { trashed } = await softDeleteRecord(a.id);
+                    if (!trashed) throw new Error('This home asset is no longer available to move to Trash.');
+                    pushToast(`Moved "${trashed.title}" to Trash`, { canUndo: true });
+                  })}>
                   <Trash2 size={12} />
                 </button>
               </div>

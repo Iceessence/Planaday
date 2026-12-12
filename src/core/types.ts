@@ -1231,6 +1231,8 @@ export interface UndoEntry {
    * entries. Absent on entries written before 5.1.8 and on writes that name no operation.
    */
   operationId?: string;
+  /** An atomic Trash operation must leave every item alone if any of its snapshots is stale. */
+  guardSnapshots?: true;
   changes: Array<{
     recordId: string;
     before: LifeRecord | null;
@@ -1702,8 +1704,8 @@ export type MusicStreamQuality = 'original' | 'high_320' | 'balanced_192' | 'sav
 export interface NavidromeServerConfig {
   id: string;
   name: string;
-  localUrl: string; // e.g., http://192.168.88.31:4533
-  remoteUrl: string; // e.g., http://100.96.52.82:4533 or https://music.example.com
+  localUrl: string; // e.g., http://planner.example:3000
+  remoteUrl: string; // e.g., https://remote.example or https://music.example.com
   endpoints?: ConnectionEndpoint[];
   username: string;
   authMode: 'token' | 'legacy';
@@ -2075,8 +2077,8 @@ export interface AppSettings {
   collapsedSidebarGroups?: string[];
   creationMode?: 'simple' | 'standard' | 'advanced';
   operatingMode: OperatingMode;
-  syncServerUrl: string; // Primary URL: empty in same-origin Docker browser, or e.g. http://192.168.88.31:3000
-  syncFallbackUrl: string; // Optional Tailscale / Remote fallback URL: e.g. http://100.x.y.z:3000 or https://host.ts.net
+  syncServerUrl: string; // Primary URL: empty in same-origin Docker browser, or e.g. http://planner.example:3000
+  syncFallbackUrl: string; // Optional Tailscale / Remote fallback URL: e.g. http://100.x.y.z:3000 or https://remote.example
   syncFallbackEndpoints?: SyncFallbackEndpoint[]; // Extra addresses for this logical Planaday server, ordered by preference.
   /** Random markers for credentials held in the secure vault (Prompt 1.6). Not secret. */
   credentialRefs?: Partial<Record<'syncAuthToken' | 'ntfyPushUrl', string>>;

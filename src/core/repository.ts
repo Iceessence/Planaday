@@ -81,6 +81,7 @@ export interface SaveOptions {
   operationId?: string;
   /** The undo entry's identifier, when the caller needs to name it (scoped undo). */
   undoEntryId?: string;
+  guardSnapshots?: true;
 }
 
 // --- Prompt 2.4.1A1 (OWNER-FIX-03): undo stack events ---
@@ -332,6 +333,7 @@ export async function updateRecord<P = Record<string, unknown>>(
           pushed = await pushUndoEntry({
             id: options.undoEntryId ?? createId('undo'),
             label: options.undoLabel ?? `Updated ${updated.title || updated.type}`,
+            ...(options.guardSnapshots ? { guardSnapshots: true } : {}),
             timestamp: now,
             operationId: options.operationId,
             changes: [{ recordId: existing.id, before: existing as LifeRecord, after: updated as LifeRecord }],
@@ -364,7 +366,7 @@ export async function updateRecord<P = Record<string, unknown>>(
 export async function batchApplyChanges(
   label: string,
   mutator: () => Promise<Array<{ recordId: string; before: LifeRecord | null; after: LifeRecord | null }>>,
-  options: { skipUndo?: boolean; skipOutbox?: boolean; undoEntryId?: string; operationId?: string } = {}
+  options: { skipUndo?: boolean; skipOutbox?: boolean; undoEntryId?: string; operationId?: string; guardSnapshots?: true } = {}
 ): Promise<boolean> {
   let applied: UndoEntry['changes'] = [];
   let pushed: UndoEntry | null = null;
@@ -400,7 +402,10 @@ export async function batchApplyChanges(
         if (!options.skipOutbox) await enqueueOutbox({ ...ch.before, deletedAt: now, updatedAt: now, rev: ch.before.rev + 1 }, ch.before.rev);
       }
     }
-    if (!options.skipUndo) pushed = await pushUndoEntry({ id: options.undoEntryId ?? createId('undo'), label, timestamp: now, operationId: options.operationId, changes });
+    if (!options.skipUndo) pushed = await pushUndoEntry({
+      id: options.undoEntryId ?? createId('undo'), label, timestamp: now, operationId: options.operationId, changes,
+      ...(options.guardSnapshots ? { guardSnapshots: true } : {}),
+    });
     return true;
   });
   if (wrote) {
@@ -409,6 +414,17 @@ export async function batchApplyChanges(
     await applyAlarmChanges(applied);
   }
   return wrote;
+}
+
+export async function detachNoteAttachment(noteId: string, hash: string): Promise<void> {
+  let detached = false;
+  await updateRecord<NotePayload>(noteId, current => {
+    const ids = current.payload.attachmentBlobIds ?? [];
+    if (current.type !== 'note' || current.deletedAt || !ids.includes(hash)) return current;
+    detached = true;
+    return { ...current, payload: { ...current.payload, attachmentBlobIds: ids.filter(id => id !== hash) } };
+  }, { undoLabel: 'Removed an attachment from the note', guardSnapshots: true });
+  if (!detached) throw new Error('This attachment is no longer available on the note.');
 }
 
 async function saveNoteRevision(note: LifeRecord<NotePayload>, label?: string): Promise<void> {
@@ -448,6 +464,29 @@ export interface DeleteCascadeOptions {
   personBirthdayAction?: 'unlink' | 'trash';
 }
 
+function trashSnapshot(record: LifeRecord, now: string, deviceId: string): LifeRecord {
+  return { ...record, deletedAt: now, updatedAt: now, rev: record.rev + 1, deviceId };
+}
+
+/** Moves a selection of calendar events or notes as one operation, with one Undo and Redo. */
+export async function softDeleteSelection(ids: ReadonlySet<string>, type: 'event' | 'note'): Promise<number> {
+  if (!ids.size) return 0;
+  const noun = type === 'event' ? 'event' : 'note';
+  const label = `Moved ${ids.size} ${noun}${ids.size === 1 ? '' : 's'} to Trash`;
+  const wrote = await batchApplyChanges(label, async () => {
+    const selected = await db.records.bulkGet([...ids]);
+    const settings = await getOrInitSettings();
+    const now = new Date().toISOString();
+    return selected.map(record => {
+      if (!record || record.type !== type || record.deletedAt) {
+        throw new Error('The selection changed. Review the items and try again.');
+      }
+      return { recordId: record.id, before: record, after: trashSnapshot(record, now, settings.deviceId) };
+    });
+  }, { guardSnapshots: true });
+  return wrote ? ids.size : 0;
+}
+
 export async function softDeleteRecord(
   id: string,
   cascade: DeleteCascadeOptions = {}
@@ -458,13 +497,7 @@ export async function softDeleteRecord(
   const now = new Date().toISOString();
   const changes: UndoEntry['changes'] = [];
 
-  const trashed: LifeRecord = {
-    ...target,
-    deletedAt: now,
-    updatedAt: now,
-    rev: target.rev + 1,
-    deviceId: settings.deviceId,
-  };
+  const trashed = trashSnapshot(target, now, settings.deviceId);
   changes.push({ recordId: target.id, before: target, after: trashed });
 
   // Cascade Rule 1: Deleting a Recipe keeps historical Meal Plan logs intact with a "Deleted Recipe" badge
@@ -522,32 +555,35 @@ export async function softDeleteRecord(
     }
   }
 
-  // Cascade Rule 3: Deleting a Pantry Zone moves its Lots to "Unassigned" rather than destroying inventory
-  if (target.type === 'pantry_zone') {
-    const lots = await db.records.where('type').equals('pantry_lot').toArray();
-    for (const lot of lots) {
-      if (lot.deletedAt) continue;
-      const lp = lot.payload as unknown as PantryLotPayload;
-      if (lp.zone === target.title) {
-        changes.push({
-          recordId: lot.id,
-          before: lot,
-          after: {
-            ...lot,
-            payload: { ...lp, zone: 'Unassigned' },
-            updatedAt: now,
-            rev: lot.rev + 1,
-            deviceId: settings.deviceId,
-          },
-        });
-      }
-    }
-  }
-
   // Silence the alarm or timer before the record moves, so an interruption here can never leave it audible.
   await applyAlarmChanges([{ before: target, after: trashed }], false);
   try {
-    await batchApplyChanges(`Moved "${target.title}" to Trash`, async () => changes);
+    await batchApplyChanges(`Moved "${target.title}" to Trash`, async () => {
+      // Read the lots in the same transaction as the zone removal so an arriving lot cannot be missed.
+      if (target.type === 'pantry_zone') {
+        const currentSettings = await getOrInitSettings();
+        const lots = await db.records.where('[workspaceId+type]').equals([target.workspaceId, 'pantry_lot']).toArray();
+        for (const lot of lots) {
+          const payload = lot.payload as unknown as PantryLotPayload;
+          if (lot.deletedAt || payload.zone !== target.title || !canAccessRecord(lot, currentSettings)) continue;
+          changes.push({
+            recordId: lot.id,
+            before: lot,
+            after: {
+              ...lot,
+              category: 'Unassigned',
+              payload: { ...payload, zone: 'Unassigned' },
+              updatedAt: now,
+              rev: lot.rev + 1,
+              deviceId: currentSettings.deviceId,
+            },
+          });
+        }
+      }
+      return changes;
+    }, {
+      guardSnapshots: target.type === 'pantry_zone' ? true : undefined,
+    });
   } catch (error) {
     await applyAlarmChanges([{ before: trashed, after: target }]);
     throw error;
@@ -638,12 +674,26 @@ export async function runOrphanBlobGC(): Promise<number> {
 
 // --- 20-Step Global Undo & Redo ---
 
-export async function performUndo(expectedEntryId?: string): Promise<{ ok: boolean; label?: string }> {
+async function matchesGuardedSnapshots(latest: UndoEntry, side: 'before' | 'after'): Promise<boolean> {
+  const settings = await getOrInitSettings();
+  const current = await db.records.bulkGet(latest.changes.map(change => change.recordId));
+  // Undo and Redo themselves advance synchronization metadata, even when they restore the same record contents.
+  const snapshot = (record: LifeRecord) => JSON.stringify({ ...record, updatedAt: '', rev: 0, deviceId: '' });
+  return latest.changes.every((change, index) => {
+    const record = current[index];
+    const expected = change[side];
+    return Boolean(record && expected && canAccessRecord(record, settings) && !isRecordReadOnly(record)
+      && snapshot(record) === snapshot(expected));
+  });
+}
+
+export async function performUndo(expectedEntryId?: string): Promise<{ ok: boolean; label?: string; changed?: boolean }> {
   const touched: AlarmChange[] = [];
   let nextTop: UndoStackTop | null = null;
   const result = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.settings], async () => {
   const latest = await db.undoStack.orderBy('timestamp').last();
   if (!latest) return { ok: false };
+  if (latest.guardSnapshots && !await matchesGuardedSnapshots(latest, 'after')) return { ok: false, changed: true };
   if (expectedEntryId) {
     if (latest.id !== expectedEntryId) return { ok: false };
     const current = await db.records.bulkGet(latest.changes.map(change => change.recordId));
@@ -697,12 +747,13 @@ export async function performUndo(expectedEntryId?: string): Promise<{ ok: boole
   return result;
 }
 
-export async function performRedo(): Promise<{ ok: boolean; label?: string }> {
+export async function performRedo(): Promise<{ ok: boolean; label?: string; changed?: boolean }> {
   const touched: AlarmChange[] = [];
   let nextTop: UndoStackTop | null = null;
   const result = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.settings], async () => {
   const latest = await db.redoStack.orderBy('timestamp').last();
   if (!latest) return { ok: false };
+  if (latest.guardSnapshots && !await matchesGuardedSnapshots(latest, 'before')) return { ok: false, changed: true };
 
   const settings = await getOrInitSettings();
   const now = new Date().toISOString();
@@ -718,6 +769,8 @@ export async function performRedo(): Promise<{ ok: boolean; label?: string }> {
         deviceId: settings.deviceId,
       };
       await db.records.put(reapplied);
+      // Scoped Undo checks the exact persisted revision, including metadata advanced by Redo.
+      if (latest.guardSnapshots) ch.after = reapplied;
       touched.push({ before: current ?? null, after: reapplied });
       await enqueueOutbox(reapplied, current?.rev ?? ch.after.rev);
     }
@@ -818,6 +871,7 @@ export async function performUndoEntries(entryIds: readonly string[], label?: st
       label: redoLabel,
       timestamp: redoTop && redoTop.timestamp >= now ? new Date(Date.parse(redoTop.timestamp) + 1).toISOString() : now,
       ...(operationIds.size === 1 ? { operationId: Array.from(operationIds)[0] } : {}),
+      ...(entries.some(entry => entry.guardSnapshots) ? { guardSnapshots: true } : {}),
       changes: single ? single.changes : changes,
     });
     nextTop = topOf(await db.undoStack.orderBy('timestamp').last());

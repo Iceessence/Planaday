@@ -1,5 +1,5 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Database,
   FolderKanban,
@@ -104,6 +104,7 @@ export const ProjectsView: React.FC = () => {
   };
   
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
+  const projectTitleRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useState<'projects' | 'custom_types'>('projects');
   // Prompt 2.2 (PHONE-02): on a phone the project list and the open project are separate screens; Back returns.
@@ -262,11 +263,18 @@ export const ProjectsView: React.FC = () => {
         <div className="dp-studio-split">
           {showProjectList && (
           <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <input data-action="projects.create" aria-label="New project title" className="dp-input" placeholder="New project title..." value={newProjName} onChange={(e) => setNewProjName(e.target.value)} />
+            <input ref={projectTitleRef} data-action="projects.create" aria-label="New project title" aria-required="true" className="dp-input" placeholder="New project title..." value={newProjName} onChange={(e) => setNewProjName(e.target.value)} />
             <select aria-label="Project template" className="dp-select" value={newProjTpl} onChange={(e) => setNewProjTpl(e.target.value)}>
               {PROJECT_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
-            <button type="button" className="dp-btn dp-btn-primary" onClick={() => { void createProject(null).then(() => { if (isPhone) setPhoneProjectOpen(true); }); }}>
+            <button type="button" className="dp-btn dp-btn-primary" onClick={guardAction('create-project', async () => {
+              if (!newProjName.trim()) {
+                projectTitleRef.current?.focus();
+                throw new Error('Enter a project title.');
+              }
+              await createProject(null);
+              if (isPhone) setPhoneProjectOpen(true);
+            })}>
               <Plus size={14} /> Create Project
             </button>
 

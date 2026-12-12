@@ -1,6 +1,7 @@
 // Prompt 2.4 (UX-24-C6): React access to the action registry.
 
 import { useCallback, useEffect, useRef } from 'react';
+import { useActionConfirmation } from '../../components/Common/ActionConfirmation';
 import { useApp } from '../AppContext';
 import { layoutModuleForView, LAYOUT_MODULES } from '../layout/layoutModules';
 import { useLayoutPreview } from '../layout/layoutPreview';
@@ -35,6 +36,7 @@ export function useRunAction(): {
   availability: (id: string) => ActionAvailability;
 } {
   const { settings, setActiveView, pushToast } = useApp();
+  const askToConfirm = useActionConfirmation();
   const previewing = Boolean(useLayoutPreview());
   const moduleIdFor = useCallback((id: string) => {
     const action = actionDefinition(id);
@@ -53,11 +55,11 @@ export function useRunAction(): {
     const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
     const result = await executeAction(id, {
       settings, moduleId: moduleIdFor(id), online, previewing, setActiveView,
-      confirm: async message => (typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(message) : false),
+      confirm: message => askToConfirm({ title: 'Confirm action', message, confirmLabel: 'Continue' }),
     }, payload);
     if (!result.ok && result.reason !== 'Cancelled.') pushToast(result.reason, { tone: 'warn' });
     return result;
-  }, [moduleIdFor, previewing, pushToast, setActiveView, settings]);
+  }, [askToConfirm, moduleIdFor, previewing, pushToast, setActiveView, settings]);
 
   return { run, availability };
 }

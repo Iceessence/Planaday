@@ -1,4 +1,4 @@
-import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import { useMinuteClock } from '../../components/Common/viewSafety';
 import { expandRecurrenceDates } from '../../core/recurrence';
 import { diffDaysIso } from '../../core/temporal';
@@ -176,7 +176,7 @@ export const TaskCalendarView: React.FC = () => {
         style={{ padding: 10, flexWrap: 'wrap', gap: 8 }}
         onSubmit={guardForm('form-2', async (e) => {
           e.preventDefault();
-          if (!quickTaskTitle.trim()) return;
+          requireViewText(e.currentTarget, 'quickTaskTitle', 'Enter a task title.');
           await createRecord<TaskPayload>(
             'task',
             quickTaskTitle.trim(),
@@ -191,7 +191,7 @@ export const TaskCalendarView: React.FC = () => {
           className="dp-input"
           style={{ flex: 2, minWidth: 170 }}
           placeholder="Add task directly to dynamic Task Calendar…"
-          value={quickTaskTitle}
+          name="quickTaskTitle" aria-required="true" value={quickTaskTitle}
           onChange={(e) => setQuickTaskTitle(e.target.value)}
         />
         <IntegerInput className="dp-field-inline dp-field-xs" label="Est:" unit="min" min={5} max={360} value={quickTaskMin}

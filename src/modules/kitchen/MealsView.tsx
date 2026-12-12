@@ -1,4 +1,4 @@
-import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { History, Plus, Search, ShoppingCart, Trash2, Utensils } from 'lucide-react';
 import { DecimalInput, SuggestInput } from '../../components/Common/Fields';
@@ -236,7 +236,8 @@ export const MealsView: React.FC = () => {
             style={{ padding: 12, gap: 8 }}
             onSubmit={guardForm('form-1', async (e) => {
               e.preventDefault();
-              if (!logFoodName.trim() || portionInvalid) return;
+              requireViewText(e.currentTarget, 'logFoodName', 'Enter a food, meal or drink.');
+              if (portionInvalid) return;
               await createRecord<FoodLogPayload>('food_log', logFoodName.trim(), {
                 date: logFoodDate || logicalToday,
                 time: new Date().toTimeString().slice(0, 5),
@@ -262,7 +263,7 @@ export const MealsView: React.FC = () => {
               <input type="date" aria-label="Food log date" className="dp-input" style={{ width: 'auto', padding: '3px 8px' }} value={logFoodDate} onChange={(e) => e.target.value && setLogFoodDate(e.target.value)} />
             </div>
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <input aria-label="Food, meal or drink" enterKeyHint="next" className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Food / meal / drink…" value={logFoodName} onChange={(e) => setLogFoodName(e.target.value)} />
+              <input aria-label="Food, meal or drink" enterKeyHint="next" className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Food / meal / drink…" name="logFoodName" aria-required="true" value={logFoodName} onChange={(e) => setLogFoodName(e.target.value)} />
               <SuggestInput aria-label="Meal category" suggestions={['breakfast', 'lunch', 'dinner', 'snack', 'drink']} className="dp-input" style={{ width: 120 }} value={logMealCat} onChange={(e) => setLogMealCat(e.target.value)} />
               <DecimalInput className="dp-field-inline dp-field-xs" label="Portion" hideLabel min={0.25} max={10000} value={logPortionQty}
                 onCommit={(next) => { if (next !== null) setLogPortionQty(next); }} onValidityChange={(ok) => setPortionInvalid(!ok)} />

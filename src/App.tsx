@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { AppProvider, useApp } from './core/AppContext';
 import { parseSettingsHash } from './core/settingsCategories';
 import { AppRecoveryBoundary, ModuleBoundary, type ModuleRecoveryActions } from './components/Common/ErrorBoundaries';
+import { ActionConfirmationProvider } from './components/Common/ActionConfirmation';
 import type { NavView } from './core/types';
 import { Sidebar } from './components/Shell/Sidebar';
 import { TopBar } from './components/Shell/TopBar';
@@ -260,9 +261,18 @@ const ShellFrame: React.FC = () => {
 export const App: React.FC = () => (
   <AppRecoveryBoundary>
     <AppProvider>
-      <ShellFrame />
+      <ScopedConfirmations>
+        <ShellFrame />
+      </ScopedConfirmations>
     </AppProvider>
   </AppRecoveryBoundary>
 );
 
 export default App;
+
+function ScopedConfirmations({ children }: { children: React.ReactNode }) {
+  const { settings, activeView } = useApp();
+  return <ActionConfirmationProvider scope={JSON.stringify([settings.signedInUserId, settings.activeWorkspaceId, settings.activeProfileId, activeView])}>
+    {children}
+  </ActionConfirmationProvider>;
+}

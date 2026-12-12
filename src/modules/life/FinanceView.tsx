@@ -1,4 +1,4 @@
-import { useViewFormGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Edit3, Info, Plus, Receipt, ScanLine, ShieldCheck, Trash2, Wallet } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
@@ -215,7 +215,8 @@ export const FinanceView: React.FC = () => {
           className="dp-row"
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
-            if (!billTitle.trim() || moneyInvalid.bill) return;
+            requireViewText(e.currentTarget, 'billTitle', 'Enter a bill or subscription name.');
+            if (moneyInvalid.bill) return;
             await createRecord('bill', billTitle.trim(), {
               amount: billAmount,
               currency: billCurrency,
@@ -228,7 +229,7 @@ export const FinanceView: React.FC = () => {
             pushToast('Saved recurring bill');
           })}
         >
-          <input aria-label="Bill or subscription" className="dp-input" style={{ flex: 2 }} placeholder="Bill or subscription…" value={billTitle} onChange={(e) => setBillTitle(e.target.value)} />
+          <input aria-label="Bill or subscription" className="dp-input" style={{ flex: 2 }} placeholder="Bill or subscription…" name="billTitle" aria-required="true" value={billTitle} onChange={(e) => setBillTitle(e.target.value)} />
           <CurrencyInput className="dp-field-inline dp-field-compact" label="Amount" currencySymbol="" min={0} max={MAX_MONEY} value={billAmount}
             onCommit={(next) => { if (next !== null) setBillAmount(next); }} onValidityChange={markMoney('bill')} />
           <SuggestInput suggestions={['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']} aria-label="Currency" className="dp-input" style={{ width: 76 }} value={billCurrency} onChange={(e) => setBillCurrency(e.target.value.toUpperCase())} />
@@ -372,12 +373,13 @@ export const FinanceView: React.FC = () => {
             className="dp-row"
             onSubmit={guardForm('form-2', async (e) => {
               e.preventDefault();
-              if (!envCategory.trim() || moneyInvalid.envelope) return;
+              requireViewText(e.currentTarget, 'envCategory', 'Enter a budget category.');
+              if (moneyInvalid.envelope) return;
               await createRecord('budget_envelope', envCategory.trim(), { limit: envLimit, currency: envCurrency });
               pushToast('Saved budget envelope');
             })}
           >
-            <SuggestInput suggestions={['Groceries', 'Dining', 'Utilities', 'Housing', 'Transport', 'Health', 'Household', 'Fun', 'Travel', 'Clothing']} aria-label="Budget category" className="dp-input" style={{ flex: 1 }} value={envCategory} onChange={(e) => setEnvCategory(e.target.value)} placeholder="Category (pick or type)…" />
+            <SuggestInput suggestions={['Groceries', 'Dining', 'Utilities', 'Housing', 'Transport', 'Health', 'Household', 'Fun', 'Travel', 'Clothing']} aria-label="Budget category" className="dp-input" style={{ flex: 1 }} name="envCategory" aria-required="true" value={envCategory} onChange={(e) => setEnvCategory(e.target.value)} placeholder="Category (pick or type)…" />
             <CurrencyInput className="dp-field-inline dp-field-compact" label="Limit" currencySymbol="" min={0} max={MAX_MONEY} value={envLimit}
               onCommit={(next) => { if (next !== null) setEnvLimit(next); }} onValidityChange={markMoney('envelope')} />
             <SuggestInput suggestions={['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']} aria-label="Envelope currency" className="dp-input" style={{ width: 74 }} value={envCurrency} onChange={(e) => setEnvCurrency(e.target.value.toUpperCase())} />
@@ -463,7 +465,8 @@ export const FinanceView: React.FC = () => {
               className="dp-row"
               onSubmit={guardForm('form-3', async (e) => {
                 e.preventDefault();
-                if (!expTitle.trim() || moneyInvalid.expense) return;
+                requireViewText(e.currentTarget, 'expense-name', 'Enter an expense description.');
+                if (moneyInvalid.expense) return;
                 await createRecord(
                   'expense',
                   expTitle.trim(),
@@ -475,7 +478,7 @@ export const FinanceView: React.FC = () => {
                 pushToast(`Logged expense (${expCurrency} ${formatMoney(expAmount)})`, { canUndo: true });
               })}
             >
-              <input aria-label="Expense" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Expense (e.g., Trader Joe's)" value={expTitle} onChange={(e) => setExpTitle(e.target.value)} />
+              <input name="expense-name" aria-required="true" aria-label="Expense" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Expense (e.g., Trader Joe's)" value={expTitle} onChange={(e) => setExpTitle(e.target.value)} />
               <SuggestInput suggestions={['Groceries', 'Dining', 'Utilities', 'Housing', 'Transport', 'Health', 'Household', 'Fun', 'Travel', 'Clothing']} aria-label="Expense category" className="dp-input" style={{ width: 115 }} value={expCategory} onChange={(e) => setExpCategory(e.target.value)} placeholder="Category" />
               <CurrencyInput className="dp-field-compact" label="Expense amount" hideLabel={!isPhone} currencySymbol="" min={0} max={MAX_MONEY} value={expAmount}
                 onCommit={(next) => { if (next !== null) setExpAmount(next); }} onValidityChange={markMoney('expense')} />

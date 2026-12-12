@@ -4,6 +4,14 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.17] — December 12, 2026 — Safer Trash actions and clearer editing feedback (Prompt 2.4.1A8-F1)
+
+- Calendar and Notes selections move to Trash as one action. One Undo restores the entire selection. Pantry keeps its inventory and restores the zone and its assigned lots together.
+- Live Kanban asks before moving the underlying task or chore to Trash. Notes can detach an attachment and restore it with Undo. Other references to the file are preserved.
+- The Calculator displays small nonzero results accurately. Dark and System switch the app palette while your saved theme colors remain available.
+- Required create fields show feedback. Recovery, address approval and Music confirmations use Planaday dialogs. New Music server forms start with empty addresses.
+- PDF page preview explains its runtime requirement and saved PDFs can still be exported. Owner physical-device testing remains pending.
+
 ## [5.1.16] — December 11, 2026 — Alarm ringing limits and missed alarms (Prompt 2.4.1A8)
 
 - Clock & Alarms settings has a maximum ringing duration, and each alarm can inherit or override it. Until dismissed remains the default. Optional automatic snooze allows one additional ring after the original occurrence expires.

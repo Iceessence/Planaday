@@ -17,6 +17,7 @@ import { useBackHandler } from '../../core/backNavigation';
 export const ThoughtInboxView: React.FC = () => {
   const { settings, patchSettings, records, logicalToday, pushToast } = useApp();
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
+  const draftRef = React.useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState('');
   const [draftTag, setDraftTag] = useState('');
   const [tagFilter, setTagFilter] = useState('All');
@@ -104,7 +105,11 @@ export const ThoughtInboxView: React.FC = () => {
 
   const handleAddThought = async () => {
     const content = draft.trim();
-    if (!content) return;
+    if (!content) {
+      draftRef.current?.focus();
+      pushToast('Enter a thought.', { tone: 'warn' });
+      return;
+    }
     const title = content.split(/\r?\n/)[0].slice(0, 64);
     const parsedTags = draftTag
       .split(/[,\s#]+/)
@@ -272,7 +277,7 @@ export const ThoughtInboxView: React.FC = () => {
           className="dp-textarea"
           style={{ minHeight: 110, fontSize: '1rem' }}
           placeholder="Dump unorganized thoughts, ideas, errands, or recipe sparks here…"
-          value={draft}
+          ref={draftRef} aria-required="true" value={draft}
           onChange={(e) => setDraft(e.target.value)}
         />
         <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>

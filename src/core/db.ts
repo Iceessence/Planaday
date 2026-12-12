@@ -626,7 +626,7 @@ export function createDefaultSettings(): AppSettings {
     autoWorkspaceScheduleEnabled: false,
     manualWorkspaceOverrideId: null,
     operatingMode: isLikelyServerOrigin ? 'docker-sync' : isCapacitorNative ? 'offline-phone' : 'offline-computer',
-    syncServerUrl: '', // same origin when served from Docker; set to http://192.168.x.x:3000 in native apps
+    syncServerUrl: '', // same origin when served from Docker; set to http://planner.example:3000x.x:3000 in native apps
     syncFallbackUrl: '', // optional Tailscale IP/URL for away-from-home failover
     lastSyncSeq: 0,
     lastSyncAt: null,

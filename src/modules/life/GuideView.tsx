@@ -307,7 +307,7 @@ const FEATURE_DIRECTORY: FeatureDirectoryEntry[] = [
     view: 'settings',
     category: 'Sync & Apps',
     where: 'Top Bar Sync Pill · Settings → 3-Mode Sync',
-    summary: 'Enter your Primary LAN Server URL (e.g. http://192.168.88.31:3000) and optional Fallback Tailscale Server URL (e.g. http://100.x.y.z:3000) for automatic failover on Android and Windows apps, with built-in Connection Tester.',
+    summary: 'Enter your Primary LAN Server URL (e.g. http://planner.example:3000) and optional Fallback Tailscale Server URL (e.g. http://100.x.y.z:3000) for automatic failover on Android and Windows apps, with built-in Connection Tester.',
     keywords: 'sync docker tailscale server ip android windows app connect retry lan failover',
   },
   {

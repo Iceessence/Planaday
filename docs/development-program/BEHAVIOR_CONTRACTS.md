@@ -30,6 +30,7 @@ What each registered feature must keep doing, the tests that show it, and the co
 | `music.offline.plays` | `music.playback.offline` | behavior, native, offline, recovery | 2 | 18 | 1 | android, windows |
 | `music.transport.global` | `music.transport` | behavior | 1 | 5 | 1 | android, windows, web |
 | `network.windowsClassification` | `updates.networkRestriction` | behavior, native, recovery, validation | 10 | 52 | 4 | windows |
+| `notes.files.detach` | `notes.detachAttachment` | behavior, validation, offline, recovery, persistence | 2 | 15 | 1 | android, windows, web |
 | `settings.placement.ownContainer` | `settings.individualPlacement` | behavior, presentation, persistence | 2 | 10 | 1 | android, windows, web |
 | `sync.outbox.queued` | `sync.outbox` | behavior, offline, sync, recovery | 4 | 23 | 1 | android, windows, web |
 | `tasks.create.persists` | `tasks.create` | behavior, persistence, offline, sync, workflow | 2 | 11 | 2 | android, windows, web |
@@ -724,6 +725,31 @@ Planaday knows whether a Windows computer is on Wi-Fi, Ethernet or mobile broadb
 | `network.everyAnswerAsksAgain` | duplicate-side-effect | Every request starts another PowerShell. | `desktop/network.cjs` |
 | `network.timeoutNeverEnds` | swallow-failure | A hung query is left running. | `desktop/network.cjs` |
 | `network.unreadableAnswerGuessed` | swallow-failure | An answer in an unknown form is classified anyway. | `desktop/network.cjs` |
+
+## `notes.files.detach` — A file can be removed from one note and restored in place
+
+Protect shared files and newer edits during note recovery.
+
+- **Feature:** `notes.detachAttachment`; verifies `notes.detachAttachment#detach`, `notes.detachAttachment#restore`
+- **Preconditions:** A writable note has an attached file.
+- **Actions:** Remove the file in the editor, then Undo and Redo.
+- **Expected:** Only that note loses its reference. Undo restores the exact order. Redo refuses to overwrite intervening edits.
+- **Persisted:** note.attachmentBlobIds, undoStack, redoStack
+- **Failures:** An absent file, deleted note or inaccessible record leaves stored data alone.
+- **Offline:** Removal and history changes commit locally.
+- **Sync:** Changes queue as ordinary note edits.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** Known ordered file references and bytes in a fixture with two notes sharing a file.
+- **Implementation (never mocked by its tests):** `src/core/repository.ts`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/phase0.test.ts › Phase 0 — Kernel & UX Shell Verification Gate › preserves shared bytes and ordered references offline [contract:notes.files.detach:behavior,offline,persistence,recovery] | behavior, offline, persistence, recovery | 11 |
+| tests/phase0.test.ts › Phase 0 — Kernel & UX Shell Verification Gate › rejects stale and unrelated file requests without new history [contract:notes.files.detach:validation] | behavior, validation | 4 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `notes.detachAll` | remove-branch | Removing a file clears all references. | `src/core/repository.ts` |
 
 ## `settings.placement.ownContainer` — A setting placed in its own container stays there and writes the one stored value
 

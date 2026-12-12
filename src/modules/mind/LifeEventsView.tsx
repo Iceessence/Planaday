@@ -1,4 +1,4 @@
-import { useViewFormGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useRef, useState } from 'react';
 import { Cake, Edit3, Gift, Hourglass, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
@@ -163,7 +163,8 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
             style={{ padding: 12 }}
             onSubmit={guardForm('form-1', async (e) => {
               e.preventDefault();
-              if (!title.trim() || formInvalid('add')) return;
+              requireViewText(e.currentTarget, 'recordTitle', 'Enter an occasion.');
+              if (formInvalid('add')) return;
               if (!validMonthDay(month, day) || (birthYear !== null && (birthYear < 1 || birthYear > currentYear))) { pushToast('Enter a valid month, day and optional year.', { tone: 'warn' }); return; }
               await createRecord(
                 'life_event',
@@ -185,7 +186,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
             })}
           >
             <div className="dp-row">
-              <input className="dp-input" style={{ flex: 2 }} aria-label="Occasion" placeholder="Occasion (e.g., Maya's Birthday)" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <input className="dp-input" style={{ flex: 2 }} aria-label="Occasion" placeholder="Occasion (e.g., Maya's Birthday)" name="recordTitle" aria-required="true" value={title} onChange={(e) => setTitle(e.target.value)} />
               <SuggestInput suggestions={OCCASION_CATEGORIES} aria-label="Category" className="dp-input" style={{ width: 155 }} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Category (pick or type)…" />
               <IntegerInput className="dp-field-inline dp-field-xs" label="Month" min={1} max={12} value={month}
                 onCommit={(next) => { if (next !== null) setMonth(next); }} onValidityChange={markNum('add:month')} />
@@ -276,13 +277,13 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
             className="dp-row"
             onSubmit={guardForm('form-2', async (e) => {
               e.preventDefault();
-              if (!cdTitle.trim()) return;
+              requireViewText(e.currentTarget, 'cdTitle', 'Enter a countdown title.');
               await createRecord('countdown', cdTitle.trim(), { targetDate: cdDate });
               setCdTitle('');
               pushToast('Countdown created', { canUndo: true });
             })}
           >
-            <input className="dp-input" style={{ flex: 2 }} aria-label="Countdown title" placeholder="Standalone countdown title…" value={cdTitle} onChange={(e) => setCdTitle(e.target.value)} />
+            <input className="dp-input" style={{ flex: 2 }} aria-label="Countdown title" placeholder="Standalone countdown title…" name="cdTitle" aria-required="true" value={cdTitle} onChange={(e) => setCdTitle(e.target.value)} />
             <input type="date" aria-label="Countdown date" className="dp-input" style={{ width: 'auto' }} value={cdDate} onChange={(e) => setCdDate(e.target.value)} />
             <button type="submit" className="dp-btn dp-btn-primary">Add Countdown</button>
           </form>

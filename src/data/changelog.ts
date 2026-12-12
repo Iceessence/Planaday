@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.17',
+    date: '2026-12-12',
+    title: 'Safer Trash actions and clearer editing feedback',
+    highlights: ['Undo or redo an entire Calendar or Notes Trash selection in one step. In Pantry, one Undo restores a storage zone and its lots.'],
+    bugFixes: ['Live Kanban names the underlying task or chore and asks before moving it to Trash. Calculator results keep small nonzero values visible.'],
+    performanceAndSync: [],
+    mobileAndUx: ['Required create fields give feedback and retain entered values. Dark and System change the app palette. Recovery confirmations open inside Planaday.'],
+    storageAndData: ['Remove a file from a note with Undo. Other notes that reference the same file keep their attachment.'],
+    knownLimitations: ['PDF page preview requires a current runtime. Owner physical-device testing remains pending.'],
+  },
+  {
     version: '5.1.16',
     date: '2026-12-11',
     title: 'Alarm ringing limits and missed alarms',

@@ -32,7 +32,7 @@ import { computeLogicalDateIso, ensureTemporal, formatTimeDisplay } from './temp
 import { dueEventReminders } from './eventReminders';
 import { parseSettingsHash } from './settingsCategories';
 import { parseViewHash } from './phoneModeMatrix';
-import { computeGuardedTheme, THEME_PRESETS } from '../data/themes';
+import { computeGuardedTheme, relativeLuminance, THEME_PRESETS } from '../data/themes';
 import {
   batchApplyChanges,
   updateRecord,
@@ -418,7 +418,13 @@ export function applySettingsToDocument(settings: AppSettings, presentation?: Pr
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const preset = THEME_PRESETS.find((t) => t.id === settings.themePresetId);
-  const tokens = settings.customTokens ?? preset?.tokens ?? THEME_PRESETS[0].tokens;
+  const authoredTokens = settings.customTokens ?? preset?.tokens ?? THEME_PRESETS[0].tokens;
+  const prefersDark = settings.colorScheme === 'dark' || (
+    settings.colorScheme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches
+  );
+  const authoredDark = relativeLuminance(authoredTokens.paper) < 0.25;
+  const fallback = prefersDark ? THEME_PRESETS.find(theme => theme.id === 'midnight-studio')! : THEME_PRESETS[0];
+  const tokens = authoredDark === Boolean(prefersDark) ? authoredTokens : fallback.tokens;
   const minRatio = settings.contrastLevel === 'AAA' ? 7.0 : 4.5;
   const computed = computeGuardedTheme(tokens, minRatio);
 
@@ -455,6 +461,7 @@ export function applySettingsToDocument(settings: AppSettings, presentation?: Pr
   const layoutMode = presentationModeDefinition(mode).layout === 'mobile' ? 'portrait' : settings.mobileLayoutMode ?? 'adaptive';
   root.dataset.mobileLayout = layoutMode;
   root.dataset.colorScheme = settings.colorScheme;
+  root.dataset.palette = computed.isDark ? 'dark' : 'light';
   root.dataset.fontPairing = settings.fontPairing;
   root.dataset.density = settings.density;
   root.dataset.paperGrain = String(settings.paperGrain);
@@ -755,6 +762,16 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const documentSettingsKey = JSON.stringify([presentationMode, settings.themePresetId, settings.customTokens, settings.contrastLevel, settings.uiScalePct, settings.fontSizePx, settings.lineHeight, settings.cardRadius, settings.mobileLayoutMode, settings.colorScheme, settings.fontPairing, settings.density, settings.paperGrain, settings.bookSpineShadow, settings.binderTabs, settings.reducedMotion, settings.rtl, settings.plannerTitle]);
   useEffect(() => {
     applySettingsToDocument(settings, presentationMode);
+    if (settings.colorScheme !== 'system') return;
+    const preference = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!preference) return;
+    const update = () => applySettingsToDocument(settings, presentationMode);
+    if (preference.addEventListener) {
+      preference.addEventListener('change', update);
+      return () => preference.removeEventListener('change', update);
+    }
+    preference.addListener(update);
+    return () => preference.removeListener(update);
     // All document-affecting fields are represented in the signature above.
   }, [documentSettingsKey]);
 
@@ -1397,12 +1414,14 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const undo = useCallback(async () => {
     const res = await performUndo();
     if (res.ok) pushToast(`Undid: ${res.label}`);
+    else if (res.changed) pushToast('Could not undo this action because an affected item changed or is unavailable.', { tone: 'warn' });
     else pushToast('Nothing to undo');
   }, [pushToast]);
 
   const redo = useCallback(async () => {
     const res = await performRedo();
     if (res.ok) pushToast(`Redid: ${res.label}`);
+    else if (res.changed) pushToast('Could not redo this action because an affected item changed or is unavailable.', { tone: 'warn' });
     else pushToast('Nothing to redo');
   }, [pushToast]);
 

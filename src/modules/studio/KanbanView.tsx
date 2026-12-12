@@ -1,6 +1,7 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { ConfirmSheet } from '../../components/Common/Mobile';
 import {
   ArrowLeft,
   ArrowRight,
@@ -46,6 +47,10 @@ const LIVE_TASK_COLS: KanbanColumn[] = [
   { id: 'done', title: 'Completed', color: '#4f7a65', wipLimit: null },
 ];
 
+function cardKind(record: LifeRecord): 'task' | 'chore' | 'card' {
+  return record.type === 'task' || record.type === 'chore' ? record.type : 'card';
+}
+
 export const KanbanView: React.FC = () => {
   const { records, pushToast } = useApp();
   
@@ -65,10 +70,11 @@ export const KanbanView: React.FC = () => {
   );
 
   // 'live_tasks' shows real Planaday Tasks & Chores in-place with ZERO duplication (§33.3)!
-  const [activeBoardId, setActiveBoardId] = useState<string>('live_tasks');
+  const [selectedBoardId, setActiveBoardId] = useState<string>('live_tasks');
   const [viewMode, setViewMode] = useState<'kanban' | 'list' | 'table'>('kanban');
   const [newBoardName, setNewBoardName] = useState('');
   const [newColName, setNewColName] = useState('');
+  const newCardTitleRef = React.useRef<HTMLInputElement>(null);
   const [newCardTitle, setNewCardTitle] = useState('');
   const [newCardCol, setNewCardCol] = useState('');
   const [liveWipEnabled, setLiveWipEnabled] = useState(false);
@@ -76,11 +82,11 @@ export const KanbanView: React.FC = () => {
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [subtaskText, setSubtaskText] = useState('');
   const [commentText, setCommentText] = useState('');
+  const [trashTarget, setTrashTarget] = useState<LifeRecord | null>(null);
 
+  const activeBoard = customBoards.find(board => board.id === selectedBoardId) ?? null;
+  const activeBoardId = activeBoard?.id ?? 'live_tasks';
   const isLiveMode = activeBoardId === 'live_tasks';
-  const activeBoard: LifeRecord | null = isLiveMode
-    ? null
-    : customBoards.find((b) => b.id === activeBoardId) ?? null;
   const boardPayload = activeBoard?.payload as KanbanBoardPayload | undefined;
   const columns: KanbanColumn[] = isLiveMode ? LIVE_TASK_COLS : boardPayload?.columns ?? [];
   const wipEnabled = isLiveMode ? liveWipEnabled : Boolean(boardPayload?.wipEnabled);
@@ -148,7 +154,11 @@ export const KanbanView: React.FC = () => {
 
   const handleAddCard = async () => {
     const title = newCardTitle.trim();
-    if (!title) return;
+    if (!title) {
+      newCardTitleRef.current?.focus();
+      pushToast('Enter a card title.', { tone: 'warn' });
+      return;
+    }
     const colId = newCardCol || columns[0]?.id || 'backlog';
     if (isLiveMode) {
       await createRecord('task', title, { kanbanStage: colId }, { status: colId === 'done' ? 'done' : 'active' });
@@ -165,8 +175,28 @@ export const KanbanView: React.FC = () => {
     pushToast(`Added "${title}"`, { tone: 'ok' });
   };
 
+  const trashCard = (record: LifeRecord) => guardAction(`trash-${record.id}`, async () => {
+    const { trashed } = await softDeleteRecord(record.id);
+    if (!trashed) throw new Error('This item is no longer available to move to Trash.');
+    pushToast(`Moved "${trashed.title}" to Trash`, { canUndo: true });
+  })();
+
+  const cardTrashButton = (record: LifeRecord, compact = false) => {
+    const kind = cardKind(record);
+    const label = `Move ${kind} to Trash`;
+    return <button aria-label={label} title={label} type="button" className="dp-btn"
+      style={compact ? { padding: '1px 4px', flexShrink: 0 } : undefined}
+      onClick={() => kind === 'card' ? void trashCard(record) : setTrashTarget(record)}>
+      <Trash2 size={compact ? 11 : 12} />
+    </button>;
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+      {trashTarget && <ConfirmSheet open title={`Move ${cardKind(trashTarget)} to Trash?`}
+        message={`"${trashTarget.title}" will leave both this board and ${cardKind(trashTarget) === 'chore' ? 'Chores' : 'Tasks'}. You can restore it from Trash.`}
+        confirmLabel={`Move ${cardKind(trashTarget)} to Trash`} onCancel={() => setTrashTarget(null)}
+        onConfirm={() => { setTrashTarget(null); void trashCard(trashTarget); }} />}
       <div className="dp-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
         <div>
           <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
@@ -205,13 +235,14 @@ export const KanbanView: React.FC = () => {
             <Plus size={14} /> New Board
           </button>
           {!isLiveMode && activeBoard && (
-            <button aria-label="Delete board" title="Delete board"
+            <button aria-label="Move board to Trash" title="Move board to Trash"
               type="button"
               className="dp-btn"
               onClick={guardAction('action-2', async () => {
-                await softDeleteRecord(activeBoard.id);
+                const { trashed } = await softDeleteRecord(activeBoard.id);
+                if (!trashed) throw new Error('This board is no longer available to move to Trash.');
                 setActiveBoardId('live_tasks');
-                pushToast('Moved board to Trash', { tone: 'info' });
+                pushToast('Moved board to Trash', { canUndo: true });
               })}
             >
               <Trash2 size={14} />
@@ -226,7 +257,7 @@ export const KanbanView: React.FC = () => {
           <input data-action="kanban.createCard"
             className="dp-input"
             placeholder={isLiveMode ? 'Add live Planaday task...' : 'Add card title...'}
-            value={newCardTitle}
+            ref={newCardTitleRef} aria-required="true" value={newCardTitle}
             onChange={(e) => setNewCardTitle(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void handleAddCard()}
             style={{ flex: 1, minWidth: 180 }}
@@ -375,13 +406,11 @@ export const KanbanView: React.FC = () => {
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 4 }}>
-                          {/* 2.4.1A5: a long title wraps inside its card instead of pushing Delete under the next column. */}
+                          {/* 2.4.1A5: a long title wraps inside its card without overlapping the next column. */}
                           <strong style={{ fontSize: '0.85rem', cursor: 'pointer', minWidth: 0, overflowWrap: 'anywhere' }} onClick={() => setExpandedCardId(isOpen ? null : it.rec.id)}>
                             {it.rec.title}
                           </strong>
-                          <button aria-label="Delete card" title="Delete card" type="button" className="dp-btn" style={{ padding: '1px 4px', flexShrink: 0 }} onClick={() => void softDeleteRecord(it.rec.id)}>
-                            <Trash2 size={11} />
-                          </button>
+                          {cardTrashButton(it.rec, true)}
                         </div>
                         <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', fontSize: '0.71rem' }}>
                           {it.rec.type === 'chore' && <span className="dp-badge">Chore</span>}
@@ -564,7 +593,7 @@ export const KanbanView: React.FC = () => {
                         <select className="dp-select" value={it.columnId} onChange={(e) => void moveRecordToColumn(it.rec.id, e.target.value)}>
                           {columns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
                         </select>
-                        <button aria-label="Delete card" title="Delete card" type="button" className="dp-btn" onClick={() => void softDeleteRecord(it.rec.id)}><Trash2 size={12} /></button>
+                        {cardTrashButton(it.rec)}
                       </div>
                     </div>
                   ))
@@ -600,7 +629,7 @@ export const KanbanView: React.FC = () => {
                   <td style={{ padding: 6, borderBottom: '1px solid var(--dp-border)' }}>{it.priority}</td>
                   <td style={{ padding: 6, borderBottom: '1px solid var(--dp-border)' }}>{it.dueDate || '—'}</td>
                   <td style={{ padding: 6, borderBottom: '1px solid var(--dp-border)' }}>
-                    <button aria-label="Delete card" title="Delete card" type="button" className="dp-btn" onClick={() => void softDeleteRecord(it.rec.id)}><Trash2 size={12} /></button>
+                    {cardTrashButton(it.rec)}
                   </td>
                 </tr>
               ))}

@@ -52,7 +52,7 @@ Registered actions, settings and widgets that no feature claims yet: 45 actions,
 | learning | 2.4.5 (5.1.23) | — | — | `learning.createCard` | — | — |
 | meals | 2.4.3 (5.1.21) | — | — | `meals.log` | — | `meals` |
 | music | 2.4.4 (5.1.22) | `music.playback.offline`, `music.transport` | `music.offline.plays`, `music.transport.global` | `music.search` | — | — |
-| notes | 2.4.5 (5.1.23) | — | — | `notes.create` | `notes.editor.defaultView`, `notes.editor.font`, `notes.editor.fontSize`, `notes.editor.timestamp`, `notes.editor.width`, `notes.editor.wordStats` | — |
+| notes | 2.4.5 (5.1.23) | `notes.detachAttachment` | `notes.files.detach` | `notes.create` | `notes.editor.defaultView`, `notes.editor.font`, `notes.editor.fontSize`, `notes.editor.timestamp`, `notes.editor.width`, `notes.editor.wordStats` | — |
 | pantry | 2.4.3 (5.1.21) | — | — | `pantry.add` | — | `pantry_alerts` |
 | people | 2.4.3 (5.1.21) | — | — | `people.create` | — | — |
 | presentations | 2.4.8 (5.1.26) | — | — | `presentations.create` | — | — |

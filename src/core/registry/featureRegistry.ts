@@ -244,6 +244,58 @@ const futurePresentations = {
 
 export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
   {
+    id: 'notes.detachAttachment',
+    title: 'Remove a file from a note',
+    summary: 'Remove one attachment from the open note and use Undo to restore its place.',
+    owner: 'notes', introduced: '5.1.17', lastModified: '5.1.17', revision: 1, status: 'implemented',
+    classification: ['record_editing', 'secondary_action'],
+    capabilities: [
+      { key: 'detach', text: 'Remove just the selected file reference, keeping other notes and shared bytes intact.' },
+      { key: 'restore', text: 'Undo restores the original order and Redo respects newer edits.' },
+    ],
+    records: [{ type: 'note', fields: ['attachmentBlobIds'] }], views: ['notes'],
+    platforms: { android: 'full', windows: 'full', web: 'full' },
+    presentations: {
+      simple: { kind: 'nested_destination', where: 'Notes → open note → Remove attachment.', condition: 'Notes must be enabled.' },
+      advanced: { kind: 'nested_destination', where: 'Notes → open note → Remove attachment.' },
+      phone: { kind: 'nested_destination', where: 'Notes → open note → Remove attachment.' },
+      game_menu: { kind: 'nested_destination', where: 'Notes tile → open note → Remove attachment.' },
+      computer: { kind: 'nested_destination', where: 'Notes → open note → Remove attachment.' },
+      ...futurePresentations,
+    },
+    integrationReview: {
+      reviewedIn: '5.1.17',
+      inspected: {
+        module: 'Notes editor', presentations: 'All five presentations use the attachment list in the note editor.',
+        contracts: ['design.notes'], workflows: 'Attach, remove a file, Undo and Redo.',
+        controls: 'File preview, remove button, feedback and Undo.', settings: 'No additional preferences.',
+        navigation: 'The note stays open.', responsive: 'File controls wrap with previews.',
+        screenshots: 'Notes design references cover the surrounding editor. File controls depend on content.',
+        customization: 'Existing editor placements remain available.', permissions: 'Only writable notes can change.',
+        platforms: 'The shared editor and local repository serve Android, Windows and the web.',
+      },
+      alternatives: [
+        { option: 'Action beside each file', chosen: true, reason: 'The affected attachment stays visible.' },
+        { option: 'Global remove command', chosen: false, reason: 'A global command needs a separate selection step.' },
+      ],
+      plans: Object.fromEntries(LIVE_PRESENTATIONS.map(mode => [mode, {
+        location: 'Notes editor beside each file.', reason: 'The action belongs to one attachment.', defaultVisibility: 'contextual',
+        configurable: 'Follows the editor placement.', alternatives: 'Undo also works through the global history control.',
+        recordContext: 'Open note and selected file.', interaction: 'Activate the named button, then Undo if needed.',
+        responsive: 'The attachment list wraps.', navigation: 'Keep the editor open.', permissions: 'Requires a writable note.',
+        effectOnControls: 'File previews and attachment creation remain available.', effectOnWorkflows: 'Sketches and voice memos remain separate.',
+        documentation: 'Notes file recovery guidance.', verification: 'Shared file, persistence, stale edit and Undo tests.',
+      }])) as IntegrationReview['plans'],
+      material: false, ownerReview: { required: false, status: 'not_required', note: 'A contextual action in the existing file list.' },
+    },
+    offline: 'full', sync: 'synced', visibility: 'optional',
+    accessibility: [{ key: 'removeButton', text: 'Each file has a keyboard accessible removal button with an accessible name.' }],
+    verification: { tests: ['tests/phase0.test.ts'], audits: ['audit:notes'], physical: 'pending' },
+    migration: ['Uses the existing attachment list and history format. Earlier history entries remain readable.'],
+    docs: ['docs/development-program/NOTE_ATTACHMENTS.md'],
+    sources: ['src/core/repository.ts', 'src/modules/mind/NotesView.tsx'],
+  },
+  {
     id: 'chores.recurrence.calendarUnits',
     title: 'Chores repeat in calendar units',
     summary: 'A chore repeats every N days, weeks, months or years, counted on the calendar.',

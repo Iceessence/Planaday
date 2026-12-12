@@ -78,7 +78,7 @@ function planadayMutantPlugin(): Plugin | null {
 export default defineConfig({
   plugins: [react(), planadayOfflineManifestPlugin(), planadayMutantPlugin()],
   build: {
-    // CONT-005: Downlevel optional chaining (?.) & nullish coalescing (??) so Android 10 WebView 74 boots cleanly!
+    // CONT-005: Keep the shell's syntax downlevel. PDF.js preview has separate runtime requirements.
     target: ['chrome74', 'firefox78', 'safari13.1', 'es2019'],
     outDir: 'dist',
     sourcemap: false,
@@ -87,7 +87,8 @@ export default defineConfig({
         manualChunks(id) {
           const norm = id.replace(/\\/g, '/');
           if (norm.includes('/node_modules/')) {
-            if (norm.includes('/pdf-lib/') || norm.includes('/pdfjs-dist/')) return 'pdfEngine';
+            if (norm.includes('/pdf-lib/')) return 'pdfEngine';
+            if (norm.includes('/pdfjs-dist/')) return 'pdfRenderer';
             if (norm.includes('/tesseract.js/')) return 'ocrEngine';
             if (norm.includes('/fflate/')) return 'archive';
             if (

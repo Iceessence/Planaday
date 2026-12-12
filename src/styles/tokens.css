@@ -226,6 +226,25 @@ textarea {
   background-size: 20px 20px;
 }
 
+:root[data-palette='dark'] {
+  --dp-danger: color-mix(in srgb, #b5453a 45%, var(--dp-ink));
+}
+
+:root[data-palette='dark'] .dp-paper-sheet[data-paper='warm-cream'] {
+  background-image: none;
+}
+
+:root[data-palette='dark'] .dp-paper-sheet[data-paper='kraft'],
+:root[data-palette='light'] .dp-paper-sheet[data-paper='charcoal-dot'] {
+  background-color: var(--dp-paper);
+  color: var(--dp-ink);
+  border-color: var(--dp-border);
+}
+
+:root[data-presentation='phone'] .dp-week-grid button.dp-pill {
+  min-height: 44px;
+}
+
 .dp-paper-sheet[data-paper='dot-grid-5mm'] {
   background-image: radial-gradient(circle, var(--dp-dot-color) 1.15px, transparent 1.15px);
   background-size: 20px 20px;

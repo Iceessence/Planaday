@@ -991,7 +991,7 @@ export const ConnectionManagerPanel: React.FC = () => {
                       setNewUrlError(err instanceof Error ? err.message : 'Invalid endpoint URL.');
                     }
                   }}
-                  placeholder="http://192.0.2.10:3000 or https://host.example.ts.net"
+                  placeholder="http://planner.example:3000 or https://remote.example"
                 />
                 <span id={`${baseId}-ep-url-help`} className="dp-muted" style={{ fontSize: '0.75rem' }}>
                   {detectedNewType

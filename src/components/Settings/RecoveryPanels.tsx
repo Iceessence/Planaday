@@ -5,6 +5,7 @@
 // Nothing here deletes data silently: every action keeps what it replaces in History first.
 import React, { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useActionConfirmation } from '../Common/ActionConfirmation';
 import { useApp } from '../../core/AppContext';
 import { db } from '../../core/db';
 import {
@@ -32,13 +33,18 @@ const choiceLabel: Record<'original' | 'disabled', string> = {
 
 function AlarmRecoveryRow({ item }: { item: AlarmRecoveryItem }) {
   const { triggerSyncNow, pushToast, settings } = useApp();
+  const askToConfirm = useActionConfirmation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmServer, setConfirmServer] = useState(false);
   const usesServer = settings.operatingMode === 'docker-sync';
 
   const decide = async (choice: AlarmRecoveryChoice) => {
-    if (choice === 'discard' && !window.confirm('Discard this restored alarm change? The alarm on this device stays as it is now, switched off. Nothing is sent to your other devices.')) return;
+    if (choice === 'discard' && !await askToConfirm({
+      title: 'Discard restored alarm change?',
+      message: 'The alarm on this device stays switched off. This change will be removed from the sync queue.',
+      confirmLabel: 'Discard change',
+    })) return;
     setBusy(true);
     setError('');
     try {
@@ -137,6 +143,7 @@ export const AlarmRecoveryPanel: React.FC = () => {
 /** Settings → 3-Mode Sync & Storage: damaged items, held queued changes and damaged copies received from sync. */
 export const RecordRepairPanel: React.FC = () => {
   const { recordsNeedingRepair, logicalToday, pushToast } = useApp();
+  const askToConfirm = useActionConfirmation();
   const heldOps = useLiveQuery(async () => (await db.outbox.toArray())
     .filter(op => !op.alarmRecovery)
     .map(op => ({ op, issue: pendingOperationIssue(op) }))
@@ -147,8 +154,8 @@ export const RecordRepairPanel: React.FC = () => {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
-  const run = async (key: string, action: () => Promise<unknown>, done: string, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) return;
+  const run = async (key: string, action: () => Promise<unknown>, done: string, confirmation?: Parameters<typeof askToConfirm>[0]) => {
+    if (confirmation && !await askToConfirm(confirmation)) return;
     setBusy(key);
     setError('');
     try {
@@ -196,7 +203,8 @@ export const RecordRepairPanel: React.FC = () => {
                     </button>
                     <button type="button" className="dp-btn dp-btn-sm" disabled={Boolean(busy)}
                       onClick={() => void run(key, () => moveDamagedRecordToTrash(summary.id, logicalToday), 'Moved to Trash. The damaged original is kept in History.',
-                        'Move this damaged item to Trash? You can restore it from Trash, and the damaged original is kept in History.')}>
+                        { title: 'Move damaged item to Trash?', confirmLabel: 'Move to Trash',
+                          message: 'You can restore this item from Trash. Its damaged original is kept in History.' })}>
                       Move to Trash
                     </button>
                   </div>
@@ -224,7 +232,8 @@ export const RecordRepairPanel: React.FC = () => {
                   </button>
                   <button type="button" className="dp-btn dp-btn-sm" disabled={Boolean(busy)}
                     onClick={() => void run(String(op.opId), () => resolveHeldOperation(op.opId, 'discard'), 'Held change removed from the queue and kept in History.',
-                      'Remove this held change from the sync queue? It is kept in History and nothing else changes.')}>
+                      { title: 'Discard held sync change?', confirmLabel: 'Discard held change',
+                        message: 'The change will be removed from the sync queue and kept in History.' })}>
                     Discard held change
                   </button>
                 </div>

@@ -1,4 +1,4 @@
-import { useViewFormGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Edit3, Flame, Info, ListOrdered, Music2, Plane, Play, Plus, Search, SlidersHorizontal, Target, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
@@ -215,7 +215,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
       className="dp-row"
       onSubmit={guardForm('form-1', async (e) => {
         e.preventDefault();
-        if (!goalTitle.trim()) return;
+        requireViewText(e.currentTarget, 'goalTitle', 'Enter a goal title.');
         await createRecord<GoalPayload>('goal', goalTitle.trim(), {
           targetDate: goalTarget,
           milestones: [],
@@ -225,7 +225,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
         pushToast('Goal created', { canUndo: true });
       })}
     >
-      <input aria-label="Goal title" enterKeyHint="done" className="dp-input" style={{ flex: 2 }} placeholder="New outcome goal…" value={goalTitle} onChange={(e) => setGoalTitle(e.target.value)} />
+      <input aria-label="Goal title" enterKeyHint="done" className="dp-input" style={{ flex: 2 }} placeholder="New outcome goal…" name="goalTitle" aria-required="true" value={goalTitle} onChange={(e) => setGoalTitle(e.target.value)} />
       <input aria-label="Target date" type="date" className="dp-input" style={{ width: 'auto' }} value={goalTarget} onChange={(e) => setGoalTarget(e.target.value)} />
       {!isPhone && (
       <button type="submit" className="dp-btn dp-btn-primary">
@@ -295,7 +295,8 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
       className="dp-stack"
       onSubmit={guardForm('form-2', async (e) => {
         e.preventDefault();
-        if (!habitTitle.trim() || habitAddBlocked) return;
+        requireViewText(e.currentTarget, 'habit-name', 'Enter a habit name.');
+        if (habitAddBlocked) return;
         await createRecord<HabitPayload>('habit', habitTitle.trim(), {
           scheduleType: habitSchedule,
           weeklyTarget: habitSchedule === 'weekly_target' ? Math.max(1, Math.min(7, habitWeeklyTarget)) : 5,
@@ -310,7 +311,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
       })}
     >
       <div className="dp-row">
-        <input aria-label="Habit name" enterKeyHint="done" className="dp-input" style={{ flex: 2 }} placeholder="New gentle habit…" value={habitTitle} onChange={(e) => setHabitTitle(e.target.value)} />
+        <input name="habit-name" aria-required="true" aria-label="Habit name" enterKeyHint="done" className="dp-input" style={{ flex: 2 }} placeholder="New gentle habit…" value={habitTitle} onChange={(e) => setHabitTitle(e.target.value)} />
         <select aria-label="Schedule" className="dp-select" style={{ width: 'auto' }} value={habitSchedule} onChange={(e) => setHabitSchedule(e.target.value as HabitPayload['scheduleType'])}>
           <option value="daily">Daily</option>
           <option value="weekly_target">Weekly Target (1–7)</option>

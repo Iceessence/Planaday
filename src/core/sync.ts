@@ -497,7 +497,7 @@ export async function testServerConnection(
         ok: false,
         normalizedUrl,
         latencyMs: Date.now() - started,
-        error: `Server responded with HTTP ${res.status}. Make sure port :3000 is included (e.g., http://192.168.88.31:3000).`,
+        error: `Server responded with HTTP ${res.status}. Include the configured server port (e.g., http://planner.example:3000).`,
       };
     }
     if (contentType && !contentType.includes('json')) {
@@ -553,7 +553,7 @@ export async function testServerConnection(
       latencyMs: Date.now() - started,
       error:
         err instanceof Error && err.name === 'TimeoutError'
-          ? 'Connection timed out — if away from home Wi-Fi, use your Docker host Tailscale IP (http://100.x.y.z:3000).'
+          ? 'Connection timed out — if away from home Wi-Fi, use your Docker host Tailscale URL (http://100.x.y.z:3000).'
           : `Could not reach ${normalizedUrl || 'same-origin server'} — verify Docker is running and use http://LAN_IP:3000 or Tailscale http://100.x.y.z:3000.`,
     };
   } finally {
@@ -1637,7 +1637,7 @@ async function syncAgainstBase(
   }
   const pullCt = pullRes.headers?.get?.('content-type') ?? 'application/json';
   if (pullCt && !pullCt.includes('json')) {
-    throw new Error('Server returned HTML instead of Sync API JSON — enter your Docker URL (e.g. http://192.168.88.31:3000)');
+    throw new Error('Server returned HTML instead of Sync API JSON — enter your Docker URL (e.g. http://planner.example:3000)');
   }
   let pullJson = await readSyncPull(pullRes);
 
@@ -2116,7 +2116,7 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
       serverReachable: false,
       queueBytesEstimate,
       compactedOpsTotal: totalCompactedOps,
-      errorMessage: 'Enter your Docker LAN URL (http://192.168.88.31:3000) or Tailscale IP (http://100.x.y.z:3000) in Settings → Sync & Storage.',
+      errorMessage: 'Enter your Docker LAN URL (http://planner.example:3000) or Tailscale URL (http://100.x.y.z:3000) in Settings → Sync & Storage.',
     });
     return currentState;
   }

@@ -1,4 +1,4 @@
-import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { BarChart3, Bot, Download, Layers, LayoutDashboard, Play, Plus, Sparkles, Trash2, Zap } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
@@ -124,14 +124,14 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
           className="dp-row"
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
-            if (!spaceTitle.trim()) return;
+            requireViewText(e.currentTarget, 'spaceTitle', 'Enter a space name.');
             await createRecord('custom_space', spaceTitle.trim(), { scope: spaceScope, notes: '', checklist: [] });
             setSpaceTitle('');
             setSpaceAddOpen(false);
             pushToast('Created Custom Space');
           })}
         >
-          <input aria-label="Space name" enterKeyHint="done" className="dp-input" style={{ flex: 2 }} placeholder="Space name (e.g., Q4 Garden Plan)" value={spaceTitle} onChange={(e) => setSpaceTitle(e.target.value)} />
+          <input aria-label="Space name" enterKeyHint="done" className="dp-input" style={{ flex: 2 }} placeholder="Space name (e.g., Q4 Garden Plan)" name="spaceTitle" aria-required="true" value={spaceTitle} onChange={(e) => setSpaceTitle(e.target.value)} />
           <select aria-label="Scope" className="dp-select" style={{ width: 'auto' }} value={spaceScope} onChange={(e) => setSpaceScope(e.target.value as typeof spaceScope)}>
             {(['Day', 'Week', 'Month', 'Year', 'Ongoing', 'All Views'] as const).map((s) => <option key={s} value={s}>{s}</option>)}
           </select>

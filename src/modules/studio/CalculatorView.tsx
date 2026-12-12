@@ -193,7 +193,8 @@ export const CalculatorView: React.FC = () => {
       });
       if (!Number.isFinite(val)) return { ok: false as const, text: 'NaN / Infinity', value: NaN };
       const rounded = Number(val.toFixed(precision));
-      return { ok: true as const, text: String(rounded), value: val };
+      const text = rounded === 0 && val !== 0 ? val.toExponential() : String(rounded);
+      return { ok: true as const, text, value: val };
     } catch (err) {
       return { ok: false as const, text: err instanceof Error ? err.message : 'Syntax error', value: NaN };
     }

@@ -408,11 +408,11 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({ onOpenNavigation, nav
           <label className="dp-stack" style={{ gap: 4 }}>
             <strong style={{ fontSize: '0.86rem' }}>1. Primary Server URL (Home Wi-Fi / LAN)</strong>
             <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
-              Include the port if your server uses a non-default port — e.g. <code>http://192.168.88.31:3000</code>
+              Include the port if your server uses a non-default port — e.g. <code>http://planner.example:3000</code>
             </span>
             <input
               className="dp-input"
-              placeholder="http://192.168.88.31:3000"
+              placeholder="http://planner.example:3000"
               disabled={testing}
               inputMode="url" autoCapitalize="none" spellCheck={false}
               value={primaryInput}
@@ -423,7 +423,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({ onOpenNavigation, nav
           <label className="dp-stack" style={{ gap: 4 }}>
             <strong style={{ fontSize: '0.86rem' }}>2. Fallback Server URL (Tailscale IP / Remote)</strong>
             <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
-              Used automatically when away from home! Use your Docker host&apos;s Tailscale IP: <code>http://100.x.y.z:3000</code> or MagicDNS <code>http://servername:3000</code>
+              Used automatically when away from home! Use your Docker host&apos;s Tailscale URL: <code>http://100.x.y.z:3000</code> or MagicDNS <code>http://servername:3000</code>
             </span>
             <input
               className="dp-input"

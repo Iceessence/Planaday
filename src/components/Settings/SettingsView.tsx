@@ -23,6 +23,7 @@ import {
 import { IntegerInput, SearchInput } from '../Common/Fields';
 import { SafeInput } from '../Common/SafeTextEditor';
 import { ListRow, StateMessage } from '../Common/Mobile';
+import { useActionConfirmation } from '../Common/ActionConfirmation';
 import { useBackHandler } from '../../core/backNavigation';
 import {
   SETTINGS_CATEGORIES,
@@ -39,6 +40,7 @@ import {
 import { useApp, useSyncState } from '../../core/AppContext';
 import {
   computeGuardedTheme,
+  relativeLuminance,
   parseThemePack,
   serializeThemePack,
   THEME_PRESETS,
@@ -215,6 +217,7 @@ export interface SettingsViewProps {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
+  const askToConfirm = useActionConfirmation();
   const syncState = useSyncState();
   const {
     settings,
@@ -675,9 +678,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
   };
 
   const updateToken = (key: keyof ThemeTokens, value: string) => {
-    void patchSettings({
-      customTokens: { ...settings.customTokens, [key]: value },
-    });
+    const customTokens = { ...settings.customTokens, [key]: value };
+    void patchSettings({ customTokens, colorScheme: relativeLuminance(customTokens.paper) < 0.25 ? 'dark' : 'light' });
   };
 
   // Settings-only import. Full restores go through RestorePanel (preview, categories, report, undo).
@@ -697,6 +699,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
       const pack = parseThemePack(txt);
       await patchSettings({
         customTokens: pack.tokens,
+        colorScheme: relativeLuminance(pack.tokens.paper) < 0.25 ? 'dark' : 'light',
         paperMaterial: pack.paper ?? settings.paperMaterial,
       });
       pushToast(`Applied theme pack "${pack.name}"`);
@@ -2895,7 +2898,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
             </div>
             <p className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
               For the <strong>Android APK</strong> or <strong>Windows Desktop App</strong>, enter your Docker server&apos;s LAN IP below
-              (e.g. <code>http://192.168.88.31:3000</code>) and optionally its <strong>Tailscale IP</strong> (e.g. <code>http://100.x.y.z:3000</code>) as a fallback so it syncs seamlessly both at home and away!
+              (e.g. <code>http://planner.example:3000</code>) and optionally its <strong>Tailscale URL</strong> (e.g. <code>http://100.x.y.z:3000</code>) as a fallback so it syncs seamlessly both at home and away!
             </p>
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted">
@@ -2903,7 +2906,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
               </span>
               <input
                 className="dp-input"
-                placeholder="http://192.168.88.31:3000"
+                placeholder="http://planner.example:3000"
                 disabled={syncTesting || authBusy} inputMode="url" autoCapitalize="none" spellCheck={false}
                 value={syncPrimaryDraft}
                 onChange={(e) => setSyncPrimaryDraft(e.target.value)}
@@ -2915,7 +2918,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
               </span>
               <input
                 className="dp-input"
-                placeholder="http://100.x.y.z:3000 or https://your-host.ts.net"
+                placeholder="http://100.x.y.z:3000 or https://remote.example"
                 disabled={syncTesting || authBusy} inputMode="url" autoCapitalize="none" spellCheck={false}
                 value={syncFallbackDraft}
                 onChange={(e) => setSyncFallbackDraft(e.target.value)}
@@ -2974,8 +2977,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
                     const savedAddressesChanged = patch.syncServerUrl !== settings.syncServerUrl ||
                       JSON.stringify(patch.syncFallbackUrl) !== JSON.stringify(settings.syncFallbackUrl) ||
                       JSON.stringify(patch.syncFallbackEndpoints ?? settings.syncFallbackEndpoints) !== JSON.stringify(settings.syncFallbackEndpoints);
-                    if (settings.syncAuthToken && savedAddressesChanged &&
-                        !window.confirm('Only approve addresses you control. Planaday will use your saved sign-in with these manually approved addresses. Prefer HTTPS, especially away from your trusted LAN. Approve these addresses?')) return;
+                    if (settings.syncAuthToken && savedAddressesChanged && !await askToConfirm({
+                      title: 'Approve these server addresses?',
+                      message: 'Planaday will use your saved sign-in with these manually approved addresses. Only approve addresses you control. Prefer HTTPS, especially away from your trusted LAN.',
+                      confirmLabel: 'Approve addresses',
+                    })) return;
                     await patchSettings(patch);
                     setSyncTestOutput([...checks.map(formatServerTestResult), 'Addresses saved. Unavailable endpoints will be checked again before use.'].join('\n'));
                     if (patch.syncAuthToken === '' && settings.syncAuthToken) pushToast('Primary server changed. Pair this device again if required.');

@@ -1,4 +1,4 @@
-import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { IntegerInput, SuggestInput } from '../../components/Common/Fields';
 import { BookOpen, Compass, Film, Play, Plus, Trash2 } from 'lucide-react';
@@ -195,7 +195,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
           className="dp-row"
           onSubmit={guardForm('form-2', async (e) => {
             e.preventDefault();
-            if (!mediaTitle.trim()) return;
+            requireViewText(e.currentTarget, 'media-title', 'Enter a media title.');
             await createRecord('media_item', mediaTitle.trim(), {
               kind: mediaKind,
               shelfStatus: mediaStatus,
@@ -206,7 +206,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
             pushToast('Added to Media Shelf');
           })}
         >
-          <input className="dp-input" style={{ flex: 2 }} placeholder="Title…" value={mediaTitle} onChange={(e) => setMediaTitle(e.target.value)} />
+          <input name="media-title" aria-label="Media title" aria-required="true" className="dp-input" style={{ flex: 2 }} placeholder="Title…" value={mediaTitle} onChange={(e) => setMediaTitle(e.target.value)} />
           <SuggestInput suggestions={['Book', 'Audiobook', 'Podcast', 'Film', 'TV Show', 'Game', 'Course', 'Article']} aria-label="Media type" className="dp-input" style={{ width: 130 }} value={mediaKind} onChange={(e) => setMediaKind(e.target.value)} placeholder="Type (pick or type)…" />
           <select aria-label="Shelf status" className="dp-select" style={{ width: 'auto' }} value={mediaStatus} onChange={(e) => setMediaStatus(e.target.value as typeof mediaStatus)}>
             {(['Want to Start', 'In Progress', 'Completed', 'Paused'] as const).map((s) => <option key={s} value={s}>{s}</option>)}
@@ -284,7 +284,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
           className="dp-row"
           onSubmit={guardForm('form-3', async (e) => {
             e.preventDefault();
-            if (!hobbyTitle.trim()) return;
+            requireViewText(e.currentTarget, 'hobby-title', 'Enter a hobby project name.');
             await createRecord('hobby_project', hobbyTitle.trim(), {
               supplies: hobbySupplies.split(',').map((s) => s.trim()).filter(Boolean),
               hoursInvested: 0,
@@ -295,7 +295,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
             pushToast('Added hobby project');
           })}
         >
-          <input className="dp-input" style={{ flex: 1 }} placeholder="Project (e.g., Watercolor Sketchbook)" value={hobbyTitle} onChange={(e) => setHobbyTitle(e.target.value)} />
+          <input name="hobby-title" aria-label="Hobby project name" aria-required="true" className="dp-input" style={{ flex: 1 }} placeholder="Project (e.g., Watercolor Sketchbook)" value={hobbyTitle} onChange={(e) => setHobbyTitle(e.target.value)} />
           <input className="dp-input" style={{ flex: 1 }} placeholder="Supplies (comma separated)" value={hobbySupplies} onChange={(e) => setHobbySupplies(e.target.value)} />
           <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Add Project</button>
         </form>

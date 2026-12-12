@@ -1,4 +1,4 @@
-import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
+import { requireViewText, useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useRef, useState } from 'react';
 import { CheckCheck, Edit3, ListPlus, Plus, Receipt, ScanLine, Search, ShoppingCart, SlidersHorizontal, Trash2, Wallet } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
@@ -26,6 +26,12 @@ export const GroceryView: React.FC = () => {
   const { settings, records, logicalToday, pushToast, openReceiptScanner } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
+  const trashItem = (id: string) => guardAction(`trash-${id}`, async () => {
+    const { trashed } = await softDeleteRecord(id);
+    if (!trashed) throw new Error('This grocery item is no longer available to move to Trash.');
+    setPhoneItemId(current => current === id ? null : current);
+    pushToast(`Moved "${trashed.title}" to Trash`, { canUndo: true });
+  });
   const isPhone = usePhoneMode();
   // Prompt 2.4 (UX-24-G2): the Phone screen's own state and the user's Module customization for it.
   const surface = useModuleSurface('shopping');
@@ -121,7 +127,8 @@ export const GroceryView: React.FC = () => {
       className={isPhone ? 'dp-stack' : 'dp-row'}
       onSubmit={guardForm('form-1', async (e) => {
         e.preventDefault();
-        if (!newItemName.trim() || qtyInvalid.newQty) return;
+        requireViewText(e.currentTarget, 'newItemName', 'Enter a grocery item.');
+        if (qtyInvalid.newQty) return;
         if (!Number.isFinite(newItemQty) || newItemQty <= 0) { pushToast('Enter a positive quantity.', { tone: 'warn' }); return; }
         const aisle = inferAisle(newItemName);
         await createRecord<GroceryItemPayload>('grocery_item', newItemName.trim(), {
@@ -139,7 +146,7 @@ export const GroceryView: React.FC = () => {
         pushToast('Added to grocery list', { canUndo: true });
       })}
     >
-      <input aria-label="Grocery item" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Add grocery item…" value={newItemName} onChange={(e) => setNewItemName(e.target.value)} />
+      <input aria-label="Grocery item" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Add grocery item…" name="newItemName" aria-required="true" value={newItemName} onChange={(e) => setNewItemName(e.target.value)} />
       <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0.25} max={100000} value={newItemQty}
         onCommit={(next) => { if (next !== null) setNewItemQty(next); }} onValidityChange={markQty('newQty')} />
       <SuggestInput suggestions={['item', 'pack', 'bag', 'box', 'can', 'bottle', 'bunch', 'lb', 'oz', 'kg', 'g', 'L', 'gallon', 'dozen']} className="dp-input" style={{ width: 92 }} value={newItemUnit} onChange={(e) => setNewItemUnit(e.target.value)} placeholder="unit…" aria-label="Grocery unit" />
@@ -388,8 +395,8 @@ export const GroceryView: React.FC = () => {
                   setPhoneItemId(null);
                   openEditor({ id: detail.id, title: detail.title, quantity: detail.payload.quantity || 1, unit: detail.payload.unit || 'item', aisle: detail.payload.aisle || 'Pantry', store: detail.payload.store || 'Local Market' });
                 }}><Edit3 size={16} aria-hidden="true" /> Edit name, unit, aisle and store</button>
-                <button type="button" className="dp-btn dp-btn-danger" onClick={() => { const id = detail.id; setPhoneItemId(null); void softDeleteRecord(id); }}>
-                  <Trash2 size={16} aria-hidden="true" /> Remove from the list
+                <button type="button" className="dp-btn dp-btn-danger" onClick={trashItem(detail.id)}>
+                  <Trash2 size={16} aria-hidden="true" /> Move to Trash
                 </button>
               </div>
             </>
@@ -594,7 +601,7 @@ export const GroceryView: React.FC = () => {
                     >
                       <Edit3 size={14} />
                     </button>
-                    <button type="button" className="dp-icon-btn" aria-label={`Delete ${item.title}`} title="Delete grocery item" onClick={() => void softDeleteRecord(item.id)}>
+                    <button type="button" className="dp-icon-btn" aria-label={`Move ${item.title} to Trash`} title="Move grocery item to Trash" onClick={trashItem(item.id)}>
                       <Trash2 size={14} />
                     </button>
                   </div>

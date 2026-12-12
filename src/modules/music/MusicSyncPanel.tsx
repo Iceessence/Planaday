@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link2, RefreshCw, Smartphone, UserPlus } from 'lucide-react';
+import { useActionConfirmation } from '../../components/Common/ActionConfirmation';
 import { useApp } from '../../core/AppContext';
 import {
   adoptSignedOutHistory,
@@ -50,6 +51,7 @@ function fmtWhen(iso?: string | null): string {
 
 export const MusicSyncPanel: React.FC<MusicSyncPanelProps> = ({ devices, notify }) => {
   const { settings, triggerSyncNow } = useApp();
+  const askToConfirm = useActionConfirmation();
   const [status, setStatus] = useState<MusicSyncStatus>(getMusicSyncStatus());
   const [busy, setBusy] = useState(false);
 
@@ -82,7 +84,12 @@ export const MusicSyncPanel: React.FC<MusicSyncPanelProps> = ({ devices, notify 
   };
 
   const adopt = async () => {
-    if (!window.confirm(`Add ${unassigned.toLocaleString()} listen(s) recorded on this device while signed out to this account? They will sync to your other devices. The originals stay on this device.`)) return;
+    if (!await askToConfirm({
+      title: 'Add signed-out listening to this account?',
+      message: `${unassigned.toLocaleString()} listen(s) recorded on this device will sync to your other devices. The originals stay on this device.`,
+      confirmLabel: 'Add to this account',
+      tone: 'default',
+    })) return;
     setBusy(true);
     try {
       const count = await adoptSignedOutHistory();
@@ -94,7 +101,11 @@ export const MusicSyncPanel: React.FC<MusicSyncPanelProps> = ({ devices, notify 
   };
 
   const link = async (serverId: string, other: string, label: string) => {
-    if (!window.confirm(`Treat "${label}" as the same Navidrome library as this device's server? Ratings, listening history and covers will be shared between them. Only link libraries that contain the same music.`)) return;
+    if (!await askToConfirm({
+      title: 'Link these Navidrome libraries?',
+      message: `Ratings, listening history and covers will be shared with "${label}". Only link libraries that contain the same music.`,
+      confirmLabel: 'Link libraries',
+    })) return;
     setBusy(true);
     try {
       const res = await linkMusicLibraries(serverId, other);
