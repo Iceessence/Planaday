@@ -4,9 +4,9 @@
   "platform": "linux",
   "browser": "Chrome/159.0.8154.6"
  },
- "commit": "593695168e42c69cf589ed6044a4389d38dc896b",
- "run": "49004976401",
- "capturedAt": "2026-12-12T17:43:56.871Z",
+ "commit": "bf632b67e3d346c626e5ce0d0c8a38275cc41ead",
+ "run": "49138705957",
+ "capturedAt": "2026-12-13T17:15:25.175Z",
  "configs": [
   "phone@390x844:bottom",
   "phone@360x740:bottom:150",

@@ -1,0 +1,35 @@
+{
+ "version": "5.1.18",
+ "records": [
+  {
+   "id": "VC-5.1.18-01",
+   "classification": "new-feature",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "phone@390x844:bottom:empty",
+    "simple@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom:empty",
+    "game_menu@1920x1080:bottom",
+    "phone@390x844:bottom:dark",
+    "phone@390x844:bottom:long",
+    "computer@1440x900:bottom:dark",
+    "computer@1440x900:bottom:long",
+    "computer@1440x900:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom"
+   ],
+   "views": [
+    "guide"
+   ],
+   "reason": "The Guide retains its What's New & Changelog control with the current 5.1.18 release number. The offline reader has no public launch control in this release.",
+   "evidence": "Pinned run 49138705957, commit bf632b67e3d346c626e5ce0d0c8a38275cc41ead. Reviewed all 18 configurations. Only the Guide version label changed structurally. Retained the prior fingerprint cells, metrics, tolerances and discrepancy ledger."
+  }
+ ]
+}
