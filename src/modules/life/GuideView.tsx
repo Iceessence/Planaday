@@ -320,6 +320,11 @@ const FEATURE_DIRECTORY: FeatureDirectoryEntry[] = [
   },
 ];
 
+// Share search terms only. Historical location text is not navigation authority.
+export function guideAliases(view: NavView): string[] {
+  return FEATURE_DIRECTORY.filter(item => item.view === view).map(item => item.keywords);
+}
+
 export const GuideView: React.FC = () => {
   const { settings, setActiveView } = useApp();
   const [guideTab, setGuideTab] = useState<'directory' | 'changelog'>('directory');

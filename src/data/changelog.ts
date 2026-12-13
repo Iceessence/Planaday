@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.18',
+    date: '2026-12-13',
+    title: 'Offline Help preparation',
+    highlights: ['This build bundles version-matched Help resources for internal verification.'],
+    bugFixes: ['Corrected outdated layout and offline Music directions in Layout Explorer.'],
+    performanceAndSync: ['Help search builds its index only when needed.'],
+    mobileAndUx: ['Continue using Guide & Help and Layout Explorer as before.'],
+    storageAndData: ['No data or layout migration is required.'],
+    knownLimitations: ['The new Help Center is not yet available in the public interface.'],
+  },
+  {
     version: '5.1.17',
     date: '2026-12-12',
     title: 'Safer Trash actions and clearer editing feedback',

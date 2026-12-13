@@ -8,6 +8,8 @@ import { useEffect, useRef } from 'react';
 import type { Direction } from './spatialFocus';
 
 export interface GamepadHandlers {
+  /** A modal may take over while the shell remains mounted. Wait for release on focus transfer. */
+  ownsInput?: () => boolean;
   move: (direction: Direction) => void;
   activate: () => void;
   back: () => void;
@@ -47,14 +49,24 @@ export function useGamepadNavigation(enabled: boolean, handlers: GamepadHandlers
     if (!enabled || typeof window === 'undefined' || typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
     let frame = 0;
     const held = new Map<string, { since: number; last: number }>();
+    let ready = !handlersRef.current.ownsInput;
 
     const poll = () => {
       frame = 0;
       const pads = Array.from(navigator.getGamepads?.() ?? []).filter((pad): pad is Gamepad => Boolean(pad && pad.connected));
       if (!pads.length) { held.clear(); return; }
-      if (document.visibilityState === 'visible' && document.hasFocus()) {
+      const owns = handlersRef.current.ownsInput?.() ?? !document.querySelector('dialog.dp-help[open]');
+      if (!owns || document.visibilityState !== 'visible' || !document.hasFocus()) {
+        ready = false;
+        held.clear();
+      } else {
         const pressed = new Set<string>();
         for (const pad of pads) for (const input of readGamepad(pad)) pressed.add(input);
+        if (!ready) {
+          ready = pressed.size === 0;
+          frame = window.requestAnimationFrame(poll);
+          return;
+        }
         const now = performance.now();
         for (const input of Array.from(held.keys())) if (!pressed.has(input)) held.delete(input);
         for (const input of pressed) {

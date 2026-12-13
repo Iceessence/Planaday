@@ -1,0 +1,19 @@
+# Offline Help and discovery
+
+## Delivery boundary
+
+2.4.1A9 ships a version-matched library with no public route, startup import, switch, command or test payload. Guide & Help, its changelog and Layout Explorer remain available. The library entry is an offline asset included in the installed build and service-worker manifest. An authorized embedding renders the same reader inside the application provider or via a host that supplies current policy, layout and navigation. Public activation and complete editorial verification belong to A10.
+
+## Authoring and validation
+
+- Use one stable, lowercase article key in [the library](../../src/help/library.ts). Write plain text, a meaningful title and ordered instructions. Use a category from the vocabulary. Add synonyms and optional language, platform and layout variants to the same article. The fallback is English. Mark unimplemented capabilities planned and keep them out of actionable article destinations.
+- Bind destinations and related topics by canonical ID. Modules and views come from layoutModules, controls from the Settings, action and widget registries, and releases from the installed changelog. The existing generated feature digest supplies capabilities, platform support, placements, conditions, versions and permission metadata. Update the source registry, review changed dispositions and regenerate with `npm run features -- doc --write`. Never write new routes as strings in an article.
+- Use `module.`, `feature.`, `setting.`, `center.`, `action.`, `widget.`, `article.` or `release.` followed by the corresponding identity. Use facets for later editorial grouping only. New article IDs must remain stable. If a destination retires, update or remove its reference at the same time, preserve the original history and test the missing-topic fallback. Do not use record IDs, private data, machine paths, markup, executable URLs or confidential configuration.
+- When changing any presentation, verify effective module overrides, controls, names, navigation, screenshots, permission loss, availability, disabled modules, hidden links and existing user placements. Check the rendered destination and outcome. Labels and registry membership alone cannot prove that an instruction works. Minimalist and Custom remain future obligations.
+- The content and index are bundled together for the installed version. Search builds one in-memory index on demand with no writes or external calls. Changing releases or reverting the bundle reconstructs the matching index and preserves existing preferences, Guide and historical notes. No migration of personal records, keys, layouts or trust state is needed. Do not roll back a signed channel sequence.
+
+## Interaction and safety
+
+Guide remains the public entry. The internal reader follows the Guide design contract with search first, topics and focused reading. Phone uses single-panel Back. Simple presents beginner prompts. Advanced opens reference filters. Computer supports side-by-side browsing. Game Menu provides directional focus, previews and optional controller support. The host maintains original work beneath the modal and must supply live workspace authorization and a leave guard. Denial keeps the reader open. Opening a destination never executes a record operation. Settings use the same target builder as Settings Center.
+
+Exercise `tests/helpCenter241A9.test.tsx`, feature generation checks, the full suite, workflow, interaction, visual, privacy, compatibility and performance gates. The browser workflows open the bundled reader on synthetic loopback fixtures, exercise the actual profile and placement controls, reload and compare unrelated records. Require negative controls, package-specific offline checks and independent evidence for each future change. Keep translated, planned, physical and isolated claims separate.

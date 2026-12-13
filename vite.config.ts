@@ -83,6 +83,9 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     rollupOptions: {
+      // Offline library entry. No URL route, startup import, debug flag or public launch action.
+      input: { index: path.resolve(__dirname, 'index.html'), helpCenter: path.resolve(__dirname, 'src/help/HelpCenter.tsx') },
+      preserveEntrySignatures: 'exports-only',
       output: {
         manualChunks(id) {
           const norm = id.replace(/\\/g, '/');

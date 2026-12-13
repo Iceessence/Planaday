@@ -4,6 +4,12 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.18] — December 13, 2026 — Offline Help preparation (Prompt 2.4.1A9)
+
+- Bundled a version-matched reference and on-demand search index for internal verification.
+- The public Guide, Layout Explorer, settings, layouts and stored data remain in place.
+- The new Help Center is not yet publicly activated.
+
 ## [5.1.17] — December 12, 2026 — Safer Trash actions and clearer editing feedback (Prompt 2.4.1A8-F1)
 
 - Calendar and Notes selections move to Trash as one action. One Undo restores the entire selection. Pantry keeps its inventory and restores the zone and its assigned lots together.

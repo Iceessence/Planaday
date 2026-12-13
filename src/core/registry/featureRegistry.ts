@@ -242,6 +242,42 @@ const futurePresentations = {
   custom: { kind: 'future_dependency', where: 'Not delivered.', dependsOn: 'Prompt 2.6 (Custom Layout Editor)', justification: 'Custom is a reserved mode; the Custom Layout Editor will place this feature as a component.' },
 } as const satisfies Partial<Record<PresentationModeId, PresentationIntegration>>;
 
+// The four location corrections share the existing Layout Explorer and offline Help readers.
+// Only the directions changed. The controls, permission checks and user placements remain owned by their modules.
+function discoveryReview(location: string, workflow: string, music = false): IntegrationReview {
+  return {
+    reviewedIn: '5.1.18',
+    inspected: {
+      module: location, presentations: 'Simple, Advanced, Phone, Game Menu and Computer, including module overrides.',
+      workflows: workflow, contracts: ['design.guide', 'design.settings', ...(music ? ['design.music'] : [])],
+      controls: music ? 'Shuffle Offline appears with stored downloads.' : 'Settings category, module selector and Layout Explorer search.',
+      settings: 'Existing Settings Center categories and visibility controls.',
+      navigation: 'Open the owning module or Settings destination, without running a command.',
+      responsive: 'Search and article stack on narrow screens. Desktop supports adjacent panes.',
+      screenshots: 'Existing Guide, Settings and Music references remain the visual controls.',
+      customization: 'Apply actual module visibility and placement. Comparing layouts never changes preferences.',
+      permissions: 'Current workspace and device policy still guard navigation.',
+      platforms: 'Bundled local reference on Android, Windows and web.',
+    },
+    alternatives: [
+      {option:'Correct the registered location', chosen:true, reason:'Both readers inherit the same instructions.'},
+      {option:'Publish a separate instruction on the module screen', chosen:false, reason:'Duplicates Help and adds persistent clutter.'},
+    ],
+    plans: Object.fromEntries(LIVE_PRESENTATIONS.map(mode=>[mode,{
+      location, reason:'Point to the existing named control.', defaultVisibility:music?'contextual':'settings_center',
+      configurable:'Leave existing personalization unchanged.', alternatives:'Layout Explorer search',
+      recordContext:music?'Downloads in the active profile.':'Current device and layout context.',
+      interaction:mode==='game_menu'?'Directional focus and confirm.':mode==='phone'?'Tap, read and return.':'Search, read and follow using keyboard or touch.',
+      responsive:'Retain wrapping labels and narrow reader support.', navigation:workflow,
+      permissions:'Never enable a module, apply a profile or execute an action from content.',
+      effectOnControls:'Existing controls and shortcuts stay available.',effectOnWorkflows:'Correct location text only.',
+      documentation:'Offline Help and Layout Explorer use the generated feature digest.',
+      verification:'tests/helpCenter241A9.test.tsx, layout tests and packaged reader checks.',
+    }])) as IntegrationReview['plans'],
+    material:false,ownerReview:{required:false,status:'not_required',note:'Location corrections in the existing reader. No public replacement.'},
+  };
+}
+
 export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
   {
     id: 'notes.detachAttachment',
@@ -606,7 +642,8 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     title: 'Offline music playback',
     summary: 'Play downloaded songs without a connection to the music server.',
     owner: 'music', affects: ['today'],
-    introduced: 'baseline', lastModified: '5.1.2', revision: 3, status: 'platform_specific',
+    introduced: 'baseline', lastModified: '5.1.18', revision: 4, status: 'platform_specific',
+    integrationReview: discoveryReview('Music → Shuffle Offline', 'Find downloaded playback in the current profile.', true),
     classification: ['essential_action', 'platform_specific'],
     statusNote: 'Downloads are kept by the Android and Windows apps; a browser keeps only what its storage allows.',
     capabilities: [
@@ -622,10 +659,10 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     platforms: { android: 'full', windows: 'full', web: 'partial' },
     presentations: {
       simple: { kind: 'unavailable', where: 'Music is not shown in Simple unless it is switched on.', condition: 'Shown when Music is switched on.', justification: 'Simple shows the core planner; Music is an advanced feature the person switches on.' },
-      advanced: { kind: 'nested_destination', where: 'Music → Library → Downloaded; the mini player.', evidence: ['audit:music'] },
-      phone: { kind: 'nested_destination', where: 'Music → Library → Downloaded; the mini player.', evidence: ['audit:music'] },
-      game_menu: { kind: 'nested_destination', where: 'Music tile → open → Downloaded.', evidence: ['audit:music'] },
-      computer: { kind: 'nested_destination', where: 'Music → Downloaded in the library pane.', evidence: ['audit:music'] },
+      advanced: { kind: 'nested_destination', where: 'Music → Shuffle Offline when downloads are available.', evidence: ['audit:music'] },
+      phone: { kind: 'nested_destination', where: 'Music → Shuffle Offline when downloads are available.', evidence: ['audit:music'] },
+      game_menu: { kind: 'nested_destination', where: 'Music tile → Shuffle Offline when downloads are available.', evidence: ['audit:music'] },
+      computer: { kind: 'nested_destination', where: 'Music → Shuffle Offline when downloads are available.', evidence: ['audit:music'] },
       ...futurePresentations,
     },
     context: { signedIn: false, online: false },
@@ -665,7 +702,8 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     title: 'A module in its own layout',
     summary: 'Show one module in another presentation than the rest of the app (for example Tasks in Computer while the app uses Phone).',
     owner: 'app', affects: ['settings'],
-    introduced: '5.1.5', lastModified: '5.1.7', revision: 2, status: 'implemented',
+    introduced: '5.1.5', lastModified: '5.1.18', revision: 3, status: 'implemented',
+    integrationReview: discoveryReview('Settings → Module layouts & customization', 'Choose the module and review its presentation.'),
     classification: ['persistent_configuration'],
     capabilities: [
       { key: 'moduleLevel', text: 'Choose a module-level layout from the delivered modes.' },
@@ -677,11 +715,11 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     views: ['settings'],
     platforms: { android: 'full', windows: 'full', web: 'full' },
     presentations: {
-      simple: { kind: 'central_setting', where: 'Settings → Layouts → Module layouts.', evidence: ['tests/layoutPreferences24.test.ts'] },
-      advanced: { kind: 'central_setting', where: 'Settings → Layouts → Module layouts, and a module’s Layout and settings page.', evidence: ['tests/layoutPreferences24.test.ts', 'audit:mixed'] },
-      phone: { kind: 'central_setting', where: 'Settings → Layouts → Module layouts.', evidence: ['audit:mixed'] },
-      game_menu: { kind: 'central_setting', where: 'Settings → Layouts → Module layouts.' },
-      computer: { kind: 'central_setting', where: 'Settings → Layouts → Module layouts.' },
+      simple: { kind: 'central_setting', where: 'Settings → Module layouts & customization.', evidence: ['tests/layoutPreferences24.test.ts'] },
+      advanced: { kind: 'central_setting', where: 'Settings → Module layouts & customization.', evidence: ['tests/layoutPreferences24.test.ts', 'audit:mixed'] },
+      phone: { kind: 'central_setting', where: 'Settings → Module layouts & customization.', evidence: ['audit:mixed'] },
+      game_menu: { kind: 'central_setting', where: 'Settings → Module layouts & customization.' },
+      computer: { kind: 'central_setting', where: 'Settings → Module layouts & customization.' },
       ...futurePresentations,
     },
     offline: 'full', sync: 'device_only', visibility: 'advanced',
@@ -817,7 +855,8 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     title: 'Layout profiles and saved customizations',
     summary: 'Save, apply, export and import layout profiles, and keep each module’s saved customization exactly as the person left it.',
     owner: 'app', affects: ['settings'],
-    introduced: '5.1.5', lastModified: '5.1.12', revision: 3, status: 'implemented',
+    introduced: '5.1.5', lastModified: '5.1.18', revision: 4, status: 'implemented',
+    integrationReview: discoveryReview('Settings → Layout profiles', 'Review saved layouts before applying a profile.'),
     classification: ['persistent_configuration'],
     capabilities: [
       { key: 'builtIn', text: 'Seven read-only example profiles; duplicate one to change it.' },
@@ -831,11 +870,11 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     views: ['settings'],
     platforms: { android: 'full', windows: 'full', web: 'full' },
     presentations: {
-      simple: { kind: 'central_setting', where: 'Settings → Layouts → Profiles.', evidence: ['tests/layoutPreferences24.test.ts', 'tests/behaviorPreservation241A3.test.ts'] },
-      advanced: { kind: 'central_setting', where: 'Settings → Layouts → Profiles, and the Layout Explorer.', evidence: ['tests/layoutPreferences24.test.ts', 'tests/behaviorPreservation241A3.test.ts'] },
-      phone: { kind: 'central_setting', where: 'Settings → Layouts → Profiles.' },
-      game_menu: { kind: 'central_setting', where: 'Settings → Layouts → Profiles.' },
-      computer: { kind: 'central_setting', where: 'Settings → Layouts → Profiles.' },
+      simple: { kind: 'central_setting', where: 'Settings → Layout profiles.', evidence: ['tests/layoutPreferences24.test.ts', 'tests/behaviorPreservation241A3.test.ts'] },
+      advanced: { kind: 'central_setting', where: 'Settings → Layout profiles, and the Layout Explorer.', evidence: ['tests/layoutPreferences24.test.ts', 'tests/behaviorPreservation241A3.test.ts'] },
+      phone: { kind: 'central_setting', where: 'Settings → Layout profiles.' },
+      game_menu: { kind: 'central_setting', where: 'Settings → Layout profiles.' },
+      computer: { kind: 'central_setting', where: 'Settings → Layout profiles.' },
       ...futurePresentations,
     },
     offline: 'full', sync: 'device_only', visibility: 'advanced',
@@ -853,7 +892,8 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     title: 'Actions run one safe path from every placement',
     summary: 'A registered action does the same thing wherever the person places it, and is refused with a reason when it cannot run.',
     owner: 'app',
-    introduced: '5.1.5', lastModified: '5.1.7', revision: 2, status: 'implemented',
+    introduced: '5.1.5', lastModified: '5.1.18', revision: 3, status: 'implemented',
+    integrationReview: discoveryReview('Settings → Module layouts & customization', 'Review placements before using a module action.'),
     classification: ['background_operation'],
     capabilities: [
       { key: 'samePath', text: 'Every placement (toolbar, floating button, menu, quick action, dashboard, shortcut or controller) runs the same executeAction path.' },
@@ -864,7 +904,7 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     views: ['settings'],
     platforms: { android: 'full', windows: 'full', web: 'full' },
     presentations: {
-      simple: { kind: 'user_configurable', where: 'The placements the layout offers; Settings → Layouts → a module’s Layout and settings page chooses them.', evidence: ['tests/featureArchitecture241A2.test.ts', 'tests/registry24.test.ts'] },
+      simple: { kind: 'user_configurable', where: 'The placements the layout offers; Settings → Module layouts & customization lets you choose them.', evidence: ['tests/featureArchitecture241A2.test.ts', 'tests/registry24.test.ts'] },
       advanced: { kind: 'user_configurable', where: 'The placements the layout offers; a module’s Layout and settings page chooses them.', evidence: ['tests/featureArchitecture241A2.test.ts', 'tests/registry24.test.ts'] },
       phone: { kind: 'user_configurable', where: 'The floating button, the overflow menu and quick actions.', evidence: ['tests/featureArchitecture241A2.test.ts'] },
       game_menu: { kind: 'user_configurable', where: 'The quick-actions bar and module tiles.', evidence: ['tests/featureArchitecture241A2.test.ts'] },

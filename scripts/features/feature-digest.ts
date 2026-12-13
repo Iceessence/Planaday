@@ -29,6 +29,11 @@ export function featureDigest(feature: FeatureDefinition): FeatureDigest {
   })) as unknown as FeatureDigest['presentations'];
   return {
     id: feature.id, title: feature.title, summary: feature.summary, owner: feature.owner,
+    discovery: {
+      views: feature.views, introduced: feature.introduced, modified: feature.lastModified,
+      settings: feature.settings ?? [], actions: feature.actions ?? [], permissions: feature.permissions ?? [],
+      offline: feature.offline, signedIn: Boolean(feature.context?.signedIn), online: Boolean(feature.context?.online),
+    },
     status: feature.status, statusLabel: status.label, delivered: status.delivered,
     ...(feature.statusNote ? { statusNote: feature.statusNote } : {}),
     visibility: feature.visibility,

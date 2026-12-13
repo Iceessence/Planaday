@@ -23,6 +23,17 @@ type Support = 'full' | 'partial' | 'none';
 
 /** What the explorer needs from one feature registry entry. */
 export interface FeatureDigest {
+  discovery?: {
+    views: readonly import('../types').NavView[];
+    introduced: string;
+    modified: string;
+    settings: readonly string[];
+    actions: readonly string[];
+    permissions: readonly string[];
+    offline: 'full' | 'read_only' | 'none';
+    signedIn: boolean;
+    online: boolean;
+  };
   id: string;
   title: string;
   summary: string;

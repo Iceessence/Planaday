@@ -8,6 +8,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Remove a file from a note",
     "summary": "Remove one attachment from the open note and use Undo to restore its place.",
     "owner": "notes",
+    "discovery": {
+      "views": [
+        "notes"
+      ],
+      "introduced": "5.1.17",
+      "modified": "5.1.17",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -64,6 +77,24 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Chores repeat in calendar units",
     "summary": "A chore repeats every N days, weeks, months or years, counted on the calendar.",
     "owner": "chores",
+    "discovery": {
+      "views": [
+        "chores"
+      ],
+      "introduced": "5.1.6",
+      "modified": "5.1.6",
+      "settings": [
+        "chores.defaults.recurrence",
+        "chores.defaults.recurrenceUnit"
+      ],
+      "actions": [
+        "chores.create"
+      ],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented_verified",
     "statusLabel": "Implemented and verified",
     "delivered": true,
@@ -123,6 +154,22 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Chore snooze",
     "summary": "Push a due chore back by the global default or by the chore’s own snooze interval.",
     "owner": "chores",
+    "discovery": {
+      "views": [
+        "chores"
+      ],
+      "introduced": "5.1.6",
+      "modified": "5.1.6",
+      "settings": [
+        "chores.defaults.snoozeValue",
+        "chores.defaults.snoozeUnit"
+      ],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -180,6 +227,31 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Alarm schedule",
     "summary": "Alarms ring at their wall-clock time on their days, once or repeating.",
     "owner": "time_suite",
+    "discovery": {
+      "views": [
+        "alarms"
+      ],
+      "introduced": "baseline",
+      "modified": "5.1.10",
+      "settings": [
+        "time_suite.alarm.snooze",
+        "time_suite.alarm.profile",
+        "time_suite.alarm.ramp",
+        "time_suite.alarm.countdown",
+        "time_suite.notifications"
+      ],
+      "actions": [
+        "time.createAlarm"
+      ],
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_FULL_SCREEN_INTENT",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented_verified",
     "statusLabel": "Implemented and verified",
     "delivered": true,
@@ -238,6 +310,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Alarms across daylight-saving changes",
     "summary": "An alarm in the hour a spring-forward change skips rings at the time the clock then shows; a repeated hour rings once.",
     "owner": "time_suite",
+    "discovery": {
+      "views": [
+        "alarms"
+      ],
+      "introduced": "5.1.10",
+      "modified": "5.1.10",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -295,6 +380,28 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Skip one alarm occurrence",
     "summary": "Skip a single upcoming occurrence of a repeating alarm and undo the skip, without turning the alarm off.",
     "owner": "time_suite",
+    "discovery": {
+      "views": [
+        "alarms"
+      ],
+      "introduced": "5.1.6",
+      "modified": "5.1.6",
+      "settings": [
+        "time_suite.alarm.upcomingOverview",
+        "time_suite.alarm.upcomingWindowHours",
+        "time_suite.alarm.upcomingShowActions",
+        "time_suite.alarm.upcomingGroupMode",
+        "time_suite.alarm.advanceReminderEnabled",
+        "time_suite.alarm.advanceReminderMin"
+      ],
+      "actions": [
+        "time.upcomingAlarms"
+      ],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -355,6 +462,25 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Ringing limit and missed alarms",
     "summary": "Choose how long an alarm may ring and review missed occurrences from the Alarms screen.",
     "owner": "time_suite",
+    "discovery": {
+      "views": [
+        "alarms",
+        "settings"
+      ],
+      "introduced": "5.1.16",
+      "modified": "5.1.16",
+      "settings": [
+        "time_suite.alarm.ringingLimit",
+        "time_suite.alarm.autoSnoozeOnExpiry"
+      ],
+      "actions": [
+        "time.missedAlarms"
+      ],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -416,6 +542,25 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Pinned alarms and the Time Suite bar",
     "summary": "Pin an alarm to the Android notification shade, to Planaday’s Time Suite bar, to both or to neither.",
     "owner": "time_suite",
+    "discovery": {
+      "views": [
+        "alarms"
+      ],
+      "introduced": "5.1.8",
+      "modified": "5.1.8",
+      "settings": [
+        "time_suite.bar"
+      ],
+      "actions": [
+        "time.pinnedAlarms"
+      ],
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -475,6 +620,20 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "A ringing alarm survives Back",
     "summary": "The ringing alarm dialog stays open on Back until the person dismisses or snoozes it.",
     "owner": "time_suite",
+    "discovery": {
+      "views": [
+        "alarms",
+        "today"
+      ],
+      "introduced": "5.1.2",
+      "modified": "5.1.10",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented_verified",
     "statusLabel": "Implemented and verified",
     "delivered": true,
@@ -533,6 +692,26 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Offline music playback",
     "summary": "Play downloaded songs without a connection to the music server.",
     "owner": "music",
+    "discovery": {
+      "views": [
+        "music"
+      ],
+      "introduced": "baseline",
+      "modified": "5.1.18",
+      "settings": [
+        "music.audio"
+      ],
+      "actions": [
+        "music.playPause",
+        "music.next",
+        "music.previous",
+        "music.shuffle"
+      ],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "platform_specific",
     "statusLabel": "Platform-specific",
     "delivered": true,
@@ -559,19 +738,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
       },
       "advanced": {
         "kind": "nested_destination",
-        "where": "Music → Library → Downloaded; the mini player."
+        "where": "Music → Shuffle Offline when downloads are available."
       },
       "phone": {
         "kind": "nested_destination",
-        "where": "Music → Library → Downloaded; the mini player."
+        "where": "Music → Shuffle Offline when downloads are available."
       },
       "game_menu": {
         "kind": "nested_destination",
-        "where": "Music tile → open → Downloaded."
+        "where": "Music tile → Shuffle Offline when downloads are available."
       },
       "computer": {
         "kind": "nested_destination",
-        "where": "Music → Downloaded in the library pane."
+        "where": "Music → Shuffle Offline when downloads are available."
       },
       "minimalist": {
         "kind": "future_dependency",
@@ -592,6 +771,24 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Music transport from anywhere",
     "summary": "Play, pause, skip and shuffle from any placement without leaving the current screen.",
     "owner": "music",
+    "discovery": {
+      "views": [
+        "music"
+      ],
+      "introduced": "5.1.5",
+      "modified": "5.1.5",
+      "settings": [],
+      "actions": [
+        "music.playPause",
+        "music.next",
+        "music.previous",
+        "music.shuffle"
+      ],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -648,6 +845,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "A module in its own layout",
     "summary": "Show one module in another presentation than the rest of the app (for example Tasks in Computer while the app uses Phone).",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.5",
+      "modified": "5.1.18",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -668,23 +878,23 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "presentations": {
       "simple": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Module layouts."
+        "where": "Settings → Module layouts & customization."
       },
       "advanced": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Module layouts, and a module’s Layout and settings page."
+        "where": "Settings → Module layouts & customization."
       },
       "phone": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Module layouts."
+        "where": "Settings → Module layouts & customization."
       },
       "game_menu": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Module layouts."
+        "where": "Settings → Module layouts & customization."
       },
       "computer": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Module layouts."
+        "where": "Settings → Module layouts & customization."
       },
       "minimalist": {
         "kind": "future_dependency",
@@ -705,6 +915,23 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Settings shown inside their module",
     "summary": "Show a chosen setting inside its module’s sheet, section or header, with the same value as in the Settings Center.",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.5",
+      "modified": "5.1.7",
+      "settings": [
+        "tasks.defaults.priority",
+        "chores.defaults.recurrence",
+        "calendar.grid.interval"
+      ],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -760,6 +987,26 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Create a task",
     "summary": "Add a task from the Tasks screen, Today’s quick add or any placement of the New task action.",
     "owner": "tasks",
+    "discovery": {
+      "views": [
+        "tasks",
+        "today"
+      ],
+      "introduced": "baseline",
+      "modified": "5.1.5",
+      "settings": [
+        "tasks.defaults.priority",
+        "tasks.defaults.estimate"
+      ],
+      "actions": [
+        "tasks.create",
+        "today.quickAdd"
+      ],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented_verified",
     "statusLabel": "Implemented and verified",
     "delivered": true,
@@ -819,6 +1066,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "AI Verified and Personally Verified in Software Updates",
     "summary": "Software Updates shows whether a release is AI Verified and lets the owner record their own testing as Personally Verified.",
     "owner": "settings",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.9",
+      "modified": "5.1.9",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "read_only",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -876,6 +1136,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Install verified updates automatically on Windows",
     "summary": "When the person chooses it, Planaday installs a verified, downloaded update at start-up after a 30-second warning, and only when nothing would be interrupted.",
     "owner": "settings",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.9",
+      "modified": "5.1.11",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "platform_specific",
     "statusLabel": "Platform-specific",
     "delivered": true,
@@ -936,6 +1209,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Layout profiles and saved customizations",
     "summary": "Save, apply, export and import layout profiles, and keep each module’s saved customization exactly as the person left it.",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.5",
+      "modified": "5.1.18",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -957,23 +1243,23 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "presentations": {
       "simple": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Profiles."
+        "where": "Settings → Layout profiles."
       },
       "advanced": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Profiles, and the Layout Explorer."
+        "where": "Settings → Layout profiles, and the Layout Explorer."
       },
       "phone": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Profiles."
+        "where": "Settings → Layout profiles."
       },
       "game_menu": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Profiles."
+        "where": "Settings → Layout profiles."
       },
       "computer": {
         "kind": "central_setting",
-        "where": "Settings → Layouts → Profiles."
+        "where": "Settings → Layout profiles."
       },
       "minimalist": {
         "kind": "future_dependency",
@@ -994,6 +1280,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Actions run one safe path from every placement",
     "summary": "A registered action does the same thing wherever the person places it, and is refused with a reason when it cannot run.",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.5",
+      "modified": "5.1.18",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -1014,7 +1313,7 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "presentations": {
       "simple": {
         "kind": "user_configurable",
-        "where": "The placements the layout offers; Settings → Layouts → a module’s Layout and settings page chooses them."
+        "where": "The placements the layout offers; Settings → Module layouts & customization lets you choose them."
       },
       "advanced": {
         "kind": "user_configurable",
@@ -1051,6 +1350,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Backup and safe restore",
     "summary": "Export a backup and restore it safely: preview first, merge by revision, undo afterwards, and never leave the device half-restored.",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "baseline",
+      "modified": "5.1.9",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -1110,6 +1422,21 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Changes wait in the outbox until the server has them",
     "summary": "Every change made on this device, online or offline, is kept in the outbox until the self-hosted server accepts it.",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "baseline",
+      "modified": "5.1.7",
+      "settings": [
+        "sync.policy"
+      ],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -1168,6 +1495,23 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Countdown timers",
     "summary": "Start named countdown timers that finish on time, repeat when chosen, and ring once.",
     "owner": "time_suite",
+    "discovery": {
+      "views": [
+        "timers"
+      ],
+      "introduced": "baseline",
+      "modified": "5.1.10",
+      "settings": [
+        "time_suite.timer.autoRepeat"
+      ],
+      "actions": [
+        "time.startTimer"
+      ],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -1228,6 +1572,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Layout changes keep what this version cannot read",
     "summary": "A layout change writes only what the person changed and is checked before it is saved; a copy of the layout is kept before every change, and imported layouts are treated as untrusted.",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.12",
+      "modified": "5.1.12",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -1292,6 +1649,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "New parts never rearrange a customized screen",
     "summary": "A part an update adds goes where the person’s policy says, by default into the screen’s menu, and never moves what they placed.",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.12",
+      "modified": "5.1.12",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -1356,6 +1726,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Parts are placed by the room their container has",
     "summary": "Every action, widget and screen part states where it can go and how much room it needs, and moves to its menu or page while its container is too small.",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.12",
+      "modified": "5.1.12",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -1413,6 +1796,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Find a feature in the Layout Explorer",
     "summary": "Search every registered feature and see, for each layout, whether it is there, where, whether it shows by default, whether it can be switched on or moved, and on which platforms.",
     "owner": "settings",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.12",
+      "modified": "5.1.12",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -1470,6 +1866,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Wi-Fi-only rules know the real connection",
     "summary": "“Only on Wi-Fi or Ethernet” for automatic update downloads, Wi-Fi Only sync and Music’s Wi-Fi-only downloads follow the connection the device reports; on Windows, Windows itself is asked.",
     "owner": "settings",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.12",
+      "modified": "5.1.12",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "implemented",
     "statusLabel": "Implemented",
     "delivered": true,
@@ -1535,6 +1944,19 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "title": "Minimalist presentation",
     "summary": "A reserved presentation mode with a reduced interface.",
     "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.5",
+      "modified": "5.1.5",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
     "status": "planned",
     "statusLabel": "Planned",
     "delivered": false,

@@ -139,6 +139,42 @@
         "save": "Choosing Phone for Tasks persists only that module's override and leaves the app layout unchanged.",
         "reload": "After reload Tasks uses Phone and Chores still follows Computer, with the shell unchanged in both views."
       }
+    },
+    {
+      "id": "layouts.discover-profile",
+      "feature": "layouts.profiles",
+      "contract": "layouts.profiles.placements",
+      "view": "settings",
+      "action": null,
+      "configurations": ["computer@1440x900:bottom"],
+      "identity": { "phases": ["save", "reload"], "type": "fixture", "value": "app-settings" },
+      "unrelatedRecords": 290,
+      "proof": {
+        "save": { "route": "#settings/layout_profiles", "count": 1, "mode": "computer" },
+        "reload": { "same": true, "rendered": true }
+      },
+      "outcomes": {
+        "save": "The bundled reference reaches Layout profiles and saves a copy of the current Computer layout.",
+        "reload": "Reload retains the same profile identity, choices and displayed name without touching planner records."
+      }
+    },
+    {
+      "id": "actions.discover-placement",
+      "feature": "actions.safeExecution",
+      "contract": "actions.execution.safe",
+      "view": "settings",
+      "action": null,
+      "configurations": ["phone@390x844:bottom"],
+      "identity": { "phases": ["placement"], "type": "fixture", "value": "device-prefs" },
+      "unrelatedRecords": 290,
+      "proof": {
+        "denied": { "blocked": true, "unchanged": true },
+        "placement": { "route": "#settings/module_customization", "placement": "header", "restored": true }
+      },
+      "outcomes": {
+        "denied": "A revoked workspace grant denies the action location without routing or executing it.",
+        "placement": "The authorized Settings link leads to the task placement control and the chosen header placement survives reload."
+      }
     }
   ],
   "negativeControls": [

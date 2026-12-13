@@ -6,7 +6,7 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 
 | Feature | Owner | Status | Introduced | Last changed | Simple | Advanced | Phone | Game Menu | Computer | Minimalist | Custom |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `actions.safeExecution` | app | Implemented | 5.1.5 | 5.1.7 (r2) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
+| `actions.safeExecution` | app | Implemented | 5.1.5 | 5.1.18 (r3) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
 | `alarms.pins` | time_suite | Implemented | 5.1.8 | 5.1.8 (r1) | record control | record control | record control | record control | record control | future dependency | future dependency |
 | `alarms.ringing.backProtection` | time_suite | Implemented and verified | 5.1.2 | 5.1.10 (r2) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `alarms.ringingRecovery` | time_suite | Implemented | 5.1.16 | 5.1.16 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
@@ -18,11 +18,11 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 | `chores.snooze` | chores | Implemented | 5.1.6 | 5.1.6 (r1) | contextual action | contextual action | contextual action | contextual action | contextual action | future dependency | future dependency |
 | `layouts.featureFinder` | settings | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `layouts.migrationProtection` | app | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
-| `layouts.moduleOverride` | app | Implemented | 5.1.5 | 5.1.7 (r2) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
+| `layouts.moduleOverride` | app | Implemented | 5.1.5 | 5.1.18 (r3) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `layouts.newComponentPolicy` | app | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
-| `layouts.profiles` | app | Implemented | 5.1.5 | 5.1.12 (r3) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
+| `layouts.profiles` | app | Implemented | 5.1.5 | 5.1.18 (r4) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `layouts.responsivePlacement` | app | Implemented | 5.1.12 | 5.1.12 (r1) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
-| `music.playback.offline` | music | Platform-specific | baseline | 5.1.2 (r3) | unavailable | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
+| `music.playback.offline` | music | Platform-specific | baseline | 5.1.18 (r4) | unavailable | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `music.transport` | music | Implemented | 5.1.5 | 5.1.5 (r1) | unavailable | user configurable | user configurable | primary action | secondary action | future dependency | future dependency |
 | `notes.detachAttachment` | notes | Implemented | 5.1.17 | 5.1.17 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `presentations.minimalist` | app | Planned | 5.1.5 | 5.1.5 (r1) | unavailable | unavailable | unavailable | unavailable | unavailable | future dependency | future dependency |
@@ -42,7 +42,7 @@ A registered action does the same thing wherever the person places it, and is re
 
 - **Owner:** app
 - **Status:** Implemented
-- **Classification:** background operation
+- **Classification:** background operation; integration review 5.1.18 (owner review not required)
 - **Platforms:** Android full, Windows full, browser full
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** not stored; **visibility:** default
@@ -54,7 +54,7 @@ A registered action does the same thing wherever the person places it, and is re
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
-| simple | user configurable | The placements the layout offers; Settings → Layouts → a module’s Layout and settings page chooses them. | `tests/featureArchitecture241A2.test.ts`, `tests/registry24.test.ts` |
+| simple | user configurable | The placements the layout offers; Settings → Module layouts & customization lets you choose them. | `tests/featureArchitecture241A2.test.ts`, `tests/registry24.test.ts` |
 | advanced | user configurable | The placements the layout offers; a module’s Layout and settings page chooses them. | `tests/featureArchitecture241A2.test.ts`, `tests/registry24.test.ts` |
 | phone | user configurable | The floating button, the overflow menu and quick actions. | `tests/featureArchitecture241A2.test.ts` |
 | game_menu | user configurable | The quick-actions bar and module tiles. | `tests/featureArchitecture241A2.test.ts` |
@@ -401,7 +401,7 @@ Show one module in another presentation than the rest of the app (for example Ta
 
 - **Owner:** app; affects settings
 - **Status:** Implemented
-- **Classification:** persistent configuration
+- **Classification:** persistent configuration; integration review 5.1.18 (owner review not required)
 - **Platforms:** Android full, Windows full, browser full
 - **Preferences:** `device.layout.contexts.default.moduleOverrides`
 - **Navigation:** `settings`
@@ -415,11 +415,11 @@ Show one module in another presentation than the rest of the app (for example Ta
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
-| simple | central setting | Settings → Layouts → Module layouts. | `tests/layoutPreferences24.test.ts` |
-| advanced | central setting | Settings → Layouts → Module layouts, and a module’s Layout and settings page. | `tests/layoutPreferences24.test.ts`, `audit:mixed` |
-| phone | central setting | Settings → Layouts → Module layouts. | `audit:mixed` |
-| game_menu | central setting | Settings → Layouts → Module layouts. | — |
-| computer | central setting | Settings → Layouts → Module layouts. | — |
+| simple | central setting | Settings → Module layouts & customization. | `tests/layoutPreferences24.test.ts` |
+| advanced | central setting | Settings → Module layouts & customization. | `tests/layoutPreferences24.test.ts`, `audit:mixed` |
+| phone | central setting | Settings → Module layouts & customization. | `audit:mixed` |
+| game_menu | central setting | Settings → Module layouts & customization. | — |
+| computer | central setting | Settings → Module layouts & customization. | — |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
@@ -457,7 +457,7 @@ Save, apply, export and import layout profiles, and keep each module’s saved c
 
 - **Owner:** app; affects settings
 - **Status:** Implemented
-- **Classification:** persistent configuration
+- **Classification:** persistent configuration; integration review 5.1.18 (owner review not required)
 - **Platforms:** Android full, Windows full, browser full
 - **Depends on:** `layouts.moduleOverride` (data: A profile carries module overrides.)
 - **Preferences:** `settings.layoutProfiles`, `device.layout.contexts.default.customizations`
@@ -473,11 +473,11 @@ Save, apply, export and import layout profiles, and keep each module’s saved c
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
-| simple | central setting | Settings → Layouts → Profiles. | `tests/layoutPreferences24.test.ts`, `tests/behaviorPreservation241A3.test.ts` |
-| advanced | central setting | Settings → Layouts → Profiles, and the Layout Explorer. | `tests/layoutPreferences24.test.ts`, `tests/behaviorPreservation241A3.test.ts` |
-| phone | central setting | Settings → Layouts → Profiles. | — |
-| game_menu | central setting | Settings → Layouts → Profiles. | — |
-| computer | central setting | Settings → Layouts → Profiles. | — |
+| simple | central setting | Settings → Layout profiles. | `tests/layoutPreferences24.test.ts`, `tests/behaviorPreservation241A3.test.ts` |
+| advanced | central setting | Settings → Layout profiles, and the Layout Explorer. | `tests/layoutPreferences24.test.ts`, `tests/behaviorPreservation241A3.test.ts` |
+| phone | central setting | Settings → Layout profiles. | — |
+| game_menu | central setting | Settings → Layout profiles. | — |
+| computer | central setting | Settings → Layout profiles. | — |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
@@ -513,7 +513,7 @@ Play downloaded songs without a connection to the music server.
 
 - **Owner:** music; affects today
 - **Status:** Platform-specific. Downloads are kept by the Android and Windows apps; a browser keeps only what its storage allows.
-- **Classification:** essential action, platform specific
+- **Classification:** essential action, platform specific; integration review 5.1.18 (owner review not required)
 - **Platforms:** Android full, Windows full, browser partial
 - **Depends on:** `music.transport` (requires)
 - **Actions:** `music.playPause`, `music.next`, `music.previous`, `music.shuffle`
@@ -530,10 +530,10 @@ Play downloaded songs without a connection to the music server.
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
 | simple | unavailable | Music is not shown in Simple unless it is switched on. Shown when Music is switched on. Simple shows the core planner; Music is an advanced feature the person switches on. | — |
-| advanced | nested destination | Music → Library → Downloaded; the mini player. | `audit:music` |
-| phone | nested destination | Music → Library → Downloaded; the mini player. | `audit:music` |
-| game_menu | nested destination | Music tile → open → Downloaded. | `audit:music` |
-| computer | nested destination | Music → Downloaded in the library pane. | `audit:music` |
+| advanced | nested destination | Music → Shuffle Offline when downloads are available. | `audit:music` |
+| phone | nested destination | Music → Shuffle Offline when downloads are available. | `audit:music` |
+| game_menu | nested destination | Music tile → Shuffle Offline when downloads are available. | `audit:music` |
+| computer | nested destination | Music → Shuffle Offline when downloads are available. | `audit:music` |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
