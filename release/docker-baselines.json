@@ -698,6 +698,21 @@
         "snapshot-restore"
       ],
       "measuredSeconds": 11.546
+    },
+    {
+      "version": "5.1.17",
+      "digest": "sha256:67df0156789ab859da5f49cb9e602317c109cc05098bb17b043b328ed487b79b",
+      "classification": "release",
+      "note": "Prompt 2.4.1A8-F1 release. Initial scheduling weight uses the 5.1.16 measurement from run 49036885750.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 11.506
     }
   ],
   "excluded": [

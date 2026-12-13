@@ -2,6 +2,10 @@
 
 Prompt 2.4.1A6 joins actual workflow outcomes to the feature registry, behavioral contracts and visual protections. The workflow catalog links to existing feature and contract identifiers. It is development-only and describes acceptance evidence without defining app behavior.
 
+## 5.1.17 acceptance
+
+The [separate review](../../release/quality/acceptance/5.1.17.json) binds both archive and package digests and the exact workflow report. Notes attachment recovery now exercises five presentations and preserves 289 other records per execution. The suite covers 14 workflow configurations and 12 fault controls. [Outcomes and limits](TESTING_AND_VERIFICATION.md#prompt-241a8-f1-verification)
+
 ## Required evidence
 
 For an applicable new or materially changed feature, trace the user-facing action to the implementation, data source and independent expected outcomes. Exercise discovery in the assigned presentations, valid and invalid inputs, authorization, persistence and recovery. Check the observable operation and distinguish local/queued state from confirmed remote state. A scope such as presentation, permissions or sync needs a specific applicability decision. New or revised features marked `implemented` or `implemented_verified` need an outcome workflow. The verifier requires that the registered feature own the view, expected action and behavioral contract.

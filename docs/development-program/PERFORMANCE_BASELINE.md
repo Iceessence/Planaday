@@ -1,5 +1,20 @@
 # Performance baseline
 
+## Prompt 2.4.1A8-F1 measurements
+
+Seven startup samples per set using build 5314 web assets. All times in milliseconds. The harness treats an explicit scale of zero as scaled, so the two large runs are both reported and the separate small run omitted the scale argument. The machine also ran verification activities. These figures describe the measured samples, with no claim of a statistically significant improvement.
+
+| Presentation | Records | Median usable | Median navigation | Typing p95 | Long text p95 | Heap MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Phone | 16 | 110.3 | 15.8 | 11.8 | 14.5 | 13.1 |
+| Advanced | 16 | 120.9 | 24.9 | 7.9 | 12.6 | 14.2 |
+| Computer | 16 | 142.4 | 27.4 | 7.8 | 12.9 | 14.9 |
+| Phone | 4,687 | 190.5 / 193.8 | 59.6 / 75.3 | 11.9 / 11.9 | 15.2 / 17.9 | 21 / 21.1 |
+| Advanced | 4,687 | 182.1 / 206 | 79.4 / 94 | 13.2 / 12 | 15.9 / 16 | 21.9 / 22 |
+| Computer | 4,687 | 185.2 / 204.5 | 91.2 / 87.6 | 12 / 12.8 | 16 / 15.9 | 22.6 / 22.7 |
+
+The exact runtime gate measured 5,888,553 bytes JavaScript, 150,059 CSS and 3,482,640 eager entry. Relative to 5.1.16 that is +13,584, +456 and −496,084 bytes respectively. CI timings for 49036885620 and 49036885750 were 680 and 368 seconds wall time, 75 and 33 runner minutes. Windows restore retained its five-second limit. All original budgets remain in force.
+
 ## Prompt 2.4.1A8 runtime comparison
 
 December 11, 2026. The comparison used archived and candidate signed APK web assets on the same Windows host. The predecessor retest reused the 16-record fixture and ran two interleaved blocks of seven cold starts per release. Phone medians for 5.1.14 were 103.2 and 93.5 ms and for 5.1.15 were 96.1 and 101.1 ms. Typing p95 was 8.0 and 8.7 ms on 5.1.14 and 7.9 and 8.0 ms on 5.1.15. The 5.1.7 foundation measured 93.7 ms and 8.0 ms. Some samples approached 393 ms. The direction changed across runs, so the earlier A7 timing differences did not reproduce consistently under these conditions.

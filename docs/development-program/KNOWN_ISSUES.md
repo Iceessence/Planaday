@@ -1,5 +1,9 @@
 # Known issues and verification gaps
 
+## Prompt 2.4.1A8-F1 limits
+
+Playback overlap remains unconfirmed. Physical audio, owner hardware, assistive technology and larger real libraries require further evidence. The emulator graphics service restarted during system installation. The exact package and preserved state were verified after recovery. PDF preview depends on the rendering engine. Diary autosave stays outside general Undo. [Results](TESTING_AND_VERIFICATION.md#prompt-241a8-f1-verification)
+
 Prompt 2.4.1A8 (5.1.16, runtime reliability):
 
 - Owner hardware and assistive-technology acceptance, acoustic verification and Windows physical sleep and resume remain pending. The expected sound onset and duration were logged by the Android synthesizer on a disposable emulator. On Windows the package demonstrated the alert dialog and durable expiry. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a8-verification)

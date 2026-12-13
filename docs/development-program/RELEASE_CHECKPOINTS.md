@@ -4,6 +4,22 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 2.4.1A8-F1 — 5.1.17
+
+Prompt 2.4.1A8-F1 is published as [5.1.17](https://github.com/Iceessence/Planaday/releases/tag/v5.1.17-rc.1), AI Verified sequence 24. Android build 5314, Windows x64 portable and Docker share `51b2b970e19a3bd32c6f767ff64ae207696d19a3`.
+
+| Gate | Evidence |
+| --- | --- |
+| Native and integration | [49036885620.1](https://github.com/Iceessence/Planaday/actions/runs/49036885620) passed 16 jobs. [49036885750.1](https://github.com/Iceessence/Planaday/actions/runs/49036885750) passed 3,902 Docker checks on 48 baselines. |
+| Acceptance | [Engineering](../../release/acceptance/5.1.17.json) and [separate review](../../release/quality/acceptance/5.1.17.json) in `4812581`. |
+| Docker | [49038079713](https://github.com/Iceessence/Planaday/actions/runs/49038079713) reused the tested candidate and pulled it anonymously. Digest `sha256:67df0156789ab859da5f49cb9e602317c109cc05098bb17b043b328ed487b79b`. |
+| Publication | Recovered the completed assembly, rechecked all six hashes and passed the release policy gate. Seven original assets including the checksum list. Anonymous verification passed. |
+| Promotion | [Input](../../release/channel/inputs/5.1.17.json) in `b164a74`. [Dry run](https://github.com/Iceessence/Planaday/actions/runs/49066540473) and [promotion](https://github.com/Iceessence/Planaday/actions/runs/49066674694) passed. The workflow verified the signed channel and verified image anonymously. |
+| Upgrades | Both 5.1.16 clients installed the published successor in isolated profiles. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a8-f1-verification). |
+| Baselines | Eleventh capability manifest and 49th Docker upgrade baseline. [Controller snapshot](../../release/checkpoints/5.1.17.json) taken while recording baselines. |
+
+No production rollout or physical acceptance. Preserve the existing 5.1.16 deployment. No subsequent assignment started.
+
 ## Prompt 2.4.1A8 — 5.1.16
 
 | Gate | Evidence |

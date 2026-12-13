@@ -1,5 +1,9 @@
 # Defect inventory
 
+## Prompt 2.4.1A8-F1 disposition
+
+Grouped recovery, direct action feedback, document and attachment handling, live board confirmation, form feedback, calculation display, appearance and offline playback corrections have [scoped evidence](TESTING_AND_VERIFICATION.md#prompt-241a8-f1-verification). Retain legacy-key and missing-download coverage. No evidence establishes a fix for intermittent overlapping playback. Keep long-session and device checks open. The Android emulator graphics restart is a test environment limitation.
+
 ## Prompt 2.4.1A8 candidate defects
 
 | ID | Observed problem | Correction and evidence |

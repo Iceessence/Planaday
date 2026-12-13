@@ -2,6 +2,12 @@
 
 ## Active handoff
 
+Prompt 2.4.1A8-F1 is published as [5.1.17](https://github.com/Iceessence/Planaday/releases/tag/v5.1.17-rc.1), AI Verified sequence 24. Android build 5314, Windows x64 portable and Docker share `51b2b970e19a3bd32c6f767ff64ae207696d19a3`. The release passed engineering and independent acceptance. Both isolated production-channel upgrades passed. The current production server remains at its previously verified 5.1.16 deployment. Physical acceptance and intermittent playback overlap remain open. [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a8-f1--5117) · [Verification](TESTING_AND_VERIFICATION.md#prompt-241a8-f1-verification)
+
+No subsequent development is authorized. Consult the current private working index before beginning the next assignment. Historical planned patch numbers are superseded where the updated schedule differs. A9 is the next proposed application change at the next free patch. Consolidated Prompt 02 remains open through 5.2.0.
+
+## Earlier releases
+
 **Prompt 2.4.1A8 was published and promoted.** [5.1.16](https://github.com/Iceessence/Planaday/releases/tag/v5.1.16-rc.1) is AI Verified at sequence 23. Signed Android build 5305, Windows x64 and Docker share `dc3eeced9e85f8dc95ffab635774e54fd0b24094`. Exact native CI passed 16 of 16 jobs and Docker passed 3,824 checks on 47 baselines. Engineering and independent acceptance passed. The tenth capability manifest and the 48th Docker baseline are recorded. [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a8--5116) · [Phase record](phases/02.md#prompt-241a8--runtime-reliability-performance-and-recovery) · [Runtime behavior](RUNTIME_RELIABILITY.md)
 
 The completed candidate preserves Pinned Alarms, timer and stopwatch data and the Windows paused update fence. Both isolated production-channel upgrades from published 5.1.15 preserved the compared state and reported Up to date. The separately authorized owner rollout replaced only the Planaday service. DockerHost is healthy on the exact 5.1.16 image, and its paired Android and Windows clients authenticated and exercised production sync after restart. Owner hardware testing remains pending. The 5.1.16 rollout grants no production deployment authority for later releases. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a8-verification) · [Benchmarks](PERFORMANCE_BASELINE.md#prompt-241a8-runtime-comparison)

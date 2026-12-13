@@ -1,0 +1,113 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-13T04:30:34.237Z",
+ "version": "5.1.17",
+ "head": "b164a7458d27a2a157b77b6a52d1ce362d81308a",
+ "originMain": "b164a7458d27a2a157b77b6a52d1ce362d81308a",
+ "dirty": true,
+ "source": "51b2b970e19a3bd32c6f767ff64ae207696d19a3",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.1.17",
+  "sourceCommit": "51b2b970e19a3bd32c6f767ff64ae207696d19a3",
+  "prompt": "2.4.1A8-F1",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Signed Android 17 emulator build 5314, SHA-256 6b81cee747e483e24cebf2817f087f8b056f3ee0eb9cd18fa69de5bc93738acf. Four tracks played directly and shuffled, two continuous cycles completed, an unavailable item was reported and skipped, and retry cleared a legacy failure. State hashes matched. Owner physical-device testing pending."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Windows 11 portable SHA-256 0e29747a192d5a274495ac38c8444bda1ad121688062ab9ba00258da868d0fa3. Four downloaded tracks played directly and shuffled, four continuous cycles completed, missing-file reporting and first retry succeeded. Isolated state hashes matched including paused timing and lap data."
+   },
+   "integrations": {
+    "status": "passed",
+    "evidence": "The exact candidate passed 16 native jobs, 14 workflow configurations with 12 fault controls, 76 behavioral mutants and 3,902 Docker checks across 48 historical baselines. Independent source and package review passed. No production deployment."
+   }
+  },
+  "native": {
+   "run": 49036885620,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 16642684007,
+     "digest": "sha256:7e788f8b48ded89fdb3e761ba9367460b5945855148b61f5b644f1ce4de652ac"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 16643254331,
+     "digest": "sha256:af0d1547644ebb2135ba9713791ba7e89de323d288a9f05df9edcf899d823ea4"
+    }
+   }
+  },
+  "docker": {
+   "run": 49036885750,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 16642978817,
+     "digest": "sha256:17560bfe1399b96da72c3a732a0500815dee3051ba71f1f89819a0567ced4eb7"
+    },
+    "docker-verification-summary": {
+     "id": 16643726441,
+     "digest": "sha256:9ba0b9827dbbf826b5188ba29c76aa7c295692f8bb9b6385697376e9e82c9186"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.1.17-rc.1"
+ ],
+ "native": [
+  {
+   "id": 49036885620,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/49036885620",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 49036885750,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/49036885750",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 49038079713,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/49038079713",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 49036885750,
+ "registry": {
+  "versionTag": "sha256:67df0156789ab859da5f49cb9e602317c109cc05098bb17b043b328ed487b79b",
+  "commitTag": "sha256:67df0156789ab859da5f49cb9e602317c109cc05098bb17b043b328ed487b79b",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.1.17",
+  "sequence": 24,
+  "expires": "2027-01-12T04:29:05Z"
+ },
+ "channelInput": true,
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}

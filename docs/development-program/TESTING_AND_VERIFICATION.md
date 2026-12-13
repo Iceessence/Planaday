@@ -1,5 +1,16 @@
 # Testing and verification
 
+## Prompt 2.4.1A8-F1 verification
+
+Prompt 2.4.1A8-F1 is published as [5.1.17](https://github.com/Iceessence/Planaday/releases/tag/v5.1.17-rc.1), AI Verified sequence 24. Android build 5314, Windows x64 portable and Docker share `51b2b970e19a3bd32c6f767ff64ae207696d19a3`. [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a8-f1--5117)
+
+- Windows passed 1,901 tests with six skips. Linux passed 1,900 with seven skips. Each also passed 39 scale tests. Windows update helper verification ran separately. All 76 controlled mutations across 33 contracts were detected. The 14 workflow configurations detected all 12 fault controls. All three interaction shards passed across 26 configurations, 2,658 view runs and 14,880 checks with zero findings.
+- Rendered tests against the signed APK web assets checked grouped recovery for Calendar, Notes and Pantry, task and chore cancellation and recovery in Kanban, document creation and Undo, ten form workflows and 16 more whitespace cases, two named PDF attachments, four populated Trash controls, theme and accent behavior, calculator boundaries, Diary disclosure and PDF export availability when preview is unsupported. Browser evidence is separate from native transport tests.
+- The signed emulator and portable both displayed positive and negative 1.23e-7 correctly. With the synthetic server unavailable, all four downloads played directly and in a new shuffle cycle. Android completed two continuous cycles and Windows four. A missing fifth item was reported and skipped, leaving four playable. Direct success superseded an earlier failure. At most one active transport was observed per sample. The small fixture cannot establish the cause of reported overlap.
+- Both 5.1.16 installations offered 5.1.17 at sequence 24. The in-app installer and Windows helper delivered the exact accepted hashes. The emulator kept its first-install timestamp. During installation its graphics mapper asserted and Android restarted its system process. The installed package launched successfully after recovery. Windows restarted and was relaunched with the same test profile for inspection.
+- Before and after fingerprints matched for 14 Android and 17 Windows records, two and four alarms, one missed occurrence, paused timing and a lap on each, settings, history, blobs, stored downloads and 12 and 15 pending changes. Compared layout data survived, with only the expected Windows app version field changing. Update preferences and trust floor stayed unchanged, history and installed version advanced, both clients reported current and neither offered a repeat update. Personal acceptance counts remained zero.
+- Integrity, signed update, tamper, rollback and historical Docker recovery checks passed. Owner hardware, physical audio and assistive-technology acceptance remain pending. No production connections were needed for these fixtures.
+
 ## Prompt 2.4.1A8 verification
 
 Exact source `dc3eeced9e85f8dc95ffab635774e54fd0b24094` supplied the signed Android build 5305, Windows x64 portable and Docker candidate. [Engineering acceptance](../../release/acceptance/5.1.16.json) · [Independent acceptance](../../release/quality/acceptance/5.1.16.json) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a8--5116)
