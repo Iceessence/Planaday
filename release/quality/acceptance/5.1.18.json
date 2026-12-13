@@ -1,0 +1,138 @@
+{
+  "format": 1,
+  "version": "5.1.18",
+  "sourceCommit": "447cbc3c1999d323792278cb9fef01be1c854b90",
+  "nativeRun": 49153756203,
+  "nativeAttempt": 1,
+  "artifacts": {
+    "android": "218131fc1703c50c8dbe266921758f3b7ac2238fda17bb2a45ffa95a3d40ea67",
+    "windows": "2b94fbcbea805d146ae15ee193e0d9adfdc1b399475a89692a56020b120a5283"
+  },
+  "nativeArtifacts": {
+    "Planaday-Android-Signed-Release-APK": "sha256:a25624fc02e372de01c48c1ee218c6198d2796d46e26eb1b400944b5063bc77a",
+    "Planaday-Windows-Desktop-App": "sha256:5e9b77b67f4440d979c3d4f900d41b30452fec34feb6e4f2bf7d1ecbb4109786"
+  },
+  "workflowReportSha256": "2c3b33b42203b1bd626f0b9abb6c5864c078cbd402445e9ad0b50783188ed785",
+  "dimensions": {
+    "requirements": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Checked the authorized A9 foundation scope against the feature registry, canonical destinations, delivery boundary and retained Guide. Public activation and full editorial coverage remain with A10. No retirements."
+      ]
+    },
+    "implementation": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Both exact packages loaded the bundled library offline, searched, filtered, opened articles and returned with Back. A mixed-presentation package check and 17 component tests cover Simple shell hiding, module overrides, explicit enablement, denied access and controller preference."
+      ]
+    },
+    "preservation": {
+      "level": "ci",
+      "status": "passed",
+      "evidence": [
+        "All 16 native jobs passed including the three interaction shards. All 76 controlled behavioral mutations were detected and the capability gate reported no removed capability."
+      ]
+    },
+    "presentation": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "The 16 workflow configurations include profile discovery and action placement with 290 unrelated records preserved per run. All 12 fault controls were detected."
+      ]
+    },
+    "designContract": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "The trusted comparison against 5.1.17 inspected 62 views with no material change or design problem. The reader follows the Guide contract and has no public entry."
+      ]
+    },
+    "visual": {
+      "level": "visual",
+      "status": "passed",
+      "evidence": [
+        "The pinned visual gate and three design shards passed. The only reference change is the Guide version label in 18 configurations, recorded in the 5.1.18 visual change file with unchanged tolerances."
+      ]
+    },
+    "usability": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "On both exact packages Help retained the query and focus on Back, cleared filters, reached Layout Explorer only after the leave guard allowed it, and the public Guide still found Calculator."
+      ]
+    },
+    "accessibility": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Rendered checks confirmed initial search focus, heading focus on article open and focus return to the selected topic on Back. Articles stayed within the viewport without horizontal overflow."
+      ]
+    },
+    "performance": {
+      "level": "measured",
+      "status": "passed",
+      "evidence": [
+        "The exact runtime job passed its original budgets. Help imported in 0 to 13 ms and searched in 1 to 5 ms on both packages. Seven Phone starts of the build 5320 web assets on 16 synthetic records had a 111.0 ms median, and 188.7 ms on 4,687 records."
+      ]
+    },
+    "permissions": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Help refused a destination after permission was revoked, honored a declined leave guard without navigating, and showed hidden, disabled, removed and platform-restricted topics without an actionable link."
+      ]
+    },
+    "persistence": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Both isolated native snapshots preserved records, settings, alarms, timing state, pending changes, history, blobs and downloads through candidate replacement and after Help use."
+      ]
+    },
+    "synchronization": {
+      "level": "integration",
+      "status": "passed",
+      "evidence": [
+        "The integration gate passed 3,980 Docker checks across 49 historical baselines. Opening Help performs no record writes. No production synchronization was performed."
+      ]
+    },
+    "documentation": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Reviewed the delivery boundary, authoring rules, changelog entries, visual decision and the stated native, editorial and physical testing limits."
+      ]
+    },
+    "packages": {
+      "level": "packaged",
+      "status": "passed",
+      "evidence": [
+        "Verified the permanent Android signer and exact archive digests. Android 17 emulator build 5320 and the Windows 11 portable both ran the same bundled Help asset offline across five presentations."
+      ]
+    },
+    "owner": {
+      "level": "owner",
+      "status": "pending",
+      "evidence": [
+        "Owner physical-device and assistive-technology testing remain pending."
+      ]
+    }
+  },
+  "review": {
+    "kind": "separate-ai-review",
+    "reviewer": "Claude independent read-only A9 reviewer",
+    "implementer": "Astra (Codex) implementing developer with Claude Code release continuation",
+    "sourceCommit": "447cbc3c1999d323792278cb9fef01be1c854b90",
+    "status": "passed",
+    "evidence": [
+      "The separate reviewer checked the A9 source, tests, visual change, CI, exact package identities, native traces and historical dispositions. It found a Help presentation check that misreported a visible route; the correction and its red-green test passed re-review of the exact candidate."
+    ]
+  },
+  "limitations": [
+    "Owner physical-device and assistive technology testing remain pending.",
+    "The Help Center has no public entry in 5.1.18. Full editorial coverage, activation and remaining Guide wording belong to A10.",
+    "Native checks used isolated synthetic fixtures. Live successor checks follow promotion."
+  ]
+}

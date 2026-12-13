@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.18",
+  "sourceCommit": "447cbc3c1999d323792278cb9fef01be1c854b90",
+  "prompt": "2.4.1A9",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Signed Android 17 emulator build 5320, SHA-256 218131fc1703c50c8dbe266921758f3b7ac2238fda17bb2a45ffa95a3d40ea67, permanent signer, airplane mode. In-place replacement kept state hashes identical to 5.1.17. Offline Help searched, filtered and returned with Back in all five presentations; mixed module presentations, hidden, disabled, removed, denied and revoked destinations stayed correct; Guide reached Calculator. Owner physical-device testing pending."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Windows 11 portable SHA-256 2b94fbcbea805d146ae15ee193e0d9adfdc1b399475a89692a56020b120a5283 with external network blocked. Replacement kept state hashes identical to 5.1.17. Offline Help passed the same five-presentation, mixed-presentation and destination checks plus the platform restriction; the public Guide reached Calculator and showed the 5.1.18 changelog."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "The exact candidate passed 16 native jobs, 16 workflow configurations with 12 fault controls, 76 behavioral mutants, 14,880 interaction checks and 3,980 Docker checks across 49 historical baselines. Separate read-only AI review passed after the reviewed Help correction. No production deployment."
+    }
+  },
+  "native": {
+    "run": 49153756203,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 16693460097,
+        "digest": "sha256:a25624fc02e372de01c48c1ee218c6198d2796d46e26eb1b400944b5063bc77a"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 16692823862,
+        "digest": "sha256:5e9b77b67f4440d979c3d4f900d41b30452fec34feb6e4f2bf7d1ecbb4109786"
+      }
+    }
+  },
+  "docker": {
+    "run": 49155071390,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 16693311765,
+        "digest": "sha256:e704c8ab28c73f17c828a13dc0826d978cd858410c5df27fdc51d8f143559134"
+      },
+      "docker-verification-summary": {
+        "id": 16693557485,
+        "digest": "sha256:97278673f4c441ba341530ab5c13d3d21ce5d945179aacf6dbe9898e1855c4d9"
+      }
+    }
+  }
+}
