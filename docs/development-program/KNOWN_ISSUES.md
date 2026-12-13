@@ -1,5 +1,9 @@
 # Known issues and verification gaps
 
+## Prompt 2.4.1A9 limits
+
+The Help Center has no public entry. The public Guide directory does not yet cover every view and still uses some outdated locations until 2.4.1A10. Owner hardware, assistive technology, controller use on hardware and package rollback remain unverified. Help checks used isolated synthetic fixtures. [Results](TESTING_AND_VERIFICATION.md#prompt-241a9-verification)
+
 ## Prompt 2.4.1A8-F1 limits
 
 Playback overlap remains unconfirmed. Physical audio, owner hardware, assistive technology and larger real libraries require further evidence. The emulator graphics service restarted during system installation. The exact package and preserved state were verified after recovery. PDF preview depends on the rendering engine. Diary autosave stays outside general Undo. [Results](TESTING_AND_VERIFICATION.md#prompt-241a8-f1-verification)

@@ -80,7 +80,7 @@ The owner expanded Consolidated Prompt 02 into sub-prompts 2.0–2.8 on December
 | 2.4.1A7 | 5.1.15 | Protection | Data integrity, security and compatibility | 2.4.1A6 | [Released](https://github.com/Iceessence/Planaday/releases/tag/v5.1.15-rc.1), AI Verified sequence 22 |
 | 2.4.1A8 | 5.1.16 | Protection | Runtime reliability, performance and recovery | 2.4.1A7 | AI Verified sequence 23. Both isolated successor updates passed. [Release record](RELEASE_CHECKPOINTS.md#prompt-241a8--5116) |
 | 2.4.1A8-F1 | 5.1.17 | Protection | Functional corrections | 2.4.1A8 | AI Verified sequence 24 |
-| 2.4.1A9 | 5.1.18 | Protection | Offline Help Center foundation | 2.4.1A8-F1 | Not started |
+| 2.4.1A9 | 5.1.18 | Protection | Offline Help Center foundation | 2.4.1A8-F1 | AI Verified sequence 25. Both isolated successor updates passed. [Release record](RELEASE_CHECKPOINTS.md#prompt-241a9--5118) |
 | 2.4.1A10 | 5.1.19 | Protection | Complete application documentation | 2.4.1A9 | Not started |
 | 2.4.1A11 | 5.1.20 | Protection | Complete protection system and mandatory enforcement (pause before 2.4.2) | 2.4.1A10 | Not started |
 | 2.4.2 | 5.1.24 | Gate 1 (5 modes) | Planning and productivity — five-mode redesign | 2.4.1A11 | Not started |

@@ -2,6 +2,10 @@
 
 Prompt 2.4.1A6 joins actual workflow outcomes to the feature registry, behavioral contracts and visual protections. The workflow catalog links to existing feature and contract identifiers. It is development-only and describes acceptance evidence without defining app behavior.
 
+## 5.1.18 acceptance
+
+The [separate review](../../release/quality/acceptance/5.1.18.json) binds both archive and package digests and the exact workflow report. Help profile discovery and action placement add two workflow configurations, each preserving 290 unrelated records per run. The suite covers 16 workflow configurations and 12 fault controls; no Help-specific fault control was added. [Outcomes and limits](TESTING_AND_VERIFICATION.md#prompt-241a9-verification)
+
 ## 5.1.17 acceptance
 
 The [separate review](../../release/quality/acceptance/5.1.17.json) binds both archive and package digests and the exact workflow report. Notes attachment recovery now exercises five presentations and preserves 289 other records per execution. The suite covers 14 workflow configurations and 12 fault controls. [Outcomes and limits](TESTING_AND_VERIFICATION.md#prompt-241a8-f1-verification)

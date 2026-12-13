@@ -1,5 +1,9 @@
 # Defect inventory
 
+## Prompt 2.4.1A9 disposition
+
+The reviewed Help presentation defect (a route shown by the shell reported as hidden under a module override, and a recovery hint naming the wrong option) was corrected in `447cbc3` with a red-green test before acceptance. Recovery wording for Shared and AI Assistant, the public Guide's coverage and location names, and English-only index rebuilding move to 2.4.1A10. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a9-verification)
+
 ## Prompt 2.4.1A8-F1 disposition
 
 Grouped recovery, direct action feedback, document and attachment handling, live board confirmation, form feedback, calculation display, appearance and offline playback corrections have [scoped evidence](TESTING_AND_VERIFICATION.md#prompt-241a8-f1-verification). Retain legacy-key and missing-download coverage. No evidence establishes a fix for intermittent overlapping playback. Keep long-session and device checks open. The Android emulator graphics restart is a test environment limitation.

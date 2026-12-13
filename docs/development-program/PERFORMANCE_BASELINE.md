@@ -1,5 +1,20 @@
 # Performance baseline
 
+## Prompt 2.4.1A9 measurements
+
+Seven startup samples per set using build 5320 web assets from the exact signed APK, on the established 16-record fixture and its 4,687-record scaled form. All times in milliseconds. The host also ran isolated emulators and a portable test instance. These figures describe the measured samples, with no claim of a statistically significant difference.
+
+| Presentation | Records | Median usable | Median navigation | Typing p95 | Long text p95 | Heap MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Phone | 16 | 111 | 14.1 | 11.6 | 12 | 12.9 |
+| Advanced | 16 | 124.3 | 22.6 | 11.4 | 12.4 | 14.1 |
+| Computer | 16 | 137.6 | 21.6 | 11.9 | 12 | 14.8 |
+| Phone | 4,687 | 188.7 | 63.9 | 12 | 15.8 | 21 |
+| Advanced | 4,687 | 171.3 | 75.1 | 12.1 | 16 | 21.9 |
+| Computer | 4,687 | 193.9 | 76.7 | 13 | 16 | 22.6 |
+
+The exact runtime gate measured 5,923,381 bytes JavaScript, 150,059 CSS and 3,483,464 eager entry. Relative to 5.1.17 that is +34,828, 0 and +824 bytes; the Help library is a separate chunk with no startup import. On both exact packages Help imported in 13 ms or less and searched in 5 ms or less. CI timings for 49153756203 and 49155071390 were 680 and 326 seconds wall time, 75 and 33 runner minutes. All original budgets remain in force.
+
 ## Prompt 2.4.1A8-F1 measurements
 
 Seven startup samples per set using build 5314 web assets. All times in milliseconds. The harness treats an explicit scale of zero as scaled, so the two large runs are both reported and the separate small run omitted the scale argument. The machine also ran verification activities. These figures describe the measured samples, with no claim of a statistically significant improvement.
