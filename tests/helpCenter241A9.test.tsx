@@ -113,6 +113,31 @@ describe('Installed documentation',()=>{
     expect(follow('article.skip',h)).toMatch(/Additional Enabled Modules/);
     expect(h.navigate).not.toHaveBeenCalled();
   });
+  it('keeps a Simple module override reachable when the shell shows its route and names the right Simple option',()=>{
+    // Global Advanced shows every enabled route. Overriding one module to Simple must not report it hidden.
+    const h=env({mode:m=>m==='time_suite'?'simple':'advanced'});
+    h.settings.interfaceMode='advanced';
+    h.settings.simpleModeOverrides={};
+    const own=resolve(entry('article.skip'),h);
+    expect(own.mode).toBe('simple');
+    expect(own.state).not.toBe('Hidden');
+    expect(follow('article.skip',h)).toBeNull();
+    expect(h.navigate).toHaveBeenCalledTimes(1);
+    // Explicitly comparing the Simple presentation still explains what the Simple shell would hide.
+    const compared=resolve(entry('article.skip'),env({mode:()=> 'advanced'}),'simple');
+    expect(compared.state).toBe('Hidden');
+    expect(compared.reason).toMatch(/Additional Enabled Modules/);
+    // The recovery names the option that reveals the route, not an unrelated module hint.
+    const simple=env({mode:()=> 'simple'});
+    simple.settings.interfaceMode='simple';
+    simple.settings.simpleModeOverrides={};
+    simple.settings.enabledModules={...simple.settings.enabledModules,calculator:true};
+    const studio=resolve(entry('module.calculator'),simple);
+    expect(studio.state).toBe('Hidden');
+    expect(studio.reason).toMatch(/Creative Studios, PDF Studio & Laboratory/);
+    expect(studio.reason).not.toMatch(/Clock & Alarms|Additional Enabled Modules/);
+    expect(studio.recovery).toBe('center.presentation_modes');
+  });
   it('can search a large index and retain only public content',()=>{
     const large=new Map(index.entries);
     for(let i=0;i<5000;i++) large.set('item.'+i,{...entry('module.notes'),id:'item.'+i,title:'Sample '+i});

@@ -12,7 +12,7 @@ import { selectablePresentationModes, type PresentationModeId } from '../core/pr
 import { PLACEMENTS, type ModuleCustomization, type NewComponentPolicy } from '../core/layout/layoutPrefs';
 import { surfaceElement, isElementVisible, elementPlacement } from '../core/registry/moduleSurfaces';
 import { capabilityForPresentation } from '../core/presentationMode';
-import { isViewVisibleInInterfaceMode } from '../core/interfaceMode';
+import { ADVANCED_FEATURE_CATALOG, isViewVisibleInInterfaceMode } from '../core/interfaceMode';
 import { guideAliases } from '../modules/life/GuideView';
 import type { AppSettings, NavView } from '../core/types';
 
@@ -237,9 +237,19 @@ export function resolve(entry: Entry, env: Host, compare?: PresentationModeId, p
   if (target.view !== 'guide' && target.view !== 'settings') {
     if (settings.hiddenSidebarViews?.includes(target.view))
       return answer('Hidden','This link is hidden. Review sidebar links in Settings → Navigation.',false,'','center.navigation');
-    if (!isViewVisibleInInterfaceMode(settings,target.view,owner.moduleId) ||
-        !isViewVisibleInInterfaceMode(settings.interfaceMode===effective ? settings : {...settings,interfaceMode:effective},target.view,owner.moduleId))
-      return answer('Hidden','Review Advanced features while using Simple under Presentation modes. For Clock & Alarms check Additional Enabled Modules.',false,'','center.presentation_modes');
+    // The shell shows routes from the global interface mode only. A module presentation override never hides or reveals
+    // a sidebar route, so the presentation's capability applies only when comparing a different presentation.
+    const shown = (s: AppSettings) => isViewVisibleInInterfaceMode(s,target.view,owner.moduleId);
+    const comparing = compare !== undefined && compare !== env.mode(entry.module);
+    const scoped = comparing && settings.interfaceMode !== effective ? {...settings,interfaceMode:effective} : settings;
+    if (!shown(settings) || !shown(scoped)) {
+      const basis = shown(settings) ? scoped : settings;
+      const unlock = ADVANCED_FEATURE_CATALOG.find(option =>
+        shown({...basis,simpleModeOverrides:{...basis.simpleModeOverrides,[option.key]:true}}));
+      return answer('Hidden',unlock
+        ? `Simple hides this link. Turn on ${unlock.label} in Advanced features while using Simple under Presentation modes.`
+        : 'Simple hides this link. Review Advanced features while using Simple under Presentation modes.',false,'','center.presentation_modes');
+    }
     if (env.hidden?.(entry.article?.destination ?? entry.id,target.view))
       return answer('Hidden','Review the customized module layout.',false,'','center.module_customization');
   }
