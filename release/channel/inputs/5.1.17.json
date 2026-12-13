@@ -1,0 +1,225 @@
+{
+  "version": "5.1.17",
+  "summary": [
+    "Undo grouped changes in Calendar, Notes and Pantry together. Identify and remove the right note attachment.",
+    "Live board confirmations now identify the affected record. Small calculator results, appearance choices and offline music feedback are clearer."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [],
+      "windows": [],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5",
+        "5.1.6",
+        "5.1.7",
+        "5.1.8",
+        "5.1.9",
+        "5.1.10",
+        "5.1.11",
+        "5.1.12",
+        "5.1.13",
+        "5.1.14",
+        "5.1.15",
+        "5.1.16"
+      ]
+    },
+    "notes": [
+      "Existing Android and Windows state survived replacement with the final signed APK and portable. Direct live update verification follows promotion.",
+      "Docker verified 48 historical baselines including 5.1.16."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "Preserve application identities, storage origins and sync protocol 2. Local playback status is additive. Keep the existing profile and volumes."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "Offline playback checks used a small synthetic library. Reported overlap has not been reproduced.",
+    "PDF page preview requires a compatible browser or WebView. Saved PDF export remains available without preview.",
+    "Diary autosave remains outside general Undo."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "Owner physical-device testing on Android and Windows remains pending."
+    ]
+  },
+  "releaseNotes": {
+    "added": [
+      "Named attachment removal with recovery in Notes."
+    ],
+    "improved": [
+      "Clearer form feedback and confirmation dialogs, with visible recovery for Trash actions."
+    ],
+    "fixed": [
+      "Grouped Undo and Redo, small calculator results, Dark and System accent changes, offline download identity and playback status."
+    ],
+    "knownIssues": [
+      "Offline playback checks used a small synthetic library. Reported overlap has not been reproduced.",
+      "PDF page preview requires a compatible browser or WebView. Saved PDF export remains available without preview.",
+      "Diary autosave remains outside general Undo."
+    ]
+  },
+  "verification": {
+    "format": 1,
+    "status": "ai-verified",
+    "version": "5.1.17",
+    "sourceCommit": "51b2b970e19a3bd32c6f767ff64ae207696d19a3",
+    "verifiedAt": "2026-12-13T04:25:01.276Z",
+    "sections": [
+      {
+        "id": "tests",
+        "title": "Automated tests",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Windows passed 1,901 tests with six skips and 39 scale tests in 183 files combined. Linux passed 1,900 with seven skips and 39 scale tests. Windows helper verification ran separately."
+        ]
+      },
+      {
+        "id": "ci",
+        "title": "Continuous integration",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "All 16 native jobs passed for the accepted source, including integrity, runtime, design, workflows, Android and Windows packaging."
+        ]
+      },
+      {
+        "id": "interaction-audit",
+        "title": "Interaction and notification audit",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The three interaction shards recorded 26 configurations, 2,658 view runs, 14,880 checks and zero findings."
+        ]
+      },
+      {
+        "id": "capabilities",
+        "title": "Capability preservation",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "No capabilities removed. The suite detected 76 of 76 controlled behavioral mutations across 33 contracts."
+        ]
+      },
+      {
+        "id": "android",
+        "title": "Android 17 package",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "Build 5314 on Android 17 emulator retained synthetic state and played four offline tracks. Two continuous cycles completed. A missing item was reported and skipped."
+        ]
+      },
+      {
+        "id": "windows",
+        "title": "Windows 11 package",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The Windows 11 portable retained synthetic state and completed four full continuous cycles. Both platforms corrected a legacy failure count on direct retry."
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Docker server",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "All 3,902 Docker assertions passed across 48 historical baselines. Publication reused the accepted image and verified the registry result."
+        ]
+      },
+      {
+        "id": "upgrade",
+        "title": "Upgrade safety",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "Candidate replacement preserved the compared records, timing, settings, downloads and pending changes. Live 5.1.16 in-app checks follow publication of the signed channel."
+        ]
+      },
+      {
+        "id": "performance",
+        "title": "Runtime performance",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "The runtime and scale gates passed. Seven starts on the packaged Phone web assets with 16 sample records measured a median 110.3 ms to first usable screen."
+        ]
+      },
+      {
+        "id": "artifacts",
+        "title": "Release files and identity",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Verified the permanent Android certificate, native archive digests, published checksums, source and versioned Docker identity anonymously."
+        ]
+      },
+      {
+        "id": "integrations",
+        "title": "Workflow, runtime and independent review",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The independent reviewer accepted the corrected source, exact packages and outcomes. Fourteen workflow configurations passed and all 12 controlled faults were detected."
+        ]
+      },
+      {
+        "id": "physical",
+        "title": "Owner physical-device testing",
+        "level": "physical",
+        "result": "pending",
+        "facts": [
+          "Owner physical-device testing on Android and Windows remains pending."
+        ]
+      }
+    ],
+    "metrics": {
+      "testFiles": 183,
+      "testsPassed": 1940,
+      "testsFailed": 0,
+      "testsSkipped": 6,
+      "ciJobs": 16,
+      "ciJobsPassed": 16,
+      "interactionConfigurations": 26,
+      "interactionViewRuns": 2658,
+      "interactionChecks": 14880,
+      "interactionFindings": 0,
+      "capabilitiesRemoved": 0,
+      "dockerAssertionsPassed": 3902,
+      "dockerAssertionsTotal": 3902,
+      "dockerBaselines": 48
+    },
+    "runs": {
+      "native": "49036885620",
+      "dockerCandidate": "49036885750",
+      "dockerPublication": "49038079713"
+    }
+  }
+}
