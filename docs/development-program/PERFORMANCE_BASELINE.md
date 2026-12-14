@@ -1,5 +1,20 @@
 # Performance baseline
 
+## Prompt 2.4.1A10 measurements
+
+Seven startup samples per set on the Phone presentation using web assets from the exact signed APKs of 5.1.18 (build 5320) and 5.1.19 (build 5328), on the established 16-record fixture and its 4,687-record scaled form, measured back to back on the same host. The 4,687-record pair was repeated three times. All times in milliseconds. The host also ran isolated emulators. These figures describe the measured samples, with no claim of a statistically significant difference.
+
+| Release | Records | Median usable | Median navigation | Typing p95 | Long text p95 | Heap MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5.1.18 | 16 | 108 | 14.3 | 7.8 | 12 | 13.1 |
+| 5.1.19 | 16 | 104.7 | 15.2 | 8 | 11.9 | 13.1 |
+| 5.1.18 | 4,687 | 181.3, 211.4, 196.2 | 54.8, 73.2, 61.8 | 11.9–12.1 | 15.9–16.2 | 21–21.1 |
+| 5.1.19 | 4,687 | 197.5, 193, 196.9 | 51.3, 63.6, 64.3 | 12–12.1 | 14.4–16 | 20.8–21 |
+
+The exact runtime gate measured 5,934,493 bytes JavaScript, 150,186 CSS and 3,485,391 eager entry. Relative to 5.1.18 that is +11,112, +127 and +1,927 bytes, leaving 20,832 bytes of JavaScript headroom under the unchanged budget. The 138 Help articles ship as a separate 144,736-byte verified data file loaded only when the Help Center opens. The bundled web assets grew from 65 files and 8,133,126 bytes to 66 files and 8,289,191 bytes. The signed APK grew from 6,391,066 to 6,442,858 bytes and the Windows portable from 113,123,409 to 113,159,737 bytes. On both exact packages the Help Center opened in 364 ms or less and searched in 5 ms or less. CI timings for 49222437824 and 49222437826 were 662 and 299 seconds wall time, 77 and 34 runner minutes. All original budgets remain in force.
+
+Footprint obligations for later assignments: each assignment states its JavaScript, CSS and eager-entry change and the remaining headroom. Growth is absorbed through modular boundaries, lazy loading and route splitting, shared components, on-demand loading, static content kept out of executable code, efficient search indexes, virtualization of long lists and removal of duplicate libraries. Startup-critical and total code, installed package size, memory, interaction latency, storage and cache use are measured against the previous release. Protected measurement definitions and thresholds change only with separately reviewed owner authorization.
+
 ## Prompt 2.4.1A9 measurements
 
 Seven startup samples per set using build 5320 web assets from the exact signed APK, on the established 16-record fixture and its 4,687-record scaled form. All times in milliseconds. The host also ran isolated emulators and a portable test instance. These figures describe the measured samples, with no claim of a statistically significant difference.

@@ -2,6 +2,10 @@
 
 Prompt 2.4.1A6 joins actual workflow outcomes to the feature registry, behavioral contracts and visual protections. The workflow catalog links to existing feature and contract identifiers. It is development-only and describes acceptance evidence without defining app behavior.
 
+## 5.1.19 acceptance
+
+The [separate review](../../release/quality/acceptance/5.1.19.json) binds both archive and package digests and the exact workflow report. Help outcome workflows find and open a topic and read the stored application settings identity in the Advanced, Phone, Game Menu and Computer presentations. The suite covers 22 workflow rows across 9 workflows and detected all 15 fault controls. Simple is not yet among the workflow rows. [Outcomes and limits](TESTING_AND_VERIFICATION.md#prompt-241a10-verification)
+
 ## 5.1.18 acceptance
 
 The [separate review](../../release/quality/acceptance/5.1.18.json) binds both archive and package digests and the exact workflow report. Help profile discovery and action placement add two workflow configurations, each preserving 290 unrelated records per run. The suite covers 16 workflow configurations and 12 fault controls; no Help-specific fault control was added. [Outcomes and limits](TESTING_AND_VERIFICATION.md#prompt-241a9-verification)

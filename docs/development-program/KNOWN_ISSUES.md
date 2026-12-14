@@ -1,5 +1,9 @@
 # Known issues and verification gaps
 
+## Prompt 2.4.1A10 limits
+
+Help is written in English with one Spanish troubleshooting topic. The coverage tests prove that every module, setting and action has a topic, not that every sentence is accurate; the separate review checked every module overview and sampled task and settings articles against the interface. In Simple, Calendar keeps a reduced Days row and Today still offers Pin to Top Three and Log Actual on past events, which Help describes slightly more narrowly. Simple is not among the workflow quality rows, and the denied-permission check uses a synthetic host. Executable JavaScript has 20,832 bytes of headroom under its unchanged budget; the Help articles are a separate data file outside that measurement. Three pre-existing interface observations outside A10 are recorded for later assignments. Owner hardware, assistive technology and package rollback remain unverified, and intermittent overlapping Music playback remains unconfirmed. Help checks used isolated synthetic fixtures. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a10-verification)
+
 ## Prompt 2.4.1A9 limits
 
 The Help Center has no public entry. The public Guide directory does not yet cover every view and still uses some outdated locations until 2.4.1A10. Owner hardware, assistive technology, controller use on hardware and package rollback remain unverified. Help checks used isolated synthetic fixtures. [Results](TESTING_AND_VERIFICATION.md#prompt-241a9-verification)

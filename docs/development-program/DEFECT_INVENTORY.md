@@ -1,5 +1,9 @@
 # Defect inventory
 
+## Prompt 2.4.1A10 disposition
+
+The A9 carry-forward items are resolved: the public Guide's view coverage, location and Settings names, universal descriptions, the full feature directory, recovery wording for Shared and AI Assistant, and the language index kept through navigation. The four Music interaction findings at Phone width with normal and 200 percent text came from the module loading placeholder, which rendered outside the module stage without a busy state, so the audit measured Music before it rendered. Each module now loads inside its own stage with a busy loading status, and all interaction shards report no findings. The separate review found instruction defects in module overviews (an invented control, misplaced navigation in Calendar and Quick Glance, missing Simple conditions, and Groceries, Reports and Finance wording), over-strict full-screen permission gating and focus return after a failed load. All were corrected before acceptance. Intermittent overlapping Music playback has no new evidence and stays open. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a10-verification)
+
 ## Prompt 2.4.1A9 disposition
 
 The reviewed Help presentation defect (a route shown by the shell reported as hidden under a module override, and a recovery hint naming the wrong option) was corrected in `447cbc3` with a red-green test before acceptance. Recovery wording for Shared and AI Assistant, the public Guide's coverage and location names, and English-only index rebuilding move to 2.4.1A10. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a9-verification)

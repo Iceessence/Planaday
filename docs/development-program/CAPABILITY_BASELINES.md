@@ -170,6 +170,10 @@ The eleventh [manifest](../../release/baselines/manifests/5.1.17.json) matches t
 
 The twelfth [manifest](../../release/baselines/manifests/5.1.18.json) matches the released asset, SHA-256 `7426154f16d5fcafad9e2e05cea1b8de51b5406b7f0ad58b7f50202e7a1f59af`. The trusted comparison against 5.1.17 reported no removals. Preserve the Guide, changelog and Layout Explorer alongside the internal Help library.
 
+### The 5.1.19 baseline (December 14, 2026)
+
+The thirteenth [manifest](../../release/baselines/manifests/5.1.19.json) matches the released asset, SHA-256 `0248feb9806539e08542f956f0b4e28caef068b79c3d0a2106afcc64e09d1f6c`. The trusted comparison against 5.1.18 reported no removals. Preserve the Help Center entry in Guide & Help, the verified offline Help edition, the Guide, changelog and Layout Explorer.
+
 ## 3. Integrity: a candidate cannot redefine its own baseline
 
 - **Append-only, judged by the trusted copy.** The policy gate reads `index.json` from the last Verified release's tag and from the candidate. Every trusted entry must be present and byte-identical in the candidate. A candidate may add entries only for versions before its own, so a release never records its own baseline. **One exception (from 5.1.10, D-A2-002):** the records commit of the Verified release may add that release's own entry, and only when the candidate keeps that version and the entry names its tag, its source commit and the SHA-256 of the manifest the gate regenerates from the Verified tag itself. Anything else is refused as before; there is no records-only path that skips a check. Every manifest must match its hash and name its own release.
