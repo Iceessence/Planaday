@@ -40,6 +40,18 @@ describe('the shared AI decision [contract:ai.send.consent]', () => {
   });
 });
 
+describe('addresses that only look local are treated as external [contract:ai.send.consent]', () => {
+  const decide = (endpoint: string) =>
+    decideAiSend({ enabled: true, endpoint, provider: 'ollama', personal: true, allowExternalData: false });
+  it('refuses personal text to look-alike hosts without the opt-in [contract:ai.send.consent:permission,validation]', () => {
+    for (const endpoint of [
+      'https://127.0.0.1.attacker.test', 'https://localhost.attacker.test', 'https://attacker.test#@127.0.0.1',
+      'https://attacker.test\\@127.0.0.1', 'https://user@127.0.0.1', 'http://127.0.0.1.attacker.test', 'https://localhost.attacker.test:11434',
+    ]) expect(decide(endpoint).allowed, endpoint).toBe(false);
+    for (const endpoint of ['http://127.0.0.1:11434', 'http://localhost:11434']) expect(decide(endpoint).allowed, endpoint).toBe(true);
+  });
+});
+
 describe('Propose Suggestion sends nothing it may not send [contract:ai.send.consent]', () => {
   it('makes no request while AI is off, or to an external endpoint without the opt-in [contract:ai.send.consent:permission,behavior]', async () => {
     for (const patch of [{ aiEnabled: false }, { aiEndpoint: EXTERNAL }, { aiEndpoint: 'http://ai.example.test', allowExternalData: true }, { aiEndpoint: 'https://u:p@ai.example.test', allowExternalData: true }]) {

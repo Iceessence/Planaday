@@ -1,0 +1,35 @@
+{
+ "version": "5.1.20",
+ "records": [
+  {
+   "id": "VC-5.1.20-01",
+   "classification": "new-feature",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom",
+    "computer@1440x900:bottom:dark",
+    "computer@1440x900:bottom:empty",
+    "computer@1440x900:bottom:long",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@390x844:bottom:dark",
+    "phone@390x844:bottom:empty",
+    "phone@390x844:bottom:long",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "guide"
+   ],
+   "reason": "The Guide keeps its What's New & Changelog control with the current 5.1.20 release number. 5.1.20 adds no visible control.",
+   "evidence": "Pinned run 49317605713, commit c499bfe8766c62a07079c038bbe81407f79ed434. Reviewed all 18 configurations: the only structural change is the Guide version label (control 97 in each). Retained the prior fingerprint cells, metrics, tolerances and discrepancy ledger."
+  }
+ ]
+}

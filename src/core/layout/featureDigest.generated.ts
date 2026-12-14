@@ -1306,7 +1306,7 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "surfaces": [],
     "capabilities": [
       "Every placement (toolbar, floating button, menu, quick action, dashboard, shortcut or controller) runs the same executeAction path.",
-      "A repeated tap, key repeat or page transition never runs the same action twice at once; the repeat is refused while the first run is in progress.",
+      "An action whose handler is still running is refused until it finishes, and a failed run releases it. The registered global handlers return before their work finishes (music transport starts its operation and returns; quick capture is synchronous), so today this changes nothing a person sees; it protects asynchronous handlers as they are added.",
       "An action is refused, with the reason, while its module is off, while a layout preview is tried, or offline when it needs a connection.",
       "An owner-only action is refused for anyone who is not the server owner.",
       "An action marked for confirmation asks first and does nothing when cancelled."
@@ -2035,10 +2035,11 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "record": false,
     "surfaces": [],
     "capabilities": [
-      "With AI off, no AI request is made from any entry point.",
-      "Personal text goes to an external (non-local) AI API only with the Explicit Privacy Opt-In; turning AI on is not consent.",
+      "With AI off, no request carrying a person’s text is made. A connection test the person starts contacts only the configured endpoint and sends no planner data.",
+      "Planner context from the AI Assistant and text pasted into Propose Suggestion go to an external (non-local) AI API only with the Explicit Privacy Opt-In; turning AI on is not consent. A question typed to the assistant goes to the provider the person chose.",
       "Requests go only to an HTTPS endpoint or a local address over HTTP; an address with a user name, password, query or fragment is refused.",
-      "Every AI request passes the same decision in the AI client; no screen sends to an AI endpoint on its own.",
+      "Every request that carries a person’s text passes the same decision in the AI client, and connection tests follow its endpoint rule; no screen sends to an AI endpoint on its own.",
+      "Changing an AI Assistant setting other than its own switch, such as the Explicit Privacy Opt-In, leaves the All-in-One AI helpers as they are.",
       "A refused request says why and that nothing was sent."
     ],
     "presentations": {

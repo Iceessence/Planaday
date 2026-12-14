@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  ACTION_SAFETY_RULES, AI_SEND_BOUNDARY, ARCHITECTURE_DIMENSIONS, CANONICAL_ID_REGISTRIES, NAVIGATION_ENTRY_POINTS, PRESENTATION_CONTRACTS,
-  PROTECTED_DESTINATIONS, SCOPE_CONTRACTS, SCOPED_SETTING_STORAGE,
+  ACTION_SAFETY_RULES, AI_SEND_BOUNDARY, ARCHITECTURE_DIMENSIONS, CANONICAL_ID_REGISTRIES, INTERACTION_CONTRACTS, NAVIGATION_ENTRY_POINTS,
+  NEGATIVE_CONTROLS, PRESENTATION_CONTRACTS, PROTECTED_DESTINATIONS, SCOPE_CONTRACTS, SCOPED_SETTING_STORAGE,
 } from '../src/core/registry/sharedContracts';
 import { PRESENTATION_MODES, selectablePresentationModes } from '../src/core/presentationMode';
 import { LIVE_PRESENTATIONS, FEATURE_REGISTRY, type FeatureDefinition } from '../src/core/registry/featureRegistry';
 import { BEHAVIOR_CONTRACTS } from '../src/core/registry/behaviorContracts';
+import { ADOPTION_STAGES } from '../scripts/features/behavior-tools';
 import { SETTINGS_REGISTRY } from '../src/core/registry/settingsRegistry';
 import { ACTION_REGISTRY, executeAction, registerGlobalActionHandler, resetActionRequestsForTests } from '../src/core/registry/actionRegistry';
 import { WIDGET_REGISTRY } from '../src/core/registry/widgetRegistry';
@@ -101,7 +102,7 @@ describe('canonical identifiers (2.4.1A11 §7, AL-001)', () => {
 describe('navigation entry points (2.4.1A11 §7, AL-004)', () => {
   it('every listed entry point still uses the check it is recorded with, and the pending ones are the NAV-02 routes', () => {
     for (const entry of NAVIGATION_ENTRY_POINTS) expect(read(entry.file), entry.id).toContain(entry.check);
-    expect(NAVIGATION_ENTRY_POINTS.filter(entry => entry.obeysModuleSwitch === 'pending').map(entry => entry.id)).toEqual(['address', 'in_module_links', 'automation', 'back']);
+    expect(NAVIGATION_ENTRY_POINTS.filter(entry => entry.obeysModuleSwitch === 'pending').map(entry => entry.id)).toEqual(['widgets_and_record_links', 'address', 'in_module_links', 'automation', 'back']);
     expect(read('src/App.tsx')).toContain('`#view/<id>` opens any registered destination directly');
   });
 
@@ -187,6 +188,10 @@ describe('redesign batches carry no release number (DOC-004)', () => {
   it('leaves version assignment to the prompt index', () => {
     for (const batch of Object.values(REDESIGN_BATCHES)) expect(Object.keys(batch).sort()).toEqual(['title', 'views']);
     expect(read('src/core/registry/redesignCoverage.ts')).not.toMatch(/version:\s*'5\./);
+    // The feature adoption plan follows the same rule; the generated plan shows no planned release numbers.
+    for (const stage of ADOPTION_STAGES) expect(Object.keys(stage).sort()).toEqual(['modules', 'stage', 'title']);
+    expect(read('scripts/features/behavior-tools.ts')).not.toMatch(/version:\s*'5\./);
+    expect(read('docs/development-program/FEATURE_ADOPTION_PLAN.md')).not.toMatch(/\| 5\.1\.\d+ \||\(5\.1\.\d+\)/);
   });
 });
 
@@ -211,6 +216,9 @@ describe('feature architecture declaration (OWNER-847–877, SUP-2.4.1A11-20)', 
     expect(architectureProblems([feature], { changed: new Set([feature.id]), root: ROOT_DIR }).join('\n')).toMatch(/declares no shared architecture/);
     // An unchanged feature declares it when it next changes.
     expect(architectureProblems([feature], { changed: new Set(), root: ROOT_DIR })).toEqual([]);
+    // Dependencies are listed explicitly; an empty list says there are none.
+    const noDependencies = { ...FEATURE_REGISTRY.find(f => f.id === 'ai.privacyConsent')!, dependencies: undefined };
+    expect(architectureProblems([noDependencies], { changed: new Set([noDependencies.id]), root: ROOT_DIR }).join('\n')).toMatch(/lists no dependencies/);
   });
 
   it('refuses a yes without existing evidence, a no without a reason, a planned answer without an owner and a missing dimension', () => {
@@ -228,5 +236,40 @@ describe('feature architecture declaration (OWNER-847–877, SUP-2.4.1A11-20)', 
     const run = (features: FeatureDefinition[]) => architectureProblems(features, { changed: changedNow, root: ROOT_DIR }).join('\n');
     expect(run(withArchitecture('ai.privacyConsent', a => { (a as unknown as { scopes: string[] }).scopes = ['organization']; }))).toMatch(/organization scope, which is not built/);
     expect(run(withArchitecture('ai.privacyConsent', a => { (a as unknown as { scopes: string[] }).scopes = []; }))).toMatch(/lists scopes exactly when/);
+  });
+});
+
+describe('interaction contracts and representative negative controls (2.4.1A11 Execute)', () => {
+  const workflows = JSON.parse(read('release/quality/workflows.json')) as { negativeControls: { id: string }[] };
+  const audit = read('scripts/design-audit.mjs');
+  const mutants = new Set(BEHAVIOR_CONTRACTS.flatMap(contract => contract.mutants.map(mutant => mutant.id)));
+  const resolves = (reference: string) => {
+    const [kind, id] = [reference.slice(0, reference.indexOf(':')), reference.slice(reference.indexOf(':') + 1)];
+    if (kind === 'design') return audit.includes(`'${id}'`);
+    if (kind === 'mutant') return mutants.has(id);
+    if (kind === 'control') return workflows.negativeControls.some(control => control.id === id);
+    if (kind === 'test') return fs.existsSync(path.join(ROOT, id));
+    return false;
+  };
+
+  it('every interaction rule names checks that exist, and an unfinished one names the batch that finishes it', () => {
+    expect(INTERACTION_CONTRACTS.map(c => c.id)).toEqual(['labels', 'selected_state', 'validation', 'undo', 'trash', 'feedback', 'tokens', 'stacking', 'containers', 'route_recovery']);
+    for (const contract of INTERACTION_CONTRACTS) {
+      for (const reference of contract.enforcedBy) expect(resolves(reference), `${contract.id}: ${reference}`).toBe(true);
+      if (contract.status !== 'planned') expect(contract.enforcedBy.length, contract.id).toBeGreaterThan(0);
+      if (contract.status !== 'implemented') expect(contract.remaining?.owner.trim(), contract.id).toBeTruthy();
+    }
+  });
+
+  it('each of the six representative faults is caught by a check that exists', () => {
+    expect(NEGATIVE_CONTROLS.map(c => c.id)).toEqual(['remove_action', 'break_save', 'mislabel_stats', 'bypass_ownership', 'missing_help', 'optional_seeding']);
+    for (const control of NEGATIVE_CONTROLS) {
+      expect(control.caughtBy.length, control.id).toBeGreaterThan(0);
+      for (const reference of control.caughtBy) expect(resolves(reference), `${control.id}: ${reference}`).toBe(true);
+    }
+    // A reference to a check that does not exist is refused.
+    expect(resolves('mutant:no.such.mutant')).toBe(false);
+    expect(resolves('control:no-such-control')).toBe(false);
+    expect(resolves('design:no.such.rule')).toBe(false);
   });
 });

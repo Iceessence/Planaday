@@ -34,6 +34,8 @@ Prompts 01–30 use the current authorized hosting and Home Assistant Green. Pro
 
 Follow [design integrity](docs/development-program/DESIGN_INTEGRITY.md) for every interface change. Place a new element from its view's design contract and give its feature a classification and integration review. The design audit and the visual gate must pass. Never replace visual references, loosen tolerances or grow the known discrepancies to pass. A material visual departure needs the owner's approval; self-approval, a passing comparison or silence never counts.
 
+Every feature addition or change follows the [new-feature workflow](docs/development-program/FEATURE_ARCHITECTURE.md#5-new-feature-workflow) and declares its [shared architecture](docs/development-program/SHARED_ARCHITECTURE_CONTRACTS.md). The [enforcement matrix](docs/development-program/ENFORCEMENT_MATRIX.md) records the gates that enforce them.
+
 Follow [functional quality and workflow acceptance](docs/development-program/FUNCTIONAL_QUALITY.md) for feature delivery. Keep outcome checks, error recovery and persistence evidence tied to the candidate and actual presentation. The workflow quality job, controlled faults and separate acceptance record are release requirements. Keep independent engineering review separate from ordinary automatic promotion and owner acceptance.
 
 ## Public repository

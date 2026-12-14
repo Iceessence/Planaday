@@ -209,11 +209,13 @@ Every developer follows the same permanent workflow whenever they add or modify 
    change, the owner's review. `npm run features -- check` refuses a placement without one
    ([Design integrity §2](DESIGN_INTEGRITY.md#2-placing-a-new-element-checkpoint-ae)).
    Since 5.1.20 (Prompt 2.4.1A11), a new or changed feature also declares its shared `architecture`. That covers its
-   scopes, environment, inheritance, import and export, copying and linking, default resources, recommendations,
-   installation, comparison, analytics and recovery. Each answer is `yes` with evidence, `no` with a reason, or
-   `planned` with its owner batch. The check refuses a missing or unsupported declaration
+   scopes, ownership, environment, inheritance, import and export, selective sync, copying and linking, default
+   resources, recommendations, installation, resource versions, comparison, analytics and recovery, and it lists its
+   dependencies. Each answer is `yes` with evidence, `no` with a reason, or `planned` with its owner batch. The check refuses a missing or unsupported declaration
    ([Shared architecture contracts](SHARED_ARCHITECTURE_CONTRACTS.md#feature-architecture-declaration)).
    Reach a destination only through the shared resolvers recorded there, never through a check of your own.
+   **Verify permissions:** the owner role, workspace access, module switches and device permissions the feature needs,
+   and that it refuses with a reason when one is missing.
 6. **Implement actual functionality** once, in the owning module. Every placement calls `executeAction` or the
    setting's writer.
 7. **Preserve existing features:** run `npm run features -- impact`, the affected tests and the policy gate. Give a
@@ -222,19 +224,30 @@ Every developer follows the same permanent workflow whenever they add or modify 
    `npm run features -- preserve` and `npm run features -- classify` against the last baseline, and classify every
    change in the phase record. A removal or degradation needs an authorized retirement record
    ([Behavior preservation §4](BEHAVIOR_PRESERVATION.md#4-authorized-removal-degradation-and-replacement-checkpoint-i)).
+   Keep every existing layout preference and apply the migrations the change needs, tested on fixtures
+   ([Layout migration protection](LAYOUT_MIGRATION_PROTECTION.md), [Database migrations](DATABASE_MIGRATIONS.md)).
+   Verify that the feature is reachable in every presentation its plan names.
 8. **Verify design integrity:** check the view's design contract (`moduleDesignContracts.ts`) and accessibility, and
    run the interaction audit and the design audit (`npm run audit:design`) for new or changed views. A changed screen
    needs new visual references and a change record ([Design integrity §4.6](DESIGN_INTEGRITY.md#46-updating-references-the-only-way)).
+   Review the workflow too: the workflow quality job and its fault controls
+   ([Functional quality](FUNCTIONAL_QUALITY.md)).
 9. **Update Layout Explorer:** change the presentation registry's comparison entries when the module's availability
    changes.
-10. **Update user-facing documentation**, then run `npm run features -- doc --write`. Since 5.1.19 (Prompt 2.4.1A10)
+10. **Update user-facing documentation and the release notes** (`src/data/changelog.ts` and `CHANGELOG.md`), then run
+    `npm run features -- doc --write`. Since 5.1.19 (Prompt 2.4.1A10)
     this includes the public Help Center in `src/help/`. Link every delivered feature from an authored article, name
     each new action label in its module overview (`src/help/modules.ts`), give each new setting its default, range and
     effect, and keep any capability that has not shipped in a sentence that says it is planned. Verify the steps in the
     running app; a label that exists is not proof that the instruction works.
     `tests/helpCoverage241A10.test.ts` refuses most omissions. See [Offline Help](OFFLINE_HELP.md#maintenance).
-11. **Pass mandatory release gates.** Set `implemented_verified` only with tests and runtime access in each live
-    presentation. Physical-device acceptance stays pending until the owner records it.
+11. **Pass mandatory release gates and record actual limitations.** Set `implemented_verified` only with tests and
+    runtime access in each live presentation. Physical-device acceptance stays pending until the owner records it.
+
+The phase record of every change states its scope, impact, baseline, risk, tests, design plan, documentation, data,
+security and compatibility impact, performance and recovery. These obligations apply to every later prompt and to
+development after 6.0.0. The [enforcement matrix](ENFORCEMENT_MATRIX.md#checkpoint-ac--permanent-development-policy)
+shows which check enforces each one.
 
 ## 6. Safeguards
 

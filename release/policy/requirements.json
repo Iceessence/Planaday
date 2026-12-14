@@ -213,11 +213,20 @@
       "title": "Checkpoint L — Mandatory release enforcement",
       "source": "Original 2.4.1A, checkpoint L",
       "stage": "2.4.1A11",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.19: the gates of 2.4.1A1–2.4.1A10 ran in CI, the release controller and the AI Verified gate; no record mapped them to the checkpoint.",
+      "acceptance": "As assigned in Prompt 2.4.1A11 (the nineteen mandatory gates, exact candidate identity, GitHub enforcement where permissions allow, gate integrity and actionable failure reports).",
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/ENFORCEMENT_MATRIX.md",
+        "release/policy/required-checks.json",
+        "scripts/release/preflight.mjs",
+        "scripts/release/acceptance.mjs",
+        "scripts/policy/policy-gate.mjs",
+        "tests/enforcementMatrix241A11.test.ts",
+        "tests/policyGate241A1.test.ts",
+        "docs/development-program/REPOSITORY_PROTECTION.md"
+      ],
+      "notes": "Gates, candidate identity and gate integrity are enforced. Not complete: GitHub required status checks, tag protection and secret scanning are not configured (owner actions, read 2026-12-14); no single failure report gives all ten fields (proposed for 2.4.9, owner decision)."
     },
     {
       "id": "CP-M",
@@ -397,11 +406,19 @@
       "title": "Checkpoint Z — Feature quality and coverage reports",
       "source": "Original 2.4.1A, checkpoint Z",
       "stage": "2.4.1A11",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.19: generated registry, settings, behavior and adoption reports existed separately; no record mapped them to the checkpoint.",
+      "acceptance": "As assigned in Prompt 2.4.1A11 (reports calculated from authoritative inventories, separate measurements, no legacy work counted as redesign).",
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/ENFORCEMENT_MATRIX.md",
+        "docs/development-program/FEATURE_REGISTRY.md",
+        "docs/development-program/SETTINGS_REFERENCE.md",
+        "docs/development-program/BEHAVIOR_CONTRACTS.md",
+        "docs/development-program/FEATURE_ADOPTION_PLAN.md",
+        "docs/development-program/REGISTRY_INVENTORY.md",
+        "docs/development-program/CAPABILITY_BASELINES.md"
+      ],
+      "notes": "Not complete: no read-only Diagnostics summary; the feature registry is build-time only, and the summary belongs to the server-owner Control Center milestone."
     },
     {
       "id": "CP-AA",
@@ -419,22 +436,35 @@
       "title": "Checkpoint AB — Prove feature preservation and enforcement",
       "source": "Original 2.4.1A, checkpoint AB",
       "stage": "2.4.1A11",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.19: most cases were demonstrated by gate tests from 2.4.1A1–2.4.1A10; removed settings and widgets, stored future presentations and acceptance of failed CI had no explicit demonstration.",
+      "acceptance": "As assigned in Prompt 2.4.1A11 (thirty-seven synthetic positive and negative cases, without publishing an invalid candidate).",
+      "status": "verified",
+      "evidence": [
+        "tests/enforcementMatrix241A11.test.ts",
+        "docs/development-program/ENFORCEMENT_MATRIX.md",
+        "tests/policyGate241A1.test.ts",
+        "tests/behaviorGate241A3.test.ts",
+        "tests/layoutReconciliation241A4.test.ts",
+        "tests/helpCoverage241A10.test.ts"
+      ],
+      "notes": "The matrix test names the demonstrating test for each case and fails if one disappears; the four missing demonstrations were added."
     },
     {
       "id": "CP-AC",
       "title": "Checkpoint AC — Permanent development policy",
       "source": "Original 2.4.1A, checkpoint AC",
       "stage": "2.4.1A11",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "5.1.19: the new-feature workflow covered most obligations; permissions, layout preferences, migrations, release notes, workflow review and limitations were not explicit, and AGENTS.md did not require the workflow.",
+      "acceptance": "As assigned in Prompt 2.4.1A11 (twenty-two developer obligations, inherited by every later prompt and beyond 6.0.0, with traceability).",
+      "status": "implemented",
+      "evidence": [
+        "AGENTS.md",
+        "docs/development-program/FEATURE_ARCHITECTURE.md",
+        "docs/development-program/ENFORCEMENT_MATRIX.md",
+        "docs/development-program/SHARED_ARCHITECTURE_CONTRACTS.md",
+        "scripts/features/architecture-contract.ts"
+      ],
+      "notes": "Enforced by existing checks where one exists; the remaining assignments inherit the obligations through the shared assignment contract."
     },
     {
       "id": "CP-AD",

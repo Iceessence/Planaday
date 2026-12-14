@@ -103,6 +103,12 @@ describe('Help accuracy guards', () => {
     expect(stats).toContain('Jumping straight to the end does not count');
   });
 
+  it('says which AI Assistant settings change the All-in-One helpers (2.4.1A11)', () => {
+    const text = all.find(a => a.id === 'about-all-in-one')!.text;
+    expect(text).toContain('turning the AI Assistant on or off changes it too');
+    expect(text).toContain('Explicit Privacy Opt-In, leave it as it is');
+  });
+
   it('describes Diary saving outside Undo', () => {
     expect(prose(articles.find(a => a.id === 'about-diary')!)).toContain('not part of Undo');
   });

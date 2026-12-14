@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { db, getOrInitSettings } from '../src/core/db';
 import { AppProvider } from '../src/core/AppContext';
 import { StudioExtrasView } from '../src/modules/life/StudioExtrasView';
+import { AiAssistantView } from '../src/modules/ai/AiAssistantView';
+import type { AiConfig } from '../src/core/types';
 
 let unmount: (() => void) | undefined;
 afterEach(() => {
@@ -56,5 +58,35 @@ describe('Propose Suggestion in All-in-One [contract:ai.send.consent]', () => {
     await wait(() => document.body.textContent?.includes('Synthetic proposal'), 'the proposal');
     expect(fetchSpy.mock.calls.filter(([url]) => String(url).startsWith('http://127.0.0.1:11434/api/generate'))).toHaveLength(1);
     expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
+describe('AI Assistant settings keep the All-in-One helpers [contract:ai.send.consent]', () => {
+  const checkbox = (label: string) => Array.from(document.querySelectorAll('label')).find(l => l.textContent?.includes(label))!.querySelector('input')!;
+  const saved = () => db.settings.get('app-settings');
+  const until = async (check: () => Promise<boolean>, label: string) => {
+    for (let n = 0; n < 150; n++) {
+      if (await check()) return;
+      await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+    }
+    throw new Error('Timed out waiting for ' + label);
+  };
+  it('turning on the opt-in where a refusal points leaves the helpers on; only the assistant switch changes them [contract:ai.send.consent:persistence,workflow]', async () => {
+    const base = await getOrInitSettings();
+    await db.settings.put({ ...base, onboardingCompleted: true, aiEnabled: true, aiConfig: { ...base.aiConfig, enabled: false, allowExternalData: false } as AiConfig });
+    const root = createRoot(document.body.appendChild(document.createElement('div')));
+    unmount = () => root.unmount();
+    await act(async () => root.render(<AppProvider><AiAssistantView /></AppProvider>));
+    await wait(() => Array.from(document.querySelectorAll('label')).some(l => l.textContent?.includes('Explicit Privacy Opt-In')), 'the opt-in');
+    await act(async () => { checkbox('Explicit Privacy Opt-In').click(); });
+    await until(async () => (await saved())?.aiConfig?.allowExternalData === true, 'the opt-in to be saved');
+    expect((await saved())?.aiEnabled).toBe(true);
+    expect((await saved())?.aiConfig?.enabled).toBe(false);
+    await act(async () => { checkbox('Enable Optional AI Assistant').click(); });
+    await until(async () => (await saved())?.aiConfig?.enabled === true, 'the assistant switch to be saved');
+    expect((await saved())?.aiEnabled).toBe(true);
+    await act(async () => { checkbox('Enable Optional AI Assistant').click(); });
+    await until(async () => (await saved())?.aiConfig?.enabled === false, 'the assistant switch off to be saved');
+    expect((await saved())?.aiEnabled).toBe(false);
   });
 });

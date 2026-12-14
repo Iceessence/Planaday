@@ -94,7 +94,9 @@ export const AiAssistantView: React.FC = () => {
 
   const patchAi = (patch: Partial<AiConfig>) => {
     const next = { ...cfg, ...patch };
-    void patchSettings({ aiConfig: next, aiEnabled: next.enabled });
+    // 2.4.1A11: only the assistant's own switch turns the shared AI flag on or off, so turning on the opt-in (where a
+    // refused All-in-One suggestion points) leaves the All-in-One helpers on.
+    void patchSettings(patch.enabled === undefined ? { aiConfig: next } : { aiConfig: next, aiEnabled: next.enabled });
   };
 
   const isLocal = isLocalAiEndpoint(cfg.endpoint || getDefaultEndpointForProvider(cfg.provider), cfg.provider);

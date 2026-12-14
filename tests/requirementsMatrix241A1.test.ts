@@ -20,6 +20,8 @@ const authorizedCheckpoints: Record<string, { verified: string[]; implemented?: 
   '2.4.1A6': { verified: ['CP-AA', 'CP-AG', 'CP-AI', 'CP-AK', 'CP-AL'] },
   '2.4.1A7': { verified: ['CP-AM', 'CP-AN', 'CP-AO'] },
   '2.4.1A8': { verified: ['CP-AP', 'CP-AQ', 'CP-AR'] },
+  // 2.4.1A11: L, Z and AC are implemented with recorded gaps (ENFORCEMENT_MATRIX.md); AB is verified by its matrix test.
+  '2.4.1A11': { verified: ['CP-AB'], implemented: ['CP-AC', 'CP-L', 'CP-Z'] },
 };
 
 function checkpointStatus({ id, stage }: Checkpoint, evidenceMilestones = authorizedCheckpoints) {

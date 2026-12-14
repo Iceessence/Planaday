@@ -8,7 +8,7 @@ What each registered feature must keep doing, the tests that show it, and the co
 | --- | --- | --- | --- | --- | --- | --- |
 | `actions.execution.safe` | `actions.safeExecution` | behavior, permission, offline, presentation, workflow | 6 | 22 | 3 | android, windows, web |
 | `actions.execution.singleRun` | `actions.safeExecution` | behavior, workflow, recovery | 4 | 11 | 2 | android, windows, web |
-| `ai.send.consent` | `ai.privacyConsent` | behavior, permission, validation, workflow, accessibility | 7 | 24 | 5 | android, windows, web |
+| `ai.send.consent` | `ai.privacyConsent` | behavior, permission, validation, workflow, accessibility, persistence | 9 | 30 | 6 | android, windows, web |
 | `alarm.ringing.lifecycle` | `alarms.ringingRecovery` | behavior, validation, sync, offline, native, presentation, accessibility | 8 | 32 | 2 | android, windows, web |
 | `alarms.dst.skippedHour` | `alarms.schedule.daylightSaving` | behavior | 3 | 17 | 1 | android, windows, web |
 | `alarms.pins.independent` | `alarms.pins` | behavior, native, presentation, persistence | 19 | 113 | 2 | android, windows, web |
@@ -73,9 +73,9 @@ Moving an action never changes what it does or what it is allowed to do.
 | `actions.previewRuns` | remove-branch | Actions run while a layout is only being previewed. | `src/core/registry/actionRegistry.ts` |
 | `actions.offlineRuns` | remove-branch | An action that needs a connection runs offline. | `src/core/registry/actionRegistry.ts` |
 
-## `actions.execution.singleRun` — A repeated request never runs an action twice at once
+## `actions.execution.singleRun` — An action whose handler is still running is not started again
 
-A double tap, a key repeat or a page transition cannot start a second run of an action that is still running.
+A request for an action whose handler has not finished is refused until it finishes. Today’s registered global handlers return before their work finishes, so this guards asynchronous handlers as they are added.
 
 - **Feature:** `actions.safeExecution`; verifies `actions.safeExecution#singleRun`
 - **Preconditions:** A registered action with a global handler that takes time to finish.
@@ -85,7 +85,7 @@ A double tap, a key repeat or a page transition cannot start a second run of an 
 - **Platforms:** android, windows, web; **presentations:** all live presentations
 - **Oracle:** Adaptive Layout requirement AL-004 (never duplicate execution on gesture or page transition) and Prompt 2.4.1A11 §9 (duplicate prevention).
 - **Implementation (never mocked by its tests):** `src/core/registry/actionRegistry.ts`
-- **History 5.1.20:** Added the in-flight guard to executeAction. AL-004: a repeated gesture must not run an action twice.
+- **History 5.1.20:** Added the in-flight guard to executeAction. AL-004: an action must not overlap itself. The current transport handlers return immediately, so the guard is a foundation, not a change people see.
 
 | Tagged test | Categories | Assertions |
 | --- | --- | --- |
@@ -103,26 +103,28 @@ A double tap, a key repeat or a page transition cannot start a second run of an 
 
 Turning AI on is not consent: personal text reaches an external AI API only after the Explicit Privacy Opt-In, and a refused request sends nothing.
 
-- **Feature:** `ai.privacyConsent`; verifies `ai.privacyConsent#offSendsNothing`, `ai.privacyConsent#consentNotEnablement`, `ai.privacyConsent#endpointRule`, `ai.privacyConsent#oneBoundary`, `ai.privacyConsent#refusalShown`
+- **Feature:** `ai.privacyConsent`; verifies `ai.privacyConsent#offSendsNothing`, `ai.privacyConsent#consentNotEnablement`, `ai.privacyConsent#endpointRule`, `ai.privacyConsent#oneBoundary`, `ai.privacyConsent#refusalShown`, `ai.privacyConsent#helpersKept`
 - **Preconditions:** Synthetic settings and text; a controlled fetch that records every request; local, external HTTPS, external HTTP and credentialed endpoints.
 - **Actions:** Run Propose Suggestion and the assistant with AI off, with an external endpoint without and with the opt-in, with a local endpoint, and with refused endpoint forms.
-- **Expected:** AI off: refused, no request. External endpoint, personal text, no opt-in: refused with the Privacy Guard reason, no request. External HTTPS with the opt-in, or a local endpoint: exactly one request to that endpoint. HTTP to a non-local host, or an address with credentials, a query or a fragment: refused, no request. All-in-One shows the refusal with “Nothing was sent.”
+- **Expected:** AI off: refused, no request. External endpoint, personal text, no opt-in: refused with the Privacy Guard reason, no request. External HTTPS with the opt-in, or a local endpoint: exactly one request to that endpoint. HTTP to a non-local host, or an address with credentials, a query or a fragment: refused, no request. All-in-One shows the refusal with “Nothing was sent.” Turning on the opt-in in AI Assistant leaves the All-in-One helpers on; only the assistant’s own switch changes them.
 - **Failures:** An unreachable allowed endpoint reports the failure and changes no record.
 - **Permissions:** Explicit Privacy Opt-In (aiConfig.allowExternalData) for personal text to an external API
 - **Platforms:** android, windows, web; **presentations:** all live presentations
 - **Oracle:** Prompt 2.4.1A11 §8 (enabling AI is not consent; a denied action makes no request) and the 5.0 AI privacy rule already enforced for the assistant (tests/aiAssistant.test.tsx).
-- **Implementation (never mocked by its tests):** `src/core/aiClient.ts`, `src/modules/life/StudioExtrasView.tsx`
-- **History 5.1.20:** Propose Suggestion moved from its own request to the shared decision. Every AI request passes the same consent and endpoint decision (Prompt 2.4.1A11 §8).
+- **Implementation (never mocked by its tests):** `src/core/aiClient.ts`, `src/modules/life/StudioExtrasView.tsx`, `src/modules/ai/AiAssistantView.tsx`
+- **History 5.1.20:** Propose Suggestion moved from its own request to the shared decision; AI Assistant settings other than its switch no longer turn the All-in-One helpers off. Every AI request passes the same consent and endpoint decision, and following a refusal’s instruction must not disable the helper that showed it (Prompt 2.4.1A11 §8).
 
 | Tagged test | Categories | Assertions |
 | --- | --- | --- |
 | tests/aiPrivacy241A11.test.ts › the shared AI decision [contract:ai.send.consent] › refuses while AI is off, and treats enabling as separate from consent [contract:ai.send.consent:permission] | behavior, permission | 6 |
 | tests/aiPrivacy241A11.test.ts › the shared AI decision [contract:ai.send.consent] › accepts HTTPS or a local address only, without credentials, query or fragment [contract:ai.send.consent:validation] | behavior, validation | 2 |
+| tests/aiPrivacy241A11.test.ts › addresses that only look local are treated as external [contract:ai.send.consent] › refuses personal text to look-alike hosts without the opt-in [contract:ai.send.consent:permission,validation] | behavior, permission, validation | 2 |
 | tests/aiPrivacy241A11.test.ts › Propose Suggestion sends nothing it may not send [contract:ai.send.consent] › makes no request while AI is off, or to an external endpoint without the opt-in [contract:ai.send.consent:permission,behavior] | behavior, permission | 3 |
 | tests/aiPrivacy241A11.test.ts › Propose Suggestion sends nothing it may not send [contract:ai.send.consent] › sends one request to a local endpoint, or to an external one after the opt-in [contract:ai.send.consent:behavior,workflow] | behavior, workflow | 4 |
 | tests/aiPrivacy241A11.test.ts › Propose Suggestion sends nothing it may not send [contract:ai.send.consent] › keeps the assistant’s planner context behind the same consent [contract:ai.send.consent:permission] | behavior, permission | 5 |
 | tests/aiPrivacyRender241A11.test.tsx › Propose Suggestion in All-in-One [contract:ai.send.consent] › refuses an external endpoint without the opt-in, says nothing was sent, and makes no request [contract:ai.send.consent:workflow,accessibility] | accessibility, behavior, workflow | 2 |
 | tests/aiPrivacyRender241A11.test.tsx › Propose Suggestion in All-in-One [contract:ai.send.consent] › sends the pasted text to a local endpoint and shows the proposal for review [contract:ai.send.consent:workflow] | behavior, workflow | 2 |
+| tests/aiPrivacyRender241A11.test.tsx › AI Assistant settings keep the All-in-One helpers [contract:ai.send.consent] › turning on the opt-in where a refusal points leaves the helpers on; only the assistant switch changes them [contract:ai.send.consent:persistence,workflow] | behavior, persistence, workflow | 4 |
 
 | Mutant | Kind | Simulates | File |
 | --- | --- | --- | --- |
@@ -131,6 +133,7 @@ Turning AI on is not consent: personal text reaches an external AI API only afte
 | `ai.plainHttpExternal` | boundary | Plain HTTP to a non-local host is accepted. | `src/core/aiClient.ts` |
 | `ai.suggestionNotPersonal` | bypass-authorization | Propose Suggestion treats pasted text as non-personal. | `src/core/aiClient.ts` |
 | `ai.refusalSilent` | hide-control | A refused suggestion shows nothing. | `src/modules/life/StudioExtrasView.tsx` |
+| `ai.optInTurnsHelpersOff` | skip-persistence | Any AI Assistant setting change copies the assistant switch over the All-in-One helpers. | `src/modules/ai/AiAssistantView.tsx` |
 
 ## `alarm.ringing.lifecycle` — An occurrence is delivered at most once and a limited ring expires into missed history
 

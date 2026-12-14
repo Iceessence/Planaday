@@ -13,66 +13,66 @@ Registered actions, settings and widgets that no feature claims yet: 45 actions,
 
 ## Stages
 
-| Stage | Release | Area | Modules with remaining IDs | Remaining IDs |
-| --- | --- | --- | --- | --- |
-| 2.4.2 | 5.1.20 | Planning and productivity | calendar, goals, habits, kanban, projects, task_calendar, tasks, today | 60 |
-| 2.4.3 | 5.1.21 | Household, Chores and kitchen | chores, home_assets, household, meals, pantry, people, recipes, shopping | 19 |
-| 2.4.4 | 5.1.22 | Music and Time Suite | countdown, events, music, time_suite | 9 |
-| 2.4.5 | 5.1.23 | Writing, notes and learning | book_writing, diary, learning, notes, thoughts | 12 |
-| 2.4.6 | 5.1.24 | Finance, Lab, Health and specialized modules | finance, health, lab, receipts, reports, travel | 7 |
-| 2.4.7 | 5.1.25 | Connected modules, integrations, Files and Media | ai_assistant, automations, files, shared, smart_home | 7 |
-| 2.4.8 | 5.1.26 | Studios, utilities, dashboards, Settings and remaining modules | app, calculator, code_studio, guide, home, presentations, quick_glance, scanner, settings, spreadsheets, trash, whiteboard | 49 |
+| Stage | Area | Modules with remaining IDs | Remaining IDs |
+| --- | --- | --- | --- |
+| 2.4.2 | Planning and productivity | calendar, goals, habits, kanban, projects, task_calendar, tasks, today | 60 |
+| 2.4.3 | Household, Chores and kitchen | chores, home_assets, household, meals, pantry, people, recipes, shopping | 19 |
+| 2.4.4 | Music and Time Suite | countdown, events, music, time_suite | 9 |
+| 2.4.5 | Writing, notes and learning | book_writing, diary, learning, notes, thoughts | 12 |
+| 2.4.6 | Finance, Lab, Health and specialized modules | finance, health, lab, receipts, reports, travel | 7 |
+| 2.4.7 | Connected modules, integrations, Files and Media | ai_assistant, automations, files, shared, smart_home | 7 |
+| 2.4.8 | Studios, utilities, dashboards, Settings and remaining modules | app, calculator, code_studio, guide, home, presentations, quick_glance, scanner, settings, spreadsheets, trash, whiteboard | 49 |
 
 ## Modules
 
 | Module | Stage | Registered features | Contracts | Missing evidence: actions | settings | widgets |
 | --- | --- | --- | --- | --- | --- | --- |
-| ai_assistant | 2.4.7 (5.1.25) | `ai.privacyConsent` | `ai.send.consent` | `ai_assistant.ask` | `ai_assistant.connection` | — |
-| app | 2.4.8 (5.1.26) | `layouts.moduleOverride`, `settings.individualPlacement`, `layouts.profiles`, `actions.safeExecution`, `backup.restore`, `sync.outbox`, `layouts.migrationProtection`, `layouts.newComponentPolicy`, `layouts.responsivePlacement`, `navigation.destinationAccess`, `presentations.minimalist` | `actions.execution.safe`, `actions.execution.singleRun`, `navigation.palette.moduleSwitch`, `layouts.override.independent`, `layouts.profiles.placements`, `settings.placement.ownContainer`, `sync.outbox.queued`, `backup.restore.safe`, `layouts.preservation.write`, `layouts.preservation.history`, `layouts.preservation.import`, `layouts.preservation.stableIds`, `layouts.newParts.discovery`, `layouts.customReconciliation`, `layouts.placement.contracts` | — | `accessibility.contrastLevel`, `accessibility.density`, `accessibility.fontSizePx`, `accessibility.hapticsEnabled`, `accessibility.lineHeight`, `accessibility.reducedMotion`, `accessibility.rtl`, `accessibility.uiScalePct`, `appearance.cardRadius`, `appearance.colorScheme`, `appearance.eventCategories`, `appearance.fontPairing`, `appearance.iconPack`, `appearance.paperGrain`, `appearance.paperMaterial`, `appearance.plannerTitle`, `appearance.theme`, `diagnostics.storage`, `general.creationMode`, `general.dailyCapacityHours`, `general.dayBoundaryHour`, `general.locale`, `general.showWeekends`, `general.startupView`, `general.timeFormat`, `general.weekStartsOn`, `layout.computer`, `layout.gameMenu`, `navigation.bottomBar`, `navigation.modules`, `notifications.enabled`, `notifications.quietHours`, `notifications.volume`, `performance.bookSpineShadow`, `performance.lowEnergyMode`, `security.pairing` | — |
-| automations | 2.4.7 (5.1.25) | — | — | `automations.open` | — | — |
-| book_writing | 2.4.5 (5.1.23) | — | — | `book_writing.createChapter` | — | — |
-| calculator | 2.4.8 (5.1.26) | — | — | `calculator.open` | — | — |
-| calendar | 2.4.2 (5.1.20) | — | — | `calendar.createEvent`, `calendar.goToday` | `calendar.dateClick`, `calendar.defaults.eventDuration`, `calendar.display.chorePills`, `calendar.display.compactHeader`, `calendar.display.dayWidth`, `calendar.display.taskPills`, `calendar.display.weekNumbers`, `calendar.grid.endHour`, `calendar.grid.lineStyle`, `calendar.grid.major`, `calendar.grid.majorInterval`, `calendar.grid.minor`, `calendar.grid.opacity`, `calendar.grid.startHour`, `calendar.grid.thickness`, `calendar.overlap`, `calendar.panel`, `calendar.scroll.horizontal`, `calendar.scroll.vertical`, `calendar.text.adaptive` | `next_event` |
-| chores | 2.4.3 (5.1.21) | `chores.recurrence.calendarUnits`, `chores.snooze` | `chores.recurrence.calendarArithmetic`, `chores.snooze.dueDate`, `chores.snooze.defaultSetting` | `chores.roomHealth` | `chores.defaults.autoDeduct`, `chores.defaults.room`, `chores.display.explanation`, `chores.display.freshness`, `chores.reminderTime`, `chores.reminders`, `chores.titleClick` | `due_chores`, `recommended_chore` |
-| code_studio | 2.4.8 (5.1.26) | — | — | `code_studio.create` | — | — |
-| countdown | 2.4.4 (5.1.22) | — | — | `countdown.create` | — | `countdowns` |
-| diary | 2.4.5 (5.1.23) | — | — | `diary.write` | `diary.panel` | — |
-| events | 2.4.4 (5.1.22) | — | — | `events.create` | — | — |
-| files | 2.4.7 (5.1.25) | — | — | `files.open` | — | — |
-| finance | 2.4.6 (5.1.24) | — | — | `finance.createExpense` | `finance.currency` | — |
-| goals | 2.4.2 (5.1.20) | — | — | `goals.create` | — | `top_goal` |
-| guide | 2.4.8 (5.1.26) | `help.center` | `help.center.publicEntry` | `guide.open` | — | — |
-| habits | 2.4.2 (5.1.20) | — | — | `habits.create` | — | — |
-| health | 2.4.6 (5.1.24) | — | — | `health.addMedication` | — | — |
-| home | 2.4.8 (5.1.26) | — | — | — | — | `kpis`, `upcoming` |
-| home_assets | 2.4.3 (5.1.21) | — | — | `home_assets.create` | — | — |
-| household | 2.4.3 (5.1.21) | — | — | `household.addMember` | — | — |
-| kanban | 2.4.2 (5.1.20) | — | — | `kanban.createCard` | — | — |
-| lab | 2.4.6 (5.1.24) | — | — | `lab.open` | — | — |
-| learning | 2.4.5 (5.1.23) | — | — | `learning.createCard` | — | — |
-| meals | 2.4.3 (5.1.21) | — | — | `meals.log` | — | `meals` |
-| music | 2.4.4 (5.1.22) | `music.playback.offline`, `music.transport` | `music.offline.plays`, `music.transport.global` | `music.search` | — | — |
-| notes | 2.4.5 (5.1.23) | `notes.detachAttachment` | `notes.files.detach` | `notes.create` | `notes.editor.defaultView`, `notes.editor.font`, `notes.editor.fontSize`, `notes.editor.timestamp`, `notes.editor.width`, `notes.editor.wordStats` | — |
-| pantry | 2.4.3 (5.1.21) | — | — | `pantry.add` | — | `pantry_alerts` |
-| people | 2.4.3 (5.1.21) | — | — | `people.create` | — | — |
-| presentations | 2.4.8 (5.1.26) | — | — | `presentations.create` | — | — |
-| projects | 2.4.2 (5.1.20) | — | — | `projects.create` | — | — |
-| quick_glance | 2.4.8 (5.1.26) | — | — | — | `quick_glance.facts`, `quick_glance.panel` | — |
-| receipts | 2.4.6 (5.1.24) | — | — | `receipts.create` | — | — |
-| recipes | 2.4.3 (5.1.21) | — | — | `recipes.create` | — | — |
-| reports | 2.4.6 (5.1.24) | — | — | `reports.open` | — | — |
-| scanner | 2.4.8 (5.1.26) | — | — | `scanner.scan` | — | — |
-| settings | 2.4.8 (5.1.26) | `updates.verificationStatus`, `updates.automaticInstall`, `layouts.featureFinder`, `updates.networkRestriction` | `updates.report.honest`, `updates.autoInstall.lifecycle`, `updates.autoInstall.safety`, `layouts.featureAccess`, `network.windowsClassification`, `updates.network.wifiOnly` | `settings.open` | — | — |
-| shared | 2.4.7 (5.1.25) | — | — | `shared.open` | — | — |
-| shopping | 2.4.3 (5.1.21) | — | — | `shopping.add` | — | — |
-| smart_home | 2.4.7 (5.1.25) | — | — | `smart_home.open` | `smart_home.connection` | — |
-| spreadsheets | 2.4.8 (5.1.26) | — | — | `spreadsheets.create` | — | — |
-| task_calendar | 2.4.2 (5.1.20) | — | — | `task_calendar.scheduleTask` | `task_calendar.endTime`, `task_calendar.panel`, `task_calendar.pastEnd` | — |
-| tasks | 2.4.2 (5.1.20) | `tasks.create` | `tasks.create.persists` | `tasks.openToday` | `tasks.autoCarryOver`, `tasks.carryForwardSimple`, `tasks.display.compactCards`, `tasks.display.estimates`, `tasks.display.subtaskProgress`, `tasks.titleClick` | `next_task`, `overdue`, `reminder` |
-| thoughts | 2.4.5 (5.1.23) | — | — | `thoughts.capture` | — | — |
-| time_suite | 2.4.4 (5.1.22) | `alarms.schedule`, `alarms.schedule.daylightSaving`, `alarms.skipOccurrence`, `alarms.ringingRecovery`, `alarms.pins`, `alarms.ringing.backProtection`, `time.timers` | `alarms.schedule.nextRing`, `alarms.dst.skippedHour`, `alarm.ringing.lifecycle`, `alarms.skip.preservesSeries`, `alarms.pins.independent`, `alarms.ringing.back`, `time.timers.countdown` | `time.stopwatch` | `time_suite.clock`, `time_suite.stopwatch.extremes`, `time_suite.stopwatch.precision` | `clock` |
-| today | 2.4.2 (5.1.20) | — | — | — | `general.weatherUnit`, `today.compact`, `today.dailyNotesMode`, `today.openBook`, `today.panel`, `today.sections.checklist`, `today.sections.facts`, `today.sections.freeTime`, `today.sections.gratitude`, `today.sections.kpis`, `today.sections.notes`, `today.sections.quickAdd`, `today.sections.tonight`, `today.sections.top3`, `today.upcomingDays`, `today.weather` | `agenda`, `weather` |
-| trash | 2.4.8 (5.1.26) | — | — | `trash.open` | — | — |
-| travel | 2.4.6 (5.1.24) | — | — | `travel.createTrip` | — | — |
-| whiteboard | 2.4.8 (5.1.26) | — | — | `whiteboard.create` | — | — |
+| ai_assistant | 2.4.7 | `ai.privacyConsent` | `ai.send.consent` | `ai_assistant.ask` | `ai_assistant.connection` | — |
+| app | 2.4.8 | `layouts.moduleOverride`, `settings.individualPlacement`, `layouts.profiles`, `actions.safeExecution`, `backup.restore`, `sync.outbox`, `layouts.migrationProtection`, `layouts.newComponentPolicy`, `layouts.responsivePlacement`, `navigation.destinationAccess`, `presentations.minimalist` | `actions.execution.safe`, `actions.execution.singleRun`, `navigation.palette.moduleSwitch`, `layouts.override.independent`, `layouts.profiles.placements`, `settings.placement.ownContainer`, `sync.outbox.queued`, `backup.restore.safe`, `layouts.preservation.write`, `layouts.preservation.history`, `layouts.preservation.import`, `layouts.preservation.stableIds`, `layouts.newParts.discovery`, `layouts.customReconciliation`, `layouts.placement.contracts` | — | `accessibility.contrastLevel`, `accessibility.density`, `accessibility.fontSizePx`, `accessibility.hapticsEnabled`, `accessibility.lineHeight`, `accessibility.reducedMotion`, `accessibility.rtl`, `accessibility.uiScalePct`, `appearance.cardRadius`, `appearance.colorScheme`, `appearance.eventCategories`, `appearance.fontPairing`, `appearance.iconPack`, `appearance.paperGrain`, `appearance.paperMaterial`, `appearance.plannerTitle`, `appearance.theme`, `diagnostics.storage`, `general.creationMode`, `general.dailyCapacityHours`, `general.dayBoundaryHour`, `general.locale`, `general.showWeekends`, `general.startupView`, `general.timeFormat`, `general.weekStartsOn`, `layout.computer`, `layout.gameMenu`, `navigation.bottomBar`, `navigation.modules`, `notifications.enabled`, `notifications.quietHours`, `notifications.volume`, `performance.bookSpineShadow`, `performance.lowEnergyMode`, `security.pairing` | — |
+| automations | 2.4.7 | — | — | `automations.open` | — | — |
+| book_writing | 2.4.5 | — | — | `book_writing.createChapter` | — | — |
+| calculator | 2.4.8 | — | — | `calculator.open` | — | — |
+| calendar | 2.4.2 | — | — | `calendar.createEvent`, `calendar.goToday` | `calendar.dateClick`, `calendar.defaults.eventDuration`, `calendar.display.chorePills`, `calendar.display.compactHeader`, `calendar.display.dayWidth`, `calendar.display.taskPills`, `calendar.display.weekNumbers`, `calendar.grid.endHour`, `calendar.grid.lineStyle`, `calendar.grid.major`, `calendar.grid.majorInterval`, `calendar.grid.minor`, `calendar.grid.opacity`, `calendar.grid.startHour`, `calendar.grid.thickness`, `calendar.overlap`, `calendar.panel`, `calendar.scroll.horizontal`, `calendar.scroll.vertical`, `calendar.text.adaptive` | `next_event` |
+| chores | 2.4.3 | `chores.recurrence.calendarUnits`, `chores.snooze` | `chores.recurrence.calendarArithmetic`, `chores.snooze.dueDate`, `chores.snooze.defaultSetting` | `chores.roomHealth` | `chores.defaults.autoDeduct`, `chores.defaults.room`, `chores.display.explanation`, `chores.display.freshness`, `chores.reminderTime`, `chores.reminders`, `chores.titleClick` | `due_chores`, `recommended_chore` |
+| code_studio | 2.4.8 | — | — | `code_studio.create` | — | — |
+| countdown | 2.4.4 | — | — | `countdown.create` | — | `countdowns` |
+| diary | 2.4.5 | — | — | `diary.write` | `diary.panel` | — |
+| events | 2.4.4 | — | — | `events.create` | — | — |
+| files | 2.4.7 | — | — | `files.open` | — | — |
+| finance | 2.4.6 | — | — | `finance.createExpense` | `finance.currency` | — |
+| goals | 2.4.2 | — | — | `goals.create` | — | `top_goal` |
+| guide | 2.4.8 | `help.center` | `help.center.publicEntry` | `guide.open` | — | — |
+| habits | 2.4.2 | — | — | `habits.create` | — | — |
+| health | 2.4.6 | — | — | `health.addMedication` | — | — |
+| home | 2.4.8 | — | — | — | — | `kpis`, `upcoming` |
+| home_assets | 2.4.3 | — | — | `home_assets.create` | — | — |
+| household | 2.4.3 | — | — | `household.addMember` | — | — |
+| kanban | 2.4.2 | — | — | `kanban.createCard` | — | — |
+| lab | 2.4.6 | — | — | `lab.open` | — | — |
+| learning | 2.4.5 | — | — | `learning.createCard` | — | — |
+| meals | 2.4.3 | — | — | `meals.log` | — | `meals` |
+| music | 2.4.4 | `music.playback.offline`, `music.transport` | `music.offline.plays`, `music.transport.global` | `music.search` | — | — |
+| notes | 2.4.5 | `notes.detachAttachment` | `notes.files.detach` | `notes.create` | `notes.editor.defaultView`, `notes.editor.font`, `notes.editor.fontSize`, `notes.editor.timestamp`, `notes.editor.width`, `notes.editor.wordStats` | — |
+| pantry | 2.4.3 | — | — | `pantry.add` | — | `pantry_alerts` |
+| people | 2.4.3 | — | — | `people.create` | — | — |
+| presentations | 2.4.8 | — | — | `presentations.create` | — | — |
+| projects | 2.4.2 | — | — | `projects.create` | — | — |
+| quick_glance | 2.4.8 | — | — | — | `quick_glance.facts`, `quick_glance.panel` | — |
+| receipts | 2.4.6 | — | — | `receipts.create` | — | — |
+| recipes | 2.4.3 | — | — | `recipes.create` | — | — |
+| reports | 2.4.6 | — | — | `reports.open` | — | — |
+| scanner | 2.4.8 | — | — | `scanner.scan` | — | — |
+| settings | 2.4.8 | `updates.verificationStatus`, `updates.automaticInstall`, `layouts.featureFinder`, `updates.networkRestriction` | `updates.report.honest`, `updates.autoInstall.lifecycle`, `updates.autoInstall.safety`, `layouts.featureAccess`, `network.windowsClassification`, `updates.network.wifiOnly` | `settings.open` | — | — |
+| shared | 2.4.7 | — | — | `shared.open` | — | — |
+| shopping | 2.4.3 | — | — | `shopping.add` | — | — |
+| smart_home | 2.4.7 | — | — | `smart_home.open` | `smart_home.connection` | — |
+| spreadsheets | 2.4.8 | — | — | `spreadsheets.create` | — | — |
+| task_calendar | 2.4.2 | — | — | `task_calendar.scheduleTask` | `task_calendar.endTime`, `task_calendar.panel`, `task_calendar.pastEnd` | — |
+| tasks | 2.4.2 | `tasks.create` | `tasks.create.persists` | `tasks.openToday` | `tasks.autoCarryOver`, `tasks.carryForwardSimple`, `tasks.display.compactCards`, `tasks.display.estimates`, `tasks.display.subtaskProgress`, `tasks.titleClick` | `next_task`, `overdue`, `reminder` |
+| thoughts | 2.4.5 | — | — | `thoughts.capture` | — | — |
+| time_suite | 2.4.4 | `alarms.schedule`, `alarms.schedule.daylightSaving`, `alarms.skipOccurrence`, `alarms.ringingRecovery`, `alarms.pins`, `alarms.ringing.backProtection`, `time.timers` | `alarms.schedule.nextRing`, `alarms.dst.skippedHour`, `alarm.ringing.lifecycle`, `alarms.skip.preservesSeries`, `alarms.pins.independent`, `alarms.ringing.back`, `time.timers.countdown` | `time.stopwatch` | `time_suite.clock`, `time_suite.stopwatch.extremes`, `time_suite.stopwatch.precision` | `clock` |
+| today | 2.4.2 | — | — | — | `general.weatherUnit`, `today.compact`, `today.dailyNotesMode`, `today.openBook`, `today.panel`, `today.sections.checklist`, `today.sections.facts`, `today.sections.freeTime`, `today.sections.gratitude`, `today.sections.kpis`, `today.sections.notes`, `today.sections.quickAdd`, `today.sections.tonight`, `today.sections.top3`, `today.upcomingDays`, `today.weather` | `agenda`, `weather` |
+| trash | 2.4.8 | — | — | `trash.open` | — | — |
+| travel | 2.4.6 | — | — | `travel.createTrip` | — | — |
+| whiteboard | 2.4.8 | — | — | `whiteboard.create` | — | — |
 

@@ -7,7 +7,7 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 ## [5.1.20] — December 14, 2026 — Shared contracts and AI privacy (Prompt 2.4.1A11)
 
 - Propose Suggestion in All-in-One follows the AI Assistant’s privacy rules: nothing is sent while AI is off, only HTTPS or local addresses are used, and pasted text goes to an external address only after Explicit Privacy Opt-In.
-- The command palette no longer offers a turned-off AI Assistant; a repeated tap no longer runs an action twice at once.
+- The command palette no longer offers a turned-off AI Assistant. Changing an AI Assistant setting such as the Explicit Privacy Opt-In no longer turns off the All-in-One AI helpers.
 - Corrected the Chores defaults and mobile bar labels to match how those settings are stored, and corrected Help for Calendar and Today in Simple. Kanban’s List and Table column selectors now name their card for screen readers.
 - Recorded the shared architecture contracts (scopes, identifiers, navigation, actions, AI requests, presentations). Physical-device testing is pending.
 

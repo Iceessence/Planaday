@@ -289,7 +289,8 @@ export function renderContractsDoc(root: string, contracts: readonly BehaviorCon
 
 // ── feature adoption plan (A3 section 8) ─────────────────────────────────────────────────────────────────────────────
 
-export interface AdoptionStage { stage: string; version: string; title: string; modules: readonly string[] }
+/** 2.4.1A11 (DOC-004): stages carry no release number; the prompt index assigns versions when a stage is authorized. */
+export interface AdoptionStage { stage: string; title: string; modules: readonly string[] }
 
 /**
  * The stage that registers each module's remaining actions, settings and widgets as features with contracts. Stages
@@ -297,13 +298,13 @@ export interface AdoptionStage { stage: string; version: string; title: string; 
  * module's category. `app` holds the application-wide settings and actions, which the Settings stage adopts.
  */
 export const ADOPTION_STAGES: readonly AdoptionStage[] = [
-  { stage: '2.4.2', version: '5.1.20', title: 'Planning and productivity', modules: ['today', 'calendar', 'planner', 'task_calendar', 'tasks', 'projects', 'goals', 'habits', 'kanban', 'digital_planner'] },
-  { stage: '2.4.3', version: '5.1.21', title: 'Household, Chores and kitchen', modules: ['chores', 'household', 'people', 'home_assets', 'pantry', 'shopping', 'meals', 'recipes'] },
-  { stage: '2.4.4', version: '5.1.22', title: 'Music and Time Suite', modules: ['music', 'time_suite', 'countdown', 'events'] },
-  { stage: '2.4.5', version: '5.1.23', title: 'Writing, notes and learning', modules: ['notes', 'thoughts', 'diary', 'book_writing', 'learning'] },
-  { stage: '2.4.6', version: '5.1.24', title: 'Finance, Lab, Health and specialized modules', modules: ['finance', 'receipts', 'lab', 'health', 'reports', 'insights', 'history', 'travel'] },
-  { stage: '2.4.7', version: '5.1.25', title: 'Connected modules, integrations, Files and Media', modules: ['shared', 'smart_home', 'automations', 'ai_assistant', 'files', 'media'] },
-  { stage: '2.4.8', version: '5.1.26', title: 'Studios, utilities, dashboards, Settings and remaining modules', modules: ['spreadsheets', 'presentations', 'whiteboard', 'game_dev', 'code_studio', 'photo_studio', 'scanner', 'pdf_studio', 'calculator', 'home', 'quick_glance', 'all_in_one', 'spaces', 'rituals', 'custom_tab', 'settings', 'guide', 'trash', 'app'] },
+  { stage: '2.4.2', title: 'Planning and productivity', modules: ['today', 'calendar', 'planner', 'task_calendar', 'tasks', 'projects', 'goals', 'habits', 'kanban', 'digital_planner'] },
+  { stage: '2.4.3', title: 'Household, Chores and kitchen', modules: ['chores', 'household', 'people', 'home_assets', 'pantry', 'shopping', 'meals', 'recipes'] },
+  { stage: '2.4.4', title: 'Music and Time Suite', modules: ['music', 'time_suite', 'countdown', 'events'] },
+  { stage: '2.4.5', title: 'Writing, notes and learning', modules: ['notes', 'thoughts', 'diary', 'book_writing', 'learning'] },
+  { stage: '2.4.6', title: 'Finance, Lab, Health and specialized modules', modules: ['finance', 'receipts', 'lab', 'health', 'reports', 'insights', 'history', 'travel'] },
+  { stage: '2.4.7', title: 'Connected modules, integrations, Files and Media', modules: ['shared', 'smart_home', 'automations', 'ai_assistant', 'files', 'media'] },
+  { stage: '2.4.8', title: 'Studios, utilities, dashboards, Settings and remaining modules', modules: ['spreadsheets', 'presentations', 'whiteboard', 'game_dev', 'code_studio', 'photo_studio', 'scanner', 'pdf_studio', 'calculator', 'home', 'quick_glance', 'all_in_one', 'spaces', 'rituals', 'custom_tab', 'settings', 'guide', 'trash', 'app'] },
 ];
 
 export const ADOPTION_CRITERIA = [
@@ -353,17 +354,17 @@ export function renderAdoptionPlanDoc(baseline: { actions: string[]; settings: s
     '',
     '## Stages',
     '',
-    '| Stage | Release | Area | Modules with remaining IDs | Remaining IDs |',
-    '| --- | --- | --- | --- | --- |',
+    '| Stage | Area | Modules with remaining IDs | Remaining IDs |',
+    '| --- | --- | --- | --- |',
   ];
   for (const stage of ADOPTION_STAGES) {
     const own = rows.filter(r => r.stage?.stage === stage.stage);
-    lines.push(`| ${stage.stage} | ${stage.version} | ${stage.title} | ${own.map(r => r.module).join(', ') || '—'} | ${own.reduce((s, r) => s + r.actions.length + r.settings.length + r.widgets.length, 0)} |`);
+    lines.push(`| ${stage.stage} | ${stage.title} | ${own.map(r => r.module).join(', ') || '—'} | ${own.reduce((s, r) => s + r.actions.length + r.settings.length + r.widgets.length, 0)} |`);
   }
   lines.push('', '## Modules', '', '| Module | Stage | Registered features | Contracts | Missing evidence: actions | settings | widgets |', '| --- | --- | --- | --- | --- | --- | --- |');
   for (const r of rows) {
     const list = (ids: string[]) => (ids.length ? ids.map(id => `\`${id}\``).join(', ') : '—');
-    lines.push(`| ${r.module} | ${r.stage ? `${r.stage.stage} (${r.stage.version})` : '**unassigned**'} | ${list(r.features)} | ${list(r.contracts)} | ${list(r.actions)} | ${list(r.settings)} | ${list(r.widgets)} |`);
+    lines.push(`| ${r.module} | ${r.stage ? r.stage.stage : '**unassigned**'} | ${list(r.features)} | ${list(r.contracts)} | ${list(r.actions)} | ${list(r.settings)} | ${list(r.widgets)} |`);
   }
   lines.push('');
   return `${lines.join('\n')}\n`;

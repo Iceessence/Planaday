@@ -1,7 +1,9 @@
 // Prompt 2.4.1A11 (OWNER-847–877, SUP-2.4.1A11-20): every feature that is new or changed since the last capability
 // baseline declares its shared-architecture dimensions (src/core/registry/sharedContracts.ts). The check is fail-closed:
 // a missing declaration, a missing dimension, a `yes` without existing evidence, a `no` without a reason, a `planned`
-// answer without an owner batch, or a delivered feature stored in a scope that is not built is a problem.
+// answer without an owner batch, a delivered feature stored in a scope that is not built, or a changed feature that does
+// not list its dependencies (an empty list says it has none) is a problem. Device availability is `platforms`, which
+// every feature already declares.
 // `npm run features -- check` runs it with the integration review.
 
 import fs from 'node:fs';
@@ -29,6 +31,7 @@ export function architectureProblems(features: readonly FeatureDefinition[], { c
       continue;
     }
     const delivered = FEATURE_STATUSES[feature.status].delivered;
+    if (changed.has(feature.id) && !Array.isArray(feature.dependencies)) say('lists no dependencies; give them, or an empty list when it has none');
     for (const dimension of DIMENSIONS) {
       const entry = declaration.dimensions?.[dimension];
       if (!entry) { say(`declares nothing for ${dimension}; say yes, no (not applicable) or planned`); continue; }
