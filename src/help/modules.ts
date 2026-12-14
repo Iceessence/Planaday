@@ -7,7 +7,7 @@ const about = (module: string, title: string, aliases: readonly string[], body: 
   id: 'about-' + module.replace(/_/g, '-'), title, category: 'Modules', offline, destination: 'module.' + module, aliases, body, related,
 });
 
-export const modules: readonly Article[] = [
+export const modules = (): readonly Article[] => [
   about('today', 'Using Today Spread', ['daily spread', 'today page', 'rollover', 'top three', 'planned vs actual'], [
     'Today Spread shows one day. Use Previous day and the date controls to move, or choose Day, Week, Month or Year to switch to the period planner. Calendar opens Flow Calendar. Daily spread layout preset switches between Open-Book and the other paper layouts.',
     'Add records for the day with + Event, + Task, + Chore, + Meal, + Timer, + Note or + Thought. Each opens a short form for that day. A meal added here is also recorded in Food History. Open Rollover Drawer to review unfinished items from earlier days and move them into today, or Dismiss them.',
@@ -78,7 +78,7 @@ export const modules: readonly Article[] = [
     'Enable OS Notifications asks the system for notification permission. A push relay address can be saved with Save Push Relay and checked with Send Test Push; this needs a connection and a relay you control.',
     'The world clock has several clock styles, including Traditional Analog, Digital, Retro LED Digital and Retro Flip, with options for seconds, 12-hour time and size. Timers count down a labeled duration. Start begins one, ★ Save Preset keeps it and quick presets range from 15s upward. A timer can repeat and use its own sound.',
     'Stopwatches support Lap, Pause, Log & Reset into history, several labeled stopwatches with Add Stopwatch and Export CSV. Focus sets Focus (m), Short Break and Long Break lengths and Start Sequence runs them. Park Note sends an interruption to the Thought Inbox. The soundscape mixer plays noise channels; Mute All silences them.',
-    'On Android, a ringing alarm shows a full-screen alert with Snooze and a required Dismiss. Running timers, focus sessions and stopwatches can show a live notification with controls such as Pause / Resume, Stop and Open Timer. Windows and the browser show notifications only while notification permission is granted.',
+    'On Android, a ringing alarm can show a full-screen alert with Snooze and Dismiss. If full-screen access is restricted, Planaday falls back to a notification. Check notification permission, exact alarms and Full-screen intent in Alarm reliability. Running timers, focus sessions and stopwatches can show a live notification with controls such as Pause / Resume, Stop and Open Timer. Windows and the browser show notifications only while notification permission is granted.',
     'Where your layout shows shortcut actions, such as quick actions or the add button, this module offers New alarm, Upcoming alarms, Pinned alarms and Start a timer.',
   ], ['article.alarm-create', 'article.skip', 'article.alarm-check', 'article.alarm-pins', 'article.time-tools', 'article.focus']),
   about('events', 'Using Life Events', ['occasions', 'birthdays', 'anniversaries', 'memorials'], [
@@ -349,7 +349,7 @@ export const modules: readonly Article[] = [
     'The rating queue plays previews so you can rate songs, with Auto-advance to next song after rating. Library health finds duplicates and artwork problems, can Filter by severity and exports CSV or JSON. Statistics open Metric Definitions for how plays and listening time are counted. Albums has its own Album sort/filter.',
     'Qualified Play Min Seconds and Completed Song Min Coverage set when a play counts and when a song counts as completed. Ratings across devices chooses One rating per song on all my devices or A separate rating on this device. Show Music Widget on Today and Show Music Widget on Home add the player widget. Scrobble to Navidrome and Scrobble to ListenBrainz send plays to those services when connected.',
     'Downloads use Wi-Fi-only downloads and a Storage Cap. Downloaded and playable counts can differ; Offline shows both.',
-    'On Android the system media notification shows the track and offers Favorite / Unfavorite, -0.5★ Rating, +0.5★ Rating and Rate Song (Quick-Rate). Playback needs a connection unless you play downloaded songs with Shuffle Offline.',
+    'On Android the system media notification shows the track and offers Favorite / Unfavorite, -0.5★ Rating, +0.5★ Rating and Rate Song (Quick-Rate). Streaming needs a connection. In Offline, play a downloaded track, choose Play All Offline for the list or Shuffle Offline for a shuffled order.',
     'Where your layout shows shortcut actions, such as quick actions or the add button, this module offers Next track, Previous track and Search music.',
   ], ['article.music-connect', 'article.downloads', 'article.music-counts', 'article.music-rules', 'article.music-stats', 'article.music-player'], false),
   about('guide', 'Using Guide & Help', ['guide', 'help', 'help center', 'feature directory', 'changelog', 'release notes'], [

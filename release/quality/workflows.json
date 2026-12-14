@@ -183,6 +183,7 @@
       "view": "guide",
       "action": null,
       "configurations": ["advanced@1280x800:bottom", "phone@390x844:bottom", "game_menu@1920x1080:bottom", "computer@1440x900:bottom"],
+      "identity": { "phases": ["search", "navigate", "denied"], "type": "fixture", "value": "app-settings" },
       "unrelatedRecords": 290,
       "proof": {
         "search": { "searchFirst": true, "found": true },
@@ -202,6 +203,7 @@
       "view": "settings",
       "action": null,
       "configurations": ["advanced@1280x800:bottom", "phone@390x844:bottom"],
+      "identity": { "phases": ["find", "follow"], "type": "fixture", "value": "app-settings" },
       "unrelatedRecords": 290,
       "proof": {
         "find": { "feature": "layouts.profiles", "instruction": true },

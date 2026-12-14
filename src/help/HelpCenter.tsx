@@ -9,7 +9,7 @@ import { useApp } from '../core/AppContext';
 import { useLayout } from '../core/layout/useLayout';
 import { useBackLayer } from '../core/backNavigation';
 import { detectUpdatePlatform } from '../core/softwareUpdatePlatforms';
-import { follow, library, modes, resolve, search, version, type Entry, type Filters, type Host, type Destination } from './library';
+import { articles, loadArticles, follow, library, modes, resolve, search, version, type Entry, type Filters, type Host, type Destination } from './library';
 import { useGamepadNavigation } from '../components/Shell/useGamepad';
 import styles from './help.css?inline';
 
@@ -24,7 +24,24 @@ function move(root: HTMLElement, delta: number) {
   items[(Math.max(-1,index) + delta + items.length) % items.length]?.focus();
 }
 
-export function HelpCenter({host,topic,language='en'}:Props) {
+export function HelpCenter(props: Props) {
+  const [state, setState] = useState(articles.length ? 'ready' : 'loading');
+  React.useEffect(() => {
+    if (state !== 'loading') return;
+    let active = true;
+    loadArticles().then(() => { if (active) setState('ready'); }, () => { if (active) setState('failed'); });
+    return () => { active = false; };
+  }, [state]);
+  if (state === 'ready') return <Reader {...props}/>;
+  if (state === 'loading') return <p role="status">Opening offline Help…</p>;
+  return <div role="alert" className="dp-card">
+    This copy of Help is missing or damaged. Try again or reopen Planaday. You can still use the Guide.
+    <button className="dp-btn" onClick={() => setState('loading')}>Try again</button>
+    <button className="dp-btn" onClick={props.host.close}>Close</button>
+  </div>;
+}
+
+function Reader({host,topic,language='en'}:Props) {
   const data=useMemo(()=>library(language),[language]);
   const mode=host.mode('guide');
   const [query,setQuery]=useState('');

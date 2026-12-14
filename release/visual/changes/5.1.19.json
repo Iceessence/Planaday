@@ -1,0 +1,56 @@
+{
+ "version": "5.1.19",
+ "records": [
+  {
+   "id": "VC-5.1.19-01",
+   "classification": "new-feature",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom",
+    "computer@1440x900:bottom:dark",
+    "computer@1440x900:bottom:empty",
+    "computer@1440x900:bottom:long",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "game_menu@1920x1080:bottom",
+    "phone@320x640:topbar:200",
+    "phone@360x740:bottom:150",
+    "phone@390x844:bottom",
+    "phone@390x844:bottom:dark",
+    "phone@390x844:bottom:empty",
+    "phone@390x844:bottom:long",
+    "phone@412x457:bottom",
+    "phone@844x390:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "guide"
+   ],
+   "reason": "Guide adds the Help Center button and expands its directory using current navigation labels. The existing Guide and changelog remain accessible.",
+   "evidence": "Pinned run 49188627016, commit 08e54b683f88cdb55cd23d7fa03b81620f7f1e3c. The release label advances, directory names and visibility follow the shell, and the new phone control reserves at least 44 px. All other views and the discrepancy ledger remain unchanged."
+  },
+  {
+   "id": "VC-5.1.19-02",
+   "classification": "defect-fix",
+   "material": false,
+   "configs": [
+    "advanced@1280x800:bottom",
+    "advanced@768x1024:bottom",
+    "computer@1440x900:bottom",
+    "computer@1440x900:bottom:dark",
+    "computer@1440x900:bottom:empty",
+    "computer@1440x900:bottom:long",
+    "computer@2560x1440:bottom",
+    "computer@960x1080:bottom",
+    "simple@1280x800:bottom"
+   ],
+   "views": [
+    "settings"
+   ],
+   "reason": "Embedded schedule settings retain locale and time zone while removing the second copy of four General controls. The original controls remain in General.",
+   "evidence": "Pinned run 49188627016, commit 08e54b683f88cdb55cd23d7fa03b81620f7f1e3c. Exactly the four repeated controls disappeared in these nine configurations. The remaining configurations retain their previous Settings reference. All other views and the discrepancy ledger remain unchanged."
+  }
+ ]
+}

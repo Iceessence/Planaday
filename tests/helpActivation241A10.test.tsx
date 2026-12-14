@@ -102,9 +102,11 @@ describe('Public Help Center entry from the Guide', () => {
   it('marks a destination Permission required while Android reports the permission denied, then rechecks [contract:help.center.publicEntry:permission,native]', async () => {
     await renderGuide();
     let display = 'denied';
+    let fullScreen = true;
     (globalThis as { Capacitor?: unknown }).Capacitor = {
       isNativePlatform: () => true, getPlatform: () => 'android',
-      Plugins: { LocalNotifications: { checkPermissions: async () => ({ display }), requestPermissions: async () => ({ display }) } },
+      Plugins: { PlanadayAlarmAudio: { getAlarmRegistry: async () => ({ canUseFullScreenIntent: fullScreen }) },
+        LocalNotifications: { checkPermissions: async () => ({ display }), requestPermissions: async () => ({ display }) } },
     };
     await openHelp();
     await searchFor('alarm schedule');
@@ -117,5 +119,12 @@ describe('Public Help Center entry from the Guide', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await wait(() => !document.querySelector('dialog.dp-help article')?.textContent?.includes('Permission required'), 'the recheck');
     expect(document.querySelector('dialog.dp-help article .dp-btn-primary')).toBeTruthy();
+    fullScreen = false;
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await wait(() => document.querySelector('dialog.dp-help article')?.textContent?.includes('Permission required'), 'full screen revoked');
+    expect(document.querySelector('dialog.dp-help article .dp-btn-primary')).toBeNull();
+    fullScreen = true;
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await wait(() => document.querySelector('dialog.dp-help article .dp-btn-primary'), 'full screen restored');
   });
 });

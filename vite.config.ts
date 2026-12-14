@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { authored } from './src/help/authored';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -22,7 +24,7 @@ function planadayOfflineManifestPlugin(): Plugin {
           const full = path.join(dir, entry.name);
           if (entry.isDirectory()) {
             walk(full, rel);
-          } else if (/\.(m?js|css|svg|png|webp|woff2|webmanifest|html)$/i.test(entry.name) || /^alarm-sounds\/[a-z0-9_]+\.mp3$/.test(rel)) {
+          } else if (/\.(m?js|css|svg|png|webp|woff2|webmanifest|html)$/i.test(entry.name) || /^assets\/help-[a-f0-9]{64}\.json$/.test(rel) || /^alarm-sounds\/[a-z0-9_]+\.mp3$/.test(rel)) {
             assets.add(`/${rel.replace(/\\/g, '/')}`);
           }
         }
@@ -75,8 +77,23 @@ function planadayMutantPlugin(): Plugin | null {
   };
 }
 
+// Emit only serialized public data. The lazy reader holds the expected digest, never a server URL.
+function helpEdition(): Plugin {
+  const source = JSON.stringify({ format: 1, version: PLANADAY_RELEASE.version, articles: authored() });
+  const digest = createHash('sha256').update(source).digest('hex');
+  return {
+    name: 'planaday-help-edition',
+    config(_, { command }) {
+      return { define: { __HELP_EXTERNAL__: command === 'build', __HELP_DIGEST__: JSON.stringify(digest) } };
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'assets/help-' + digest + '.json', source });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), planadayOfflineManifestPlugin(), planadayMutantPlugin()],
+  plugins: [react(), helpEdition(), planadayOfflineManifestPlugin(), planadayMutantPlugin()],
   build: {
     // CONT-005: Keep the shell's syntax downlevel. PDF.js preview has separate runtime requirements.
     target: ['chrome74', 'firefox78', 'safari13.1', 'es2019'],

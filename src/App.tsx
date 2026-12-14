@@ -85,6 +85,10 @@ const moduleLabel = (view: NavView) => {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 };
 
+const StageLoading: React.FC = () => (
+  <div className="dp-card" role="status" aria-busy="true" style={{ padding: '1.5rem' }}>Loading Planaday studio…</div>
+);
+
 const ActiveWorkspaceStage: React.FC = () => {
   const { activeView, activeCustomTabId } = useApp();
 
@@ -192,8 +196,9 @@ const ShellFrame: React.FC = () => {
   const main = (
     <main id="dp-main-content" tabIndex={-1} className="dp-content" ref={shellTopPartRef('content')}>
       <ModuleBoundary key={`${activeView}:${activeCustomTabId ?? ''}`} area={`View: ${activeView}`} moduleLabel={moduleLabel(activeView)} actions={moduleActions}>
-        <Suspense fallback={<div className="dp-card" role="status" style={{ padding: '1.5rem' }}>Loading Planaday studio…</div>}>
-          <ModuleStage view={activeView}><ActiveWorkspaceStage /></ModuleStage>
+        <Suspense fallback={<StageLoading />}>
+          {/* 2.4.1A10: the module's own chunk loads inside its stage, which reports aria-busy until it renders. */}
+          <ModuleStage view={activeView}><Suspense fallback={<StageLoading />}><ActiveWorkspaceStage /></Suspense></ModuleStage>
         </Suspense>
       </ModuleBoundary>
     </main>
