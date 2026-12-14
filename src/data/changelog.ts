@@ -20,7 +20,7 @@ export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
     highlights: ['All-in-One → Automations & AI → Propose Suggestion now follows the AI Assistant’s privacy rules: nothing is sent while AI is off, requests go only to an HTTPS or local address, and pasted text goes to an external address only after Explicit Privacy Opt-In.'],
     bugFixes: [
       'The command palette no longer offers AI Assistant while its module is turned off in Settings → Navigation.',
-      'Changing an AI Assistant setting such as the Explicit Privacy Opt-In no longer turns off the All-in-One AI helpers; only Enable Optional AI Assistant changes them.',
+      'Changing an AI Assistant setting such as the Explicit Privacy Opt-In no longer turns off the All-in-One AI helpers; only Enable Optional AI Assistant or the All-in-One helper switch itself changes them.',
       'The Chores defaults now say they apply to the whole app on this installation, and the mobile bar option Synced Across Devices is now Included in Backups, matching how those settings are stored.',
       'Help now describes Calendar’s shorter Days row and the Pin to Top Three and Log Actual controls in Simple accurately.',
       'Kanban’s List and Table views now give screen readers the card name with each column selector.',

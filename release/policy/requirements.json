@@ -436,7 +436,7 @@
       "title": "Checkpoint AB — Prove feature preservation and enforcement",
       "source": "Original 2.4.1A, checkpoint AB",
       "stage": "2.4.1A11",
-      "baseline": "5.1.19: most cases were demonstrated by gate tests from 2.4.1A1–2.4.1A10; removed settings and widgets, stored future presentations and acceptance of failed CI had no explicit demonstration.",
+      "baseline": "5.1.19: most cases were demonstrated by gate tests from 2.4.1A1–2.4.1A10; removed settings and widgets and acceptance of failed CI had no explicit demonstration.",
       "acceptance": "As assigned in Prompt 2.4.1A11 (thirty-seven synthetic positive and negative cases, without publishing an invalid candidate).",
       "status": "verified",
       "evidence": [
@@ -447,7 +447,7 @@
         "tests/layoutReconciliation241A4.test.ts",
         "tests/helpCoverage241A10.test.ts"
       ],
-      "notes": "The matrix test names the demonstrating test for each case and fails if one disappears; the four missing demonstrations were added."
+      "notes": "The matrix test names the demonstrating test for each case and fails if one disappears; the three missing demonstrations were added."
     },
     {
       "id": "CP-AC",

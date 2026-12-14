@@ -131,7 +131,7 @@ loads it. A read-only summary belongs to the server-owner Control Center, which 
 ## Checkpoint AB — Prove feature preservation and enforcement
 
 `tests/enforcementMatrix241A11.test.ts` names the test that demonstrates each case. It fails if a named test
-disappears. All cases use synthetic fixtures; no invalid candidate is published.
+disappears or is no longer declared as a running test. All cases use synthetic fixtures; no invalid candidate is published.
 
 | # | Case | Demonstrated by |
 |---|---|---|
@@ -159,7 +159,7 @@ disappears. All cases use synthetic fixtures; no invalid candidate is published.
 | 22 | Removed components are handled safely | Layout reconciliation: fallbacks for retired and unknown parts |
 | 23 | Malformed layouts recover | Layout preservation: quarantine at the first change |
 | 24 | Independent layouts stay independent | Layout preservation: one override keeps other people's layouts |
-| 25 | Future presentation references do not corrupt preferences | Enforcement matrix test (new in 5.1.20) |
+| 25 | Future presentation references do not corrupt preferences | Layout preferences: a planned or unknown mode is skipped and kept stored |
 | 26 | An undocumented new feature fails | Help coverage: every delivered feature linked |
 | 27 | Missing module documentation fails | Help coverage: every module has an overview |
 | 28 | Broken documentation references fail | Help Center: dangling and stale references |

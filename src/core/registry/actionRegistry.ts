@@ -224,7 +224,8 @@ export async function executeAction(id: string, context: ActionContext, payload?
     if (!(await context.confirm(`${action.label}?`))) return { ok: false, reason: 'Cancelled.' };
   }
   const handler = globalHandlers.get(id);
-  // 2.4.1A11 (AL-004): a repeated tap, key repeat or page transition never runs an action twice at once.
+  // 2.4.1A11 (AL-004): a handler that is still running is not started again. Today's global handlers return before their
+  // work finishes, so this guards asynchronous handlers as they are added; it changes nothing a person sees yet.
   if (handler && running.has(id)) return { ok: false, reason: 'Already running.' };
   const global = handler && (async (input?: Record<string, unknown>) => {
     running.add(id);
