@@ -17,7 +17,7 @@ What each registered feature must keep doing, the tests that show it, and the co
 | `chores.recurrence.calendarArithmetic` | `chores.recurrence.calendarUnits` | behavior, migration, sync, validation | 9 | 64 | 3 | android, windows, web |
 | `chores.snooze.defaultSetting` | `chores.snooze` | behavior, migration, presentation | 3 | 18 | 2 | android, windows, web |
 | `chores.snooze.dueDate` | `chores.snooze` | behavior, persistence, presentation, sync | 6 | 58 | 4 | android, windows, web |
-| `help.center.publicEntry` | `help.center` | behavior, workflow, permission, offline, accessibility, recovery, native | 4 | 21 | 4 | android, windows, web |
+| `help.center.publicEntry` | `help.center` | behavior, workflow, permission, offline, accessibility, recovery, native | 4 | 22 | 4 | android, windows, web |
 | `layouts.customReconciliation` | `layouts.newComponentPolicy` | behavior, migration, permission, presentation, recovery, validation | 7 | 52 | 3 | android, windows, web |
 | `layouts.featureAccess` | `layouts.featureFinder` | behavior, validation, workflow | 2 | 17 | 3 | android, windows, web |
 | `layouts.newParts.discovery` | `layouts.newComponentPolicy` | behavior, persistence, presentation, validation, workflow | 8 | 38 | 2 | android, windows, web |
@@ -389,7 +389,7 @@ A person can find instructions without knowing a feature’s name, and Help can 
 | tests/helpActivation241A10.test.tsx › Public Help Center entry from the Guide › opens search first beneath the Guide, closes with Back and keeps the directory and changelog [contract:help.center.publicEntry:workflow,accessibility] | accessibility, behavior, workflow | 9 |
 | tests/helpActivation241A10.test.tsx › Public Help Center entry from the Guide › finds a topic by a search term offline, opens its live destination and changes no record [contract:help.center.publicEntry:workflow,offline] | behavior, offline, workflow | 4 |
 | tests/helpActivation241A10.test.tsx › Public Help Center entry from the Guide › reports a turned-off module with its recovery and does not open it [contract:help.center.publicEntry:permission,recovery] | behavior, permission, recovery | 4 |
-| tests/helpActivation241A10.test.tsx › Public Help Center entry from the Guide › marks a destination Permission required while Android reports the permission denied, then rechecks [contract:help.center.publicEntry:permission,native] | behavior, native, permission | 4 |
+| tests/helpActivation241A10.test.tsx › Public Help Center entry from the Guide › marks a destination Permission required while Android reports the permission denied, then rechecks [contract:help.center.publicEntry:permission,native] | behavior, native, permission | 5 |
 
 | Mutant | Kind | Simulates | File |
 | --- | --- | --- | --- |

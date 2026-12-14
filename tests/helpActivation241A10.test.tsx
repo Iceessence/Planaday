@@ -119,12 +119,11 @@ describe('Public Help Center entry from the Guide', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await wait(() => !document.querySelector('dialog.dp-help article')?.textContent?.includes('Permission required'), 'the recheck');
     expect(document.querySelector('dialog.dp-help article .dp-btn-primary')).toBeTruthy();
+    // A restricted full-screen intent only changes how an alarm appears (it falls back to a notification), so it never blocks.
     fullScreen = false;
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-    await wait(() => document.querySelector('dialog.dp-help article')?.textContent?.includes('Permission required'), 'full screen revoked');
-    expect(document.querySelector('dialog.dp-help article .dp-btn-primary')).toBeNull();
-    fullScreen = true;
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-    await wait(() => document.querySelector('dialog.dp-help article .dp-btn-primary'), 'full screen restored');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(document.querySelector('dialog.dp-help article')?.textContent).not.toContain('Permission required');
+    expect(document.querySelector('dialog.dp-help article .dp-btn-primary')).toBeTruthy();
   });
 });

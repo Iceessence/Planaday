@@ -118,7 +118,7 @@ export const workspaces: readonly Article[] = [
     aliases:['finance','expenses','budget','envelope','subscriptions','wishlist','currency'],
     body:[
       'In Finance & Bills, check the currency, date and amount when recording an expense. Verify it against the intended envelope. If a purchase came from a receipt, check for an existing expense before adding another.',
-      'In Recurring Bills & Subscriptions, enter a bill, select the correct period and use Add. Mark Paid only after checking the payment separately. This records status in Planaday.',
+      'In Recurring Bills & Subscriptions, enter a bill, select the correct period and use Add. Choose Paid only after checking the payment separately. Paid advances the next due date and logs the payment as an expense, so do not also add that expense by hand.',
       'Review Envelope Budgets before changing a limit. Check the date range and currency if a total looks wrong. A wishlist item is separate from a completed purchase.',
     ], related:['setting.finance.currency','article.receipts','article.groceries', 'action.finance.createExpense'],
   },

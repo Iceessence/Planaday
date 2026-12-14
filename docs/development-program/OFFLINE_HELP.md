@@ -24,7 +24,7 @@ The file is listed in the offline manifest and packaged with the Android, Window
 
 Guide remains the public entry. The internal reader follows the Guide design contract with search first, topics and focused reading. Phone uses single-panel Back. Simple presents beginner prompts. Advanced opens reference filters. Computer supports side-by-side browsing. Game Menu provides directional focus, previews and optional controller support. The host maintains original work beneath the modal and must supply live workspace authorization and a leave guard. Denial keeps the reader open. Opening a destination never executes a record operation. Settings use the same target builder as Settings Center.
 
-The Guide is the host. Its permission check returns false only for an Android notification or exact-alarm permission that the device reports as denied. An unknown state never blocks. The library reads module visibility, hidden links, presentation, sign-in and role from the live settings. The Guide holds no unsaved work, so its leave guard always allows a destination. A future host that holds unsaved work must supply its own guard.
+The Guide is the host. Its permission check returns false only for an Android notification or exact-alarm permission that the device reports as denied. A restricted full-screen intent does not block, because alarms then ring through a notification. An unknown state never blocks. The library reads module visibility, hidden links, presentation, sign-in and role from the live settings. The Guide holds no unsaved work, so its leave guard always allows a destination. A future host that holds unsaved work must supply its own guard.
 
 ## Maintenance
 

@@ -9,7 +9,6 @@ import { isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
 import { CENTER_CATEGORIES, type CenterTarget } from '../../core/registry/settingsCenterCategories';
 import { openSettingsTarget } from '../../components/Settings/center/settingsNavigation';
 import { checkNativeExactAlarmStatus, checkNativeNotificationPermission } from '../../core/nativeAlarms';
-import { readNativeAlarmRegistry } from '../../core/alarmAuthority';
 import type { Destination } from '../../help/library';
 
 type HelpProps = React.ComponentProps<typeof import('../../help/HelpCenter').ContextHelp>;
@@ -41,6 +40,7 @@ function useOnline() {
 }
 
 // Android permissions Help can read without asking. An unknown state never blocks a destination.
+// A restricted full-screen intent does not block: alarms still ring through their notification fallback.
 function useDeniedPermissions(active: boolean) {
   const [denied, setDenied] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
@@ -49,14 +49,11 @@ function useDeniedPermissions(active: boolean) {
     let generation = 0;
     const check = async () => {
       const current = ++generation;
-      const [notify, exact, alarms] = await Promise.all([
-        checkNativeNotificationPermission(), checkNativeExactAlarmStatus(), readNativeAlarmRegistry().catch(() => null),
-      ]);
+      const [notify, exact] = await Promise.all([checkNativeNotificationPermission(), checkNativeExactAlarmStatus()]);
       if (!live || current !== generation) return;
       const next = new Set<string>();
       if (notify === 'denied') next.add('android.permission.POST_NOTIFICATIONS');
       if (exact === 'denied') next.add('android.permission.SCHEDULE_EXACT_ALARM');
-      if (alarms?.canUseFullScreenIntent === false) next.add('android.permission.USE_FULL_SCREEN_INTENT');
       setDenied(next);
     };
     void check();

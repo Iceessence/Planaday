@@ -26,6 +26,12 @@ function move(root: HTMLElement, delta: number) {
 
 export function HelpCenter(props: Props) {
   const [state, setState] = useState(articles.length ? 'ready' : 'loading');
+  // The reader returns focus itself; loading and failure states return it to whatever opened Help.
+  const opener = React.useRef(typeof document === 'undefined' ? null : document.activeElement);
+  React.useEffect(() => () => {
+    const target = opener.current;
+    if (target instanceof HTMLElement && target.isConnected && (!document.activeElement || document.activeElement === document.body)) target.focus();
+  }, []);
   React.useEffect(() => {
     if (state !== 'loading') return;
     let active = true;

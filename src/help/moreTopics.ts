@@ -131,7 +131,7 @@ export const moreTopics: readonly Article[] = [
     id:'widgets', title:'Find a missing summary or shortcut', category:'Layout customization', offline:true, destination:'setting.quick_glance.panel',
     aliases:['widget','inspector','quick actions','tile','hidden card','layout placement'],
     body:[
-      'Open Quick Glance. Compare All, Goals and Timers, then check the cards and actions under Settings → Module settings → Quick Glance. A filtered card and a hidden card have different causes.',
+      'Open Quick Glance and look for the card you expect, such as Next Important Task, Recommended Chore, Top Priority Goal or Active Timer. A card’s All, Goals or Timers button opens the full module. Then check the cards and actions under Settings → Module settings → Quick Glance. A filtered card and a hidden card have different causes.',
       'In Computer, check the inspector. In Game Menu, check the hub options and live summaries. The available widgets depend on the surface. Use Layout Explorer to compare placements.',
       'If a summary is empty, open its source module and check the date, profile and underlying records. Weather needs a connection for new readings. A narrow layout may move controls into a menu.',
     ], related:['setting.layout.computer','setting.layout.gameMenu','feature.layouts.responsivePlacement','feature.layouts.newComponentPolicy','feature.settings.individualPlacement', 'widget.clock', 'widget.weather', 'widget.reminder'],

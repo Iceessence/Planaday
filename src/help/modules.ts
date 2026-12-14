@@ -17,7 +17,7 @@ export const modules = (): readonly Article[] => [
     'In Phone layout, Today is split into Plan, Notes and At a glance tabs with an overflow menu. Records you add here are the same records shown in their full modules.',
   ], ['article.capture', 'article.tasks', 'article.diary-save']),
   about('calendar', 'Using Flow Calendar', ['events', 'agenda', 'timeline', 'ics', 'calendar layers', 'conflicts'], [
-    'Switch presentation with Calendar, Month, Year, Timeline and Agenda. Day and Week open the Today Spread and the period planner. Use the period arrows, Today or Go to today, Next event and Jump to date to move around.',
+    'Switch presentation with Calendar, Month, Year, Timeline and Agenda. Day and Week open the Today Spread and the period planner. Use the period arrows, Today (Return to Today after you move away) and Jump to date to move around. Go to today is also in the command palette (Ctrl/Cmd + K).',
     'Create an event from the add button or by choosing a day. The event editor holds the title, dates, start time, duration chips such as 15m and 60m, calendar layer, category, color, reminder and family sharing. One-tap templates such as Work Meeting, Focus Block, Appointment, Family Visit, Workout and Birthday fill in common durations; save your own with + Save New Preset.',
     'Search events, locations and notes, then narrow the list with categories, sort order and the quick filters All, Upcoming, Important, Shared and Recurring. Reset clears them. Calendar layers such as Personal, Work, Laboratory, Family and Tasks & Chores can be shown or hidden. The Conflicts count lists overlapping events.',
     'Timeline offers range chips from 1d to 30d, zoom from 1 minute up to 4 hours and a choice of how overlapping events are laid out. Agenda rows offer Duplicate and Edit. Full Page, H-Scroll and Compact Header change how the page scrolls.',
@@ -44,7 +44,7 @@ export const modules = (): readonly Article[] => [
     'Where your layout shows shortcut actions, such as quick actions or the add button, this module offers Tasks due today.',
   ], ['article.tasks', 'article.task-calendar', 'article.recover-item']),
   about('chores', 'Using Chores', ['housework', 'rooms', 'room health', 'cleaning schedule'], [
-    'Choose New chore or Add chore. Give it a Chore name, a Room or area and Repeat every with a unit. Show all options adds the first due date, snooze preference, recurrence mode, energy, difficulty, supplies, reminder time and family assignment. Presets such as Wash Bedsheets, Kitchen Counters & Sink and Bathroom Reset add a common chore in one step.',
+    'Choose New chore or Add chore. Give it a Chore name, a Room or area and Repeat every with a unit. The form also sets the First due date and Quick snooze. More options adds the recurrence mode, energy, estimated minutes, difficulty, linked supplies, a reminder time and Share w/ Family. In Simple, More options appears after you turn on Chore Room Health & Analytics under Presentation modes → Advanced features while using Simple. Presets such as Wash Bedsheets, Kitchen Counters & Sink and Bathroom Reset add a common chore in one step.',
     'Search chores, rooms and supplies, filter by room or energy, sort by due date, drag order or room freshness, and use quick filters such as Overdue, Due Today & Overdue and Fresh. Reset clears them.',
     'On a chore choose Done Today, or Done on another date… to record a past completion with minutes and an optional supply deduction. Change due date…, Custom snooze… and Pause chore change its schedule without recording a completion. History lists completions; use Correct date or Delete to fix a wrong completion. Chore reminders sends a daily reminder of due chores at the Reminder time, and a chore can have its own reminder time.',
     'Room health shows how fresh each room is. Rename a room from its card. Replay another date shows room freshness as of a past date. Export CSV saves the chore list as a CSV file.',
@@ -110,7 +110,7 @@ export const modules = (): readonly Article[] => [
     'Diary keeps one entry per day. Use Previous day, Today and Next day to move. Choose Add Entry, then fill in a Summary, gratitude, Wins, challenges and a narrative journal. Blank Narrative Mode hides the structure for free writing. Export .md saves the diary as Markdown and Trash Entry moves the day’s entry to Trash.',
     'Record an overall mood from Great to Rough, feeling words such as Calm and Grateful, and custom moods. Ratings use sliders, and Sleep (hrs), Exercise (min) and Water (cups) record body metrics. + Add Category creates a custom tracker such as a counter, duration, measurement, checkbox or text.',
     'Prompt categories such as Morning, Evening, Gratitude, Growth and Calm & Stress suggest what to write. Shuffle and Next → change the prompt, + Write About This adds it to the entry and + Save Prompt keeps your own.',
-    'Add Daily Photo attaches a photo with a caption, and Browse All Days Photos opens the album. Mood trends compare Metric A with Metric B over a Trend window. Search past entries, filter by mood and sort them to reopen an earlier day.',
+    'Add Daily Photo attaches a photo with a caption, and Browse All Days Photos opens the album. Mood trends compare two metrics you choose over a period you choose. Search past entries, filter by mood and sort them to reopen an earlier day.',
     'Diary changes are saved as you write and are not part of Undo. Keep a backup before large edits.',
     'Where your layout shows shortcut actions, such as quick actions or the add button, this module offers Write in the diary.',
   ], ['article.diary-save', 'article.backup']),
@@ -291,7 +291,7 @@ export const modules = (): readonly Article[] => [
     'Where your layout shows shortcut actions, such as quick actions or the add button, this module offers Scan a document.',
   ], ['article.scan', 'article.notes']),
   about('pdf_studio', 'Using PDF Reader & Editor', ['pdf', 'annotate', 'redact', 'forms', 'merge', 'split'], [
-    'Open / Import PDF opens a document and New Blank PDF creates one. Use ← Prev, Next →, Zoom out, Zoom in and PDF view mode to read. Assign PDF folder files it, and Move PDF to Trash removes it.',
+    'Open / Import PDF opens a document and New Blank PDF creates one. Use ← Prev, Next →, Zoom out, Zoom in and PDF view mode to read. The folder menu beside the open PDF files it, and its Trash button (Move PDF to Trash) removes it.',
     'Annotation tools include Read / Select, Highlight, Underline, Strike, Text Box, Comment and Draw / Ink, with undo and redo. 🔒 Secure Redact marks content for permanent redaction in the exported copy. Verify the exported file before sharing it.',
     'Page tools include rotate, Trim Margins, Duplicate, + Blank Page, Delete Pg, Merge PDF, Insert Image and Split by a list of pages. Side panels show Pages, Marks, Search, Forms and History. History keeps earlier versions and Restore Version brings one back.',
     'Extract Page → Note, Page → Task and Table → Spreadsheet send content to other modules. Scanned pages can be run through text recognition first.',
@@ -322,7 +322,7 @@ export const modules = (): readonly Article[] => [
     'Rules marked In-App run while Planaday is open. Rules marked Background / Docker run on your Planaday server and also support scheduled times and alarm or timer completions. Sensitive smart-home security actions, such as locks, garage covers and alarm panels, are blocked from unattended runs.',
   ], ['article.rules', 'article.automation-check']),
   about('shared', 'Using Shared Family', ['family sharing', 'shared calendar', 'invitations', 'family account'], [
-    'Shared Family needs a signed-in account or at least two family profiles. Global view data scope chooses personal and shared data, personal only or shared only. Refresh reloads shared items.',
+    'In Simple, Shared Family appears once you are signed in or have at least two family profiles. Global view data scope chooses personal and shared data, personal only or shared only. Refresh reloads shared items.',
     'All Shared and the section buttons for Calendar, Tasks, Chores, Notes and Groceries filter shared items. Open shows an item in its module. Shared Activity History lists recent changes to shared items.',
     'To share, choose the Target family member, the Share resource type, the item and the Share permission level, then Share Now. Check the permission level before sharing.',
     'Generate Invitation Code creates a code and copies it. Create Private Family Account and Sign In This Device set up and connect family accounts. These steps need your Planaday server and a connection.',
