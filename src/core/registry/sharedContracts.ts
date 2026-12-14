@@ -192,7 +192,7 @@ export interface InteractionContract {
 export const INTERACTION_CONTRACTS: readonly InteractionContract[] = [
   { id: 'labels', rule: 'Every control has an accessible name; a field or select is named by a label, never by placeholder or option text alone.', status: 'partial',
     enforcedBy: ['design:control.unlabeled', 'mutant:skip.buttonUnnamed', 'test:tests/kanbanLabels241A11.test.tsx'],
-    remaining: { owner: '2.4.2–2.4.8 per module; accepted at 2.4.9', what: 'Some selects and fields outside the audited views are still named only by their options or placeholder.' } },
+    remaining: { owner: '2.4.2–2.4.8 per module; accepted at 2.4.9', what: 'The design rule accepts a select’s option text and a field’s placeholder as its name, so selects and fields named only that way, such as Kanban’s Add Card form and board picker, are not caught by it yet.' } },
   { id: 'selected_state', rule: 'A tab list or section switcher says which item is selected (aria-selected, aria-pressed or aria-current).', status: 'planned', enforcedBy: [],
     remaining: { owner: '2.4.2–2.4.8 per module; accepted at 2.4.9', what: 'Most switchers built from buttons expose no selected state; no check enforces it yet.' } },
   { id: 'validation', rule: 'An empty or invalid submission creates nothing and says why; a failed write is reported and never shown as success.', status: 'partial',

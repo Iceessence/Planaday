@@ -103,7 +103,7 @@ unfinished rule names the batch that finishes it.
 
 | Rule | Status | Enforced by | Remaining |
 |---|---|---|---|
-| Every control has an accessible name; fields and selects have labels | Partial | `control.unlabeled` design rule, `skip.buttonUnnamed` mutant, Kanban label test | Some selects and fields outside the audited views (2.4.2–2.4.8, accepted at 2.4.9) |
+| Every control has an accessible name; fields and selects have labels | Partial | `control.unlabeled` design rule, `skip.buttonUnnamed` mutant, Kanban label test | Selects and fields named only by their options or placeholder, which the design rule still accepts, such as Kanban’s Add Card form and board picker (2.4.2–2.4.8, accepted at 2.4.9) |
 | Tab lists and section switchers say which item is selected | Planned | None yet | No check yet; most button switchers expose no selected state (2.4.2–2.4.8, accepted at 2.4.9) |
 | Empty or invalid input creates nothing and says why; failed writes are reported | Partial | `task-save-no-write`, `task-false-success` and `task-write-failure` workflow controls | Some modules leave an empty submission silent (2.4.2–2.4.8) |
 | Undo reverses exactly the last change in one step | Implemented | `task-undo-wrong-record` control, scoped Undo and notification tests | — |
