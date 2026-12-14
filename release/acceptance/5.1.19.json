@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.19",
+  "sourceCommit": "5e90d7443ec971795c88929043ff06f291807f04",
+  "prompt": "2.4.1A10",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Signed Android 17 emulator build 5328, SHA-256 a4b990749861f12f974781d98ea0e9da2951c4aa416385cb76e9dcd6081a4b4e, permanent signer, airplane mode. In-place replacement kept state hashes identical, as did the earlier replacement of 5.1.18 build 5320 on the same fixture. The public Help Center read all 138 articles offline in all five presentations, searched, filtered and returned with Back, and recovered from a damaged, other-release or missing edition."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Windows 11 portable SHA-256 fe7b361f96beafb97bfdbb1767b03ee3e670bc37f2ae2df4f44761e31c161bc4 with external network blocked. Replacement kept state hashes identical, as did the earlier replacement of 5.1.18 on the same profile. Help passed the same five-presentation, 138-article, fault-recovery and focus-return checks."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "The exact candidate passed 16 native jobs, 22 workflow rows with 15 fault controls, 80 behavioral mutants, 14,886 interaction checks and 4,058 Docker checks across 50 historical baselines. A separate read-only AI reviewer accepted the corrected candidate after three review passes. No production server or synchronization was touched."
+    }
+  },
+  "native": {
+    "run": 49222437824,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 16721641681,
+        "digest": "sha256:747b04919b2467bb49f462b648218fffcfae8eb03e8d515cd0bbf5572d85d2f3"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 16721428453,
+        "digest": "sha256:fa583b4568225923451743614c58733bb25d871b006dc83565c88b22208be90b"
+      }
+    }
+  },
+  "docker": {
+    "run": 49222437826,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 16721925708,
+        "digest": "sha256:134a0d22519e8f1e7f356a44ed003dabd1a3ce0dba8e54039401f7cc262a4853"
+      },
+      "docker-verification-summary": {
+        "id": 16721782209,
+        "digest": "sha256:a6c991aaf4cdf0967b5448ed2d7b31e57fb296a2ca80b115dbdd1d0f9e0794cd"
+      }
+    }
+  }
+}

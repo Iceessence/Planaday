@@ -1,0 +1,138 @@
+{
+  "format": 1,
+  "version": "5.1.19",
+  "sourceCommit": "5e90d7443ec971795c88929043ff06f291807f04",
+  "nativeRun": 49222437824,
+  "nativeAttempt": 1,
+  "artifacts": {
+    "android": "a4b990749861f12f974781d98ea0e9da2951c4aa416385cb76e9dcd6081a4b4e",
+    "windows": "fe7b361f96beafb97bfdbb1767b03ee3e670bc37f2ae2df4f44761e31c161bc4"
+  },
+  "nativeArtifacts": {
+    "Planaday-Android-Signed-Release-APK": "sha256:747b04919b2467bb49f462b648218fffcfae8eb03e8d515cd0bbf5572d85d2f3",
+    "Planaday-Windows-Desktop-App": "sha256:fa583b4568225923451743614c58733bb25d871b006dc83565c88b22208be90b"
+  },
+  "workflowReportSha256": "93be660630dd838bf044c9aeb88ac7010e33573e65c65b3876e53a20f346ac38",
+  "dimensions": {
+    "requirements": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Checked the authorized A10 scope: 138 authored articles including 59 module overviews, public Help Center entry from Guide & Help, offline edition, retained Guide, Feature Directory and Layout Explorer. Future presentation modes remain planned. No retirements."
+      ]
+    },
+    "implementation": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Both exact packages opened the public Help Center offline and read all 138 articles in each of the five presentations, searched, filtered and returned with Back. Component tests cover the edition checks, permission-aware destinations, disabled and hidden modules and focus return."
+      ]
+    },
+    "preservation": {
+      "level": "ci",
+      "status": "passed",
+      "evidence": [
+        "All 16 native jobs passed, including 14,886 interaction checks with no findings and the capability gate with no removed capability. All 80 controlled behavioral mutations were detected."
+      ]
+    },
+    "presentation": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "22 workflow rows across 9 workflows include Help search, navigation and denial and Feature Finder to Help, each reading the app-settings record identity. All 15 fault controls were detected."
+      ]
+    },
+    "designContract": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "The Help Center follows the Guide design contract. The pinned comparison records the Guide entry and the Settings duplicate-control removal in the 5.1.19 visual change file with no material change and an unchanged discrepancy ledger."
+      ]
+    },
+    "visual": {
+      "level": "visual",
+      "status": "passed",
+      "evidence": [
+        "The pinned visual gate and three design shards passed with unchanged tolerances and references updated only for the recorded Guide and Settings changes."
+      ]
+    },
+    "usability": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "On both exact packages Help kept the query and focus on Back, cleared filters and kept the Guide in place on close. A damaged, other-release or missing edition showed a Try again message, recovered, and closing it returned focus to the Help Center button."
+      ]
+    },
+    "accessibility": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Rendered checks confirmed search focus on open, heading focus on article open, focus return on Back and close, and no horizontal overflow in any article at Phone width or 200 percent text in CI audits."
+      ]
+    },
+    "performance": {
+      "level": "measured",
+      "status": "passed",
+      "evidence": [
+        "The runtime job passed its unchanged budgets. Help opened in 75 to 364 ms and searched in 1 to 5 ms on both packages. Repeated seven-start Phone benchmarks matched 5.1.18 on 16 and 4,687 records (195.8 against 196.3 ms mean of medians at 4,687)."
+      ]
+    },
+    "permissions": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Help marks a destination Permission required while Android reports notification or exact-alarm permission denied, rechecks on return, never grants access and keeps destinations available when only the full-screen intent is restricted."
+      ]
+    },
+    "persistence": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Isolated native snapshots preserved records, settings, alarms, timing state, pending changes, history, blobs and downloads through candidate replacement and Help use."
+      ]
+    },
+    "synchronization": {
+      "level": "integration",
+      "status": "passed",
+      "evidence": [
+        "The Docker integration gate passed 4,058 checks across 50 historical baselines. Opening Help performs no record writes. No production synchronization was performed."
+      ]
+    },
+    "documentation": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Reviewed the offline edition record, authoring rules, permission rule, changelog entries, visual decision and the stated native, editorial and physical testing limits."
+      ]
+    },
+    "packages": {
+      "level": "packaged",
+      "status": "passed",
+      "evidence": [
+        "Verified the permanent Android signer and exact package digests. Android 17 emulator and Windows 11 portable both loaded the same digest-named Help edition offline across five presentations."
+      ]
+    },
+    "owner": {
+      "level": "owner",
+      "status": "pending",
+      "evidence": [
+        "Owner physical-device and assistive-technology testing remain pending."
+      ]
+    }
+  },
+  "review": {
+    "kind": "separate-ai-review",
+    "reviewer": "Claude independent read-only A10 reviewer",
+    "implementer": "Astra (Codex) and Claude Code implementing developers",
+    "sourceCommit": "5e90d7443ec971795c88929043ff06f291807f04",
+    "status": "passed",
+    "evidence": [
+      "A separate read-only AI reviewer reviewed the exact candidate in three passes. It checked all 59 module overviews and the sampled task and settings articles against the user interface source, about 1,000 labels, with their location, behavior, disclosures, Simple gating, defaults and ranges. Every defect it found was corrected before acceptance: two invented or misplaced controls, wrong navigation in Calendar and Quick Glance, missing Simple conditions in six overviews, Groceries, Reports and Finance wording, over-strict full-screen permission gating, focus return after a failed load and the release-note wording. It confirmed the protected verifiers, budgets and visual ledger are unchanged, the build stays within the runtime budget, the Help edition is inert, digest-named, version-checked documentation data loaded same-origin on Windows, Android and Docker, and the release notes state physical-device testing as pending. Final verdict: pass with non-blocking findings, recorded as limitations."
+    ]
+  },
+  "limitations": [
+    "Owner physical-device and assistive technology testing remain pending.",
+    "Help is written in English with one Spanish troubleshooting topic. Coverage tests prove presence, not instruction quality; accuracy rests on review and sampled checks.",
+    "Native checks used isolated synthetic fixtures. Live successor checks follow promotion."
+  ]
+}
