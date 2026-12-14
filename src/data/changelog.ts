@@ -14,6 +14,23 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.20',
+    date: '2026-12-14',
+    title: 'Shared contracts and AI privacy',
+    highlights: ['All-in-One → Automations & AI → Propose Suggestion now follows the AI Assistant’s privacy rules: nothing is sent while AI is off, requests go only to an HTTPS or local address, and pasted text goes to an external address only after Explicit Privacy Opt-In.'],
+    bugFixes: [
+      'The command palette no longer offers AI Assistant while its module is turned off in Settings → Navigation.',
+      'A repeated tap or key press no longer starts a second run of an action that is still running.',
+      'The Chores defaults now say they apply to the whole app on this installation, and the mobile bar option Synced Across Devices is now Included in Backups, matching how those settings are stored.',
+      'Help now describes Calendar’s shorter Days row and the Pin to Top Three and Log Actual controls in Simple accurately.',
+      'Kanban’s List and Table views now give screen readers the card name with each column selector.',
+    ],
+    performanceAndSync: ['No change to sync: app settings still travel between devices only in a backup.'],
+    mobileAndUx: ['A refused AI suggestion explains why and says that nothing was sent.'],
+    storageAndData: ['No data or layout migration is required.'],
+    knownLimitations: ['A #view address and some in-module links still open a module that is turned off in Settings → Navigation, as before; whether they should follow the switch is an open owner decision.', 'Physical-device testing of this release is pending.'],
+  },
+  {
     version: '5.1.19',
     date: '2026-12-13',
     title: 'Help Center',

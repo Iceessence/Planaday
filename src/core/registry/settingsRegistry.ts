@@ -266,11 +266,12 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   app('task_calendar.pastEnd', 'task_calendar', 'module_settings', 'allowSchedulePastEndTime', 'Allow scheduling past end of day', 'Let tasks be scheduled after the preferred end time.', toggle, ['overtime', 'past end'], { inPanel: 'task_calendar' }),
   panelSetting('task_calendar.panel', 'task_calendar', 'module_settings', 'Scheduling contexts', 'Work hours, lab hours and other contexts tasks are scheduled into.', { modulePanel: 'task_calendar' }, ['contexts', 'work hours', 'time blocks']),
 
-  // Chores (Prompt 2.4-F1: centralized multi-unit repeat & global snooze defaults; single stored values)
+  // Chores (Prompt 2.4-F1: centralized multi-unit repeat & global snooze defaults; single stored values). 2.4.1A11: the
+  // values live in settings.modulePrefs for the whole installation, so they declare that scope; per-workspace defaults are MF2.
   {
     id: 'chores.defaults.recurrence', binding: ['settings.modulePrefs.defaultChoreIntervalValue', 'settings.modulePrefs.defaultChoreIntervalDays'], module: 'chores', category: 'module_settings', label: 'Default repeat amount',
     description: 'Positive repeat count for new chores (paired with Default repeat unit).',
-    control: num(1, 3650, 1), scope: 'workspace', localExposure: true, placements: SHEET,
+    control: num(1, 3650, 1), scope: 'installation', localExposure: true, placements: SHEET,
     keywords: ['recurrence', 'interval', 'repeat', 'default recurrence', 'chores scheduling'],
     read: settings => settings.modulePrefs?.defaultChoreIntervalValue ?? settings.modulePrefs?.defaultChoreIntervalDays ?? 7,
     write: (value, settings) => {
@@ -285,7 +286,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     id: 'chores.defaults.recurrenceUnit', binding: ['settings.modulePrefs.defaultChoreIntervalUnit'], module: 'chores', category: 'module_settings', label: 'Default repeat unit',
     description: 'Calendar unit for new chores (days, weeks, months or years — exact calendar math, never approximated).',
     control: select(['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months'], ['years', 'Years']),
-    scope: 'workspace', localExposure: true, placements: SHEET,
+    scope: 'installation', localExposure: true, placements: SHEET,
     keywords: ['recurrence', 'unit', 'days', 'weeks', 'months', 'years', 'repeat'],
     read: settings => settings.modulePrefs?.defaultChoreIntervalUnit ?? 'days',
     write: (value, settings) => {
@@ -300,7 +301,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   {
     id: 'chores.defaults.snoozeValue', binding: ['settings.modulePrefs.defaultChoreSnoozeValue'], module: 'chores', category: 'module_settings', label: 'Default snooze amount',
     description: 'Global default quick-snooze length for chores set to follow the global default (existing default: 2 days).',
-    control: num(1, 3650, 1), scope: 'workspace', localExposure: true, placements: SHEET,
+    control: num(1, 3650, 1), scope: 'installation', localExposure: true, placements: SHEET,
     keywords: ['snooze', 'defer', 'postpone', 'default snooze', 'chores snooze'],
     read: settings => settings.modulePrefs?.defaultChoreSnoozeValue ?? 2,
     write: (value, settings) => {
@@ -314,7 +315,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     id: 'chores.defaults.snoozeUnit', binding: ['settings.modulePrefs.defaultChoreSnoozeUnit'], module: 'chores', category: 'module_settings', label: 'Default snooze unit',
     description: 'Calendar unit for the global default chore snooze.',
     control: select(['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months'], ['years', 'Years']),
-    scope: 'workspace', localExposure: true, placements: SHEET,
+    scope: 'installation', localExposure: true, placements: SHEET,
     keywords: ['snooze', 'unit', 'days', 'weeks', 'months', 'years', 'default snooze'],
     read: settings => settings.modulePrefs?.defaultChoreSnoozeUnit ?? 'days',
     write: (value, settings) => {

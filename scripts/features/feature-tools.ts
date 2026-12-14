@@ -40,6 +40,7 @@ import { adoptionPlan, classifyChanges, contractProblems, integrityProblems, ren
 import { BEHAVIOR_CONTRACTS } from '../../src/core/registry/behaviorContracts';
 import { FEATURE_DIGEST_FILE, renderFeatureDigest } from './feature-digest';
 import { baselineRevisions, changedFeatures, integrationReviewProblems } from './integration-review';
+import { architectureProblems } from './architecture-contract';
 import { MODULE_DESIGN_CONTRACTS } from '../../src/core/registry/moduleDesignContracts';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -497,6 +498,11 @@ export function renderRegistryDoc(features: readonly FeatureDefinition[] = FEATU
     const children = features.filter(c => c.parent === f.id).map(c => `\`${c.id}\``).sort();
     if (children.length) lines.push(`- **Sub-features:** ${children.join(', ')}`);
     lines.push(`- **Navigation:** ${f.views.map(v => `\`${v}\``).join(', ') || '—'}`);
+    if (f.architecture) {
+      const answers = Object.entries(f.architecture.dimensions);
+      const named = (kind: string) => answers.filter(([, a]) => a.applies === kind).map(([d, a]) => (a.applies === 'planned' ? `${d} (${a.owner})` : d));
+      lines.push(`- **Architecture:** scopes ${f.architecture.scopes.join(', ') || 'none'}; applies: ${named('yes').join(', ') || 'none'}; planned: ${named('planned').join(', ') || 'none'}; not applicable: ${named('no').join(', ') || 'none'}`);
+    }
     if (f.records?.length) lines.push(`- **Records:** ${f.records.map(r => `${r.type}${r.fields?.length ? ` (${r.fields.join(', ')})` : ''}`).join('; ')}`);
     if (f.permissions?.length) lines.push(`- **Permissions:** ${f.permissions.join(', ')}`);
     const needs = Object.entries(f.context ?? {}).filter(([, v]) => v).map(([k]) => ({ signedIn: 'a signed-in account', online: 'a connection', record: 'a selected record' } as Record<string, string>)[k] ?? k);
@@ -740,6 +746,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const baseline = baselineRevisions(ROOT);
     const changed = baseline ? changedFeatures(FEATURE_REGISTRY, baseline) : new Set<string>();
     behavior.push(...integrationReviewProblems(FEATURE_REGISTRY, { changed, version, designContracts: new Set(MODULE_DESIGN_CONTRACTS.map(c => c.id)) }));
+    // Prompt 2.4.1A11 (OWNER-847–877): every new or changed feature declares its shared-architecture dimensions.
+    behavior.push(...architectureProblems(FEATURE_REGISTRY, { changed, root: ROOT }));
     console.log(`Integration review: ${changed.size} feature(s) new or changed since the ${baseline?.version ?? 'no'} baseline${changed.size ? ` (${[...changed].join(', ')})` : ''}.`);
     for (const p of behavior) console.log(`FAIL ${p}`);
     const c = coverage();

@@ -1285,7 +1285,7 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
         "settings"
       ],
       "introduced": "5.1.5",
-      "modified": "5.1.18",
+      "modified": "5.1.20",
       "settings": [],
       "actions": [],
       "permissions": [],
@@ -1306,6 +1306,7 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
     "surfaces": [],
     "capabilities": [
       "Every placement (toolbar, floating button, menu, quick action, dashboard, shortcut or controller) runs the same executeAction path.",
+      "A repeated tap, key repeat or page transition never runs the same action twice at once; the repeat is refused while the first run is in progress.",
       "An action is refused, with the reason, while its module is off, while a layout preview is tried, or offline when it needs a connection.",
       "An owner-only action is refused for anyone who is not the server owner.",
       "An action marked for confirmation asks first and does nothing when cancelled."
@@ -1918,6 +1919,149 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
       "computer": {
         "kind": "nested_destination",
         "where": "Guide & Help → Help Center."
+      },
+      "minimalist": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode.",
+        "dependsOn": "Prompt 2.5 (Minimalist)"
+      },
+      "custom": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Custom is a reserved mode; the Custom Layout Editor will place this feature as a component.",
+        "dependsOn": "Prompt 2.6 (Custom Layout Editor)"
+      }
+    }
+  },
+  {
+    "id": "navigation.destinationAccess",
+    "title": "Module switches decide what navigation offers",
+    "summary": "Use <module> in Settings → Navigation decides whether menus, tiles, the Command Palette, search and Help offer a module, through one shared check.",
+    "owner": "app",
+    "discovery": {
+      "views": [
+        "settings"
+      ],
+      "introduced": "5.1.20",
+      "modified": "5.1.20",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
+    "status": "partial",
+    "statusLabel": "Partial",
+    "delivered": true,
+    "statusNote": "A #view address, in-module links (Receipts → Finance, Connection Manager → AI Assistant), automations and Back still open a turned-off module, as Prompt 2.2 (NAV-02) specifies. AL-004 asks every entry point to obey the switch; that changes the pinned references of the nine modules that are off by default, so it waits for the owner’s decision (SHARED_ARCHITECTURE_CONTRACTS.md).",
+    "visibility": "default",
+    "platforms": {
+      "android": "full",
+      "windows": "full",
+      "web": "full"
+    },
+    "record": false,
+    "surfaces": [],
+    "capabilities": [
+      "The Command Palette does not offer a turned-off module, including AI Assistant, which it offered regardless; Smart Home stays offered for connection recovery.",
+      "The palette asks the shared module-switch check (destinationAccess) instead of its own list of module names.",
+      "A #view/<id> address still opens any registered destination, including one Simple leaves out of its menus (NAV-02)."
+    ],
+    "presentations": {
+      "simple": {
+        "kind": "user_configurable",
+        "where": "Settings → Navigation turns modules on or off; the palette follows it."
+      },
+      "advanced": {
+        "kind": "user_configurable",
+        "where": "Settings → Navigation turns modules on or off; the palette follows it."
+      },
+      "phone": {
+        "kind": "user_configurable",
+        "where": "Settings → Navigation; the bottom bar, menu and palette follow it."
+      },
+      "game_menu": {
+        "kind": "user_configurable",
+        "where": "Settings → Navigation; module tiles and the palette follow it."
+      },
+      "computer": {
+        "kind": "user_configurable",
+        "where": "Settings → Navigation; the sidebar and palette follow it."
+      },
+      "minimalist": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode.",
+        "dependsOn": "Prompt 2.5 (Minimalist)"
+      },
+      "custom": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Custom is a reserved mode; the Custom Layout Editor will place this feature as a component.",
+        "dependsOn": "Prompt 2.6 (Custom Layout Editor)"
+      }
+    }
+  },
+  {
+    "id": "ai.privacyConsent",
+    "title": "AI requests ask the same privacy questions everywhere",
+    "summary": "The AI Assistant and All-in-One’s Propose Suggestion send nothing while AI is off, only to an HTTPS or local endpoint, and send personal text to an external API only after the Explicit Privacy Opt-In.",
+    "owner": "ai_assistant",
+    "discovery": {
+      "views": [
+        "ai_assistant",
+        "all_in_one"
+      ],
+      "introduced": "5.1.20",
+      "modified": "5.1.20",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "none",
+      "signedIn": false,
+      "online": true
+    },
+    "status": "implemented",
+    "statusLabel": "Implemented",
+    "delivered": true,
+    "visibility": "optional",
+    "platforms": {
+      "android": "full",
+      "windows": "full",
+      "web": "full"
+    },
+    "record": false,
+    "surfaces": [],
+    "capabilities": [
+      "With AI off, no AI request is made from any entry point.",
+      "Personal text goes to an external (non-local) AI API only with the Explicit Privacy Opt-In; turning AI on is not consent.",
+      "Requests go only to an HTTPS endpoint or a local address over HTTP; an address with a user name, password, query or fragment is refused.",
+      "Every AI request passes the same decision in the AI client; no screen sends to an AI endpoint on its own.",
+      "A refused request says why and that nothing was sent."
+    ],
+    "presentations": {
+      "simple": {
+        "kind": "nested_destination",
+        "where": "All-in-One → Automations & AI → Propose Suggestion; AI Assistant when shown.",
+        "condition": "AI Assistant appears in Simple only when AI is on."
+      },
+      "advanced": {
+        "kind": "nested_destination",
+        "where": "AI Assistant and All-in-One → Automations & AI."
+      },
+      "phone": {
+        "kind": "nested_destination",
+        "where": "AI Assistant and All-in-One → Automations & AI."
+      },
+      "game_menu": {
+        "kind": "nested_destination",
+        "where": "AI Assistant tile and All-in-One tile."
+      },
+      "computer": {
+        "kind": "nested_destination",
+        "where": "AI Assistant and All-in-One → Automations & AI."
       },
       "minimalist": {
         "kind": "future_dependency",

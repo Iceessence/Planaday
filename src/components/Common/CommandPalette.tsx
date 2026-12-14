@@ -3,6 +3,7 @@ import { ModalDialog } from './ModalDialog';
 import { useApp } from '../../core/AppContext';
 import { THEME_PRESETS } from '../../data/themes';
 import type { ModuleId, NavView } from '../../core/types';
+import { destinationAccess } from '../../core/navigationAccess';
 
 interface PaletteAction {
   id: string;
@@ -17,7 +18,6 @@ export const CommandPalette: React.FC = () => {
     setPaletteOpen,
     setActiveView,
     openCustomTab,
-    isModuleEnabled,
     setQuickCaptureOpen,
     setSearchOpen,
     setZenOpen,
@@ -102,7 +102,9 @@ export const CommandPalette: React.FC = () => {
       ['music', 'Go to Navidrome Music Player', 'music'],
       ['ai_assistant', 'Go to Local & BYOK AI Assistant'],
     ];
-    const enabledNavItems = navItems.filter(([view, , mod]) => view === 'smart_home' || !mod || isModuleEnabled(mod));
+    // 2.4.1A11 (AL-004): the shared resolver decides, so a turned-off module is not offered, whatever its palette entry.
+    // Smart Home stays offered for connection recovery (Phase 01).
+    const enabledNavItems = navItems.filter(([view]) => view === 'smart_home' || destinationAccess(settings, view).open);
     const customTabActions: PaletteAction[] = (settings.customTabs ?? []).map((ct) => ({
       id: `custom-tab-${ct.id}`,
       group: 'Custom Tabs',
@@ -150,13 +152,11 @@ export const CommandPalette: React.FC = () => {
   }, [
     setActiveView,
     openCustomTab,
-    isModuleEnabled,
     setQuickCaptureOpen,
     setSearchOpen,
     setZenOpen,
     patchSettings,
-    settings.lowEnergyMode,
-    settings.customTabs,
+    settings,
     startCountdownTimer,
     undo,
     redo,

@@ -208,6 +208,12 @@ Every developer follows the same permanent workflow whenever they add or modify 
    `integrationReview`: what you inspected, the alternatives, a plan for each live presentation and, for a material
    change, the owner's review. `npm run features -- check` refuses a placement without one
    ([Design integrity §2](DESIGN_INTEGRITY.md#2-placing-a-new-element-checkpoint-ae)).
+   Since 5.1.20 (Prompt 2.4.1A11), a new or changed feature also declares its shared `architecture`. That covers its
+   scopes, environment, inheritance, import and export, copying and linking, default resources, recommendations,
+   installation, comparison, analytics and recovery. Each answer is `yes` with evidence, `no` with a reason, or
+   `planned` with its owner batch. The check refuses a missing or unsupported declaration
+   ([Shared architecture contracts](SHARED_ARCHITECTURE_CONTRACTS.md#feature-architecture-declaration)).
+   Reach a destination only through the shared resolvers recorded there, never through a check of your own.
 6. **Implement actual functionality** once, in the owning module. Every placement calls `executeAction` or the
    setting's writer.
 7. **Preserve existing features:** run `npm run features -- impact`, the affected tests and the policy gate. Give a

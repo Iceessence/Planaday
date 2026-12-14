@@ -7,6 +7,8 @@ What each registered feature must keep doing, the tests that show it, and the co
 | Contract | Feature | Categories | Tagged tests | Assertions | Mutants | Platforms |
 | --- | --- | --- | --- | --- | --- | --- |
 | `actions.execution.safe` | `actions.safeExecution` | behavior, permission, offline, presentation, workflow | 6 | 22 | 3 | android, windows, web |
+| `actions.execution.singleRun` | `actions.safeExecution` | behavior, workflow, recovery | 4 | 11 | 2 | android, windows, web |
+| `ai.send.consent` | `ai.privacyConsent` | behavior, permission, validation, workflow, accessibility | 7 | 24 | 5 | android, windows, web |
 | `alarm.ringing.lifecycle` | `alarms.ringingRecovery` | behavior, validation, sync, offline, native, presentation, accessibility | 8 | 32 | 2 | android, windows, web |
 | `alarms.dst.skippedHour` | `alarms.schedule.daylightSaving` | behavior | 3 | 17 | 1 | android, windows, web |
 | `alarms.pins.independent` | `alarms.pins` | behavior, native, presentation, persistence | 19 | 113 | 2 | android, windows, web |
@@ -30,6 +32,7 @@ What each registered feature must keep doing, the tests that show it, and the co
 | `layouts.profiles.placements` | `layouts.profiles` | behavior, persistence, restart, import_export, recovery, validation | 7 | 56 | 2 | android, windows, web |
 | `music.offline.plays` | `music.playback.offline` | behavior, native, offline, recovery | 2 | 18 | 1 | android, windows |
 | `music.transport.global` | `music.transport` | behavior | 1 | 5 | 1 | android, windows, web |
+| `navigation.palette.moduleSwitch` | `navigation.destinationAccess` | behavior, permission, presentation, workflow | 3 | 8 | 3 | android, windows, web |
 | `network.windowsClassification` | `updates.networkRestriction` | behavior, native, recovery, validation | 10 | 52 | 4 | windows |
 | `notes.files.detach` | `notes.detachAttachment` | behavior, validation, offline, recovery, persistence | 2 | 15 | 1 | android, windows, web |
 | `settings.placement.ownContainer` | `settings.individualPlacement` | behavior, presentation, persistence | 2 | 10 | 1 | android, windows, web |
@@ -69,6 +72,65 @@ Moving an action never changes what it does or what it is allowed to do.
 | `actions.ownerBypass` | bypass-authorization | Owner-only actions run for anyone. | `src/core/registry/actionRegistry.ts` |
 | `actions.previewRuns` | remove-branch | Actions run while a layout is only being previewed. | `src/core/registry/actionRegistry.ts` |
 | `actions.offlineRuns` | remove-branch | An action that needs a connection runs offline. | `src/core/registry/actionRegistry.ts` |
+
+## `actions.execution.singleRun` — A repeated request never runs an action twice at once
+
+A double tap, a key repeat or a page transition cannot start a second run of an action that is still running.
+
+- **Feature:** `actions.safeExecution`; verifies `actions.safeExecution#singleRun`
+- **Preconditions:** A registered action with a global handler that takes time to finish.
+- **Actions:** Run the action, run it again before the first run finishes, then run it once more after it finishes.
+- **Expected:** The second request is refused with “Already running.” and the handler runs once. Once the first run finishes, the action runs again normally. A handler that fails releases the action, so the next request runs.
+- **Failures:** A failing handler does not leave the action blocked.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** Adaptive Layout requirement AL-004 (never duplicate execution on gesture or page transition) and Prompt 2.4.1A11 §9 (duplicate prevention).
+- **Implementation (never mocked by its tests):** `src/core/registry/actionRegistry.ts`
+- **History 5.1.20:** Added the in-flight guard to executeAction. AL-004: a repeated gesture must not run an action twice.
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/sharedContracts241A11.test.ts › action safety (2.4.1A11 §9) [contract:actions.execution.singleRun] › refuses a second request while the first runs, then runs again once it finishes [contract:actions.execution.singleRun:behavior,workflow] | behavior, workflow | 5 |
+| tests/sharedContracts241A11.test.ts › action safety (2.4.1A11 §9) [contract:actions.execution.singleRun] › releases the action after a failing run [contract:actions.execution.singleRun:recovery] | behavior, recovery | 3 |
+| tests/sharedContracts241A11.test.ts › action safety (2.4.1A11 §9) [contract:actions.execution.singleRun] › records each safety rule with the contract or test that enforces it | behavior | 2 |
+| tests/sharedContracts241A11.test.ts › action safety (2.4.1A11 §9) [contract:actions.execution.singleRun] › uses no native browser dialog anywhere in the application (P3-07, P4-01) | behavior | 1 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `actions.duplicateRun` | duplicate-side-effect | A second request runs while the first is still running. | `src/core/registry/actionRegistry.ts` |
+| `actions.stuckAfterFailure` | swallow-failure | A failed run leaves the action blocked forever. | `src/core/registry/actionRegistry.ts` |
+
+## `ai.send.consent` — Every AI request passes one decision: on, allowed endpoint, and consent for personal text
+
+Turning AI on is not consent: personal text reaches an external AI API only after the Explicit Privacy Opt-In, and a refused request sends nothing.
+
+- **Feature:** `ai.privacyConsent`; verifies `ai.privacyConsent#offSendsNothing`, `ai.privacyConsent#consentNotEnablement`, `ai.privacyConsent#endpointRule`, `ai.privacyConsent#oneBoundary`, `ai.privacyConsent#refusalShown`
+- **Preconditions:** Synthetic settings and text; a controlled fetch that records every request; local, external HTTPS, external HTTP and credentialed endpoints.
+- **Actions:** Run Propose Suggestion and the assistant with AI off, with an external endpoint without and with the opt-in, with a local endpoint, and with refused endpoint forms.
+- **Expected:** AI off: refused, no request. External endpoint, personal text, no opt-in: refused with the Privacy Guard reason, no request. External HTTPS with the opt-in, or a local endpoint: exactly one request to that endpoint. HTTP to a non-local host, or an address with credentials, a query or a fragment: refused, no request. All-in-One shows the refusal with “Nothing was sent.”
+- **Failures:** An unreachable allowed endpoint reports the failure and changes no record.
+- **Permissions:** Explicit Privacy Opt-In (aiConfig.allowExternalData) for personal text to an external API
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** Prompt 2.4.1A11 §8 (enabling AI is not consent; a denied action makes no request) and the 5.0 AI privacy rule already enforced for the assistant (tests/aiAssistant.test.tsx).
+- **Implementation (never mocked by its tests):** `src/core/aiClient.ts`, `src/modules/life/StudioExtrasView.tsx`
+- **History 5.1.20:** Propose Suggestion moved from its own request to the shared decision. Every AI request passes the same consent and endpoint decision (Prompt 2.4.1A11 §8).
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/aiPrivacy241A11.test.ts › the shared AI decision [contract:ai.send.consent] › refuses while AI is off, and treats enabling as separate from consent [contract:ai.send.consent:permission] | behavior, permission | 6 |
+| tests/aiPrivacy241A11.test.ts › the shared AI decision [contract:ai.send.consent] › accepts HTTPS or a local address only, without credentials, query or fragment [contract:ai.send.consent:validation] | behavior, validation | 2 |
+| tests/aiPrivacy241A11.test.ts › Propose Suggestion sends nothing it may not send [contract:ai.send.consent] › makes no request while AI is off, or to an external endpoint without the opt-in [contract:ai.send.consent:permission,behavior] | behavior, permission | 3 |
+| tests/aiPrivacy241A11.test.ts › Propose Suggestion sends nothing it may not send [contract:ai.send.consent] › sends one request to a local endpoint, or to an external one after the opt-in [contract:ai.send.consent:behavior,workflow] | behavior, workflow | 4 |
+| tests/aiPrivacy241A11.test.ts › Propose Suggestion sends nothing it may not send [contract:ai.send.consent] › keeps the assistant’s planner context behind the same consent [contract:ai.send.consent:permission] | behavior, permission | 5 |
+| tests/aiPrivacyRender241A11.test.tsx › Propose Suggestion in All-in-One [contract:ai.send.consent] › refuses an external endpoint without the opt-in, says nothing was sent, and makes no request [contract:ai.send.consent:workflow,accessibility] | accessibility, behavior, workflow | 2 |
+| tests/aiPrivacyRender241A11.test.tsx › Propose Suggestion in All-in-One [contract:ai.send.consent] › sends the pasted text to a local endpoint and shows the proposal for review [contract:ai.send.consent:workflow] | behavior, workflow | 2 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `ai.consentBypass` | bypass-authorization | Personal text goes to an external API without the opt-in. | `src/core/aiClient.ts` |
+| `ai.offStillSends` | remove-branch | Requests are made while AI is off. | `src/core/aiClient.ts` |
+| `ai.plainHttpExternal` | boundary | Plain HTTP to a non-local host is accepted. | `src/core/aiClient.ts` |
+| `ai.suggestionNotPersonal` | bypass-authorization | Propose Suggestion treats pasted text as non-personal. | `src/core/aiClient.ts` |
+| `ai.refusalSilent` | hide-control | A refused suggestion shows nothing. | `src/modules/life/StudioExtrasView.tsx` |
 
 ## `alarm.ringing.lifecycle` — An occurrence is delivered at most once and a limited ring expires into missed history
 
@@ -722,6 +784,31 @@ Play and pause from a toolbar or quick action control the player, not just open 
 | Mutant | Kind | Simulates | File |
 | --- | --- | --- | --- |
 | `transport.handlerSwallowed` | swallow-failure | The action reports success without running the player. | `src/core/registry/actionRegistry.ts` |
+
+## `navigation.palette.moduleSwitch` — The palette offers what the module switches allow, and addresses still open every destination
+
+A turned-off module is not offered by the palette, as by the sidebar, tiles and Help; the NAV-02 address rule is unchanged.
+
+- **Feature:** `navigation.destinationAccess`; verifies `navigation.destinationAccess#paletteOffers`, `navigation.destinationAccess#oneResolver`, `navigation.destinationAccess#addressOpens`
+- **Preconditions:** Stored settings with modules turned off (AI Assistant is off by default); Simple with destinations it leaves out of its menus.
+- **Actions:** Open the Command Palette; turn modules off and on; navigate directly to a turned-off module and to a destination Simple leaves out.
+- **Expected:** The palette does not offer a turned-off module, and offers it again once it is on. Smart Home stays offered while its module is off, for connection recovery. The palette still offers destinations Simple leaves out of its menus. Direct navigation opens a turned-off module and a destination Simple leaves out (NAV-02).
+- **Failures:** A destination with no module (Settings, Trash, Guide, Home) is always offered.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** Adaptive Layout requirement AL-004 (menus and search recheck feature visibility), Prompt 2.2 NAV-02 (an address opens any registered destination) and the Phase 01 Smart Home recovery entry.
+- **Implementation (never mocked by its tests):** `src/core/navigationAccess.ts`, `src/components/Common/CommandPalette.tsx`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/navigationAccess241A11.test.tsx › the palette follows the module switches [contract:navigation.palette.moduleSwitch] › leaves out a turned-off module, AI Assistant included, keeps Smart Home for recovery, and offers modules again once on [contract:navigation.palette.moduleSwitch:permission,behavior] | behavior, permission | 5 |
+| tests/navigationAccess241A11.test.tsx › the palette follows the module switches [contract:navigation.palette.moduleSwitch] › still offers destinations Simple leaves out of its menus [contract:navigation.palette.moduleSwitch:presentation] | behavior, presentation | 2 |
+| tests/navigationAccess241A11.test.tsx › direct navigation keeps the NAV-02 rule [contract:navigation.palette.moduleSwitch] › opens a turned-off module and a destination Simple leaves out of its menus [contract:navigation.palette.moduleSwitch:workflow] | behavior, workflow | 1 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `navigation.moduleOffIgnored` | bypass-authorization | The shared check ignores the module switch. | `src/core/navigationAccess.ts` |
+| `navigation.paletteOffersAll` | bypass-authorization | The palette offers turned-off modules. | `src/components/Common/CommandPalette.tsx` |
+| `navigation.smartHomeRecoveryLost` | remove-branch | Smart Home disappears from the palette while its module is off, removing the connection recovery entry. | `src/components/Common/CommandPalette.tsx` |
 
 ## `network.windowsClassification` — Windows reports the connection, on demand, and unknown stays unknown
 

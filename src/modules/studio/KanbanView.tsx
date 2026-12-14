@@ -590,7 +590,7 @@ export const KanbanView: React.FC = () => {
                         {it.dueDate && <span className="dp-badge">📅 {it.dueDate}</span>}
                       </div>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        <select className="dp-select" value={it.columnId} onChange={(e) => void moveRecordToColumn(it.rec.id, e.target.value)}>
+                        <select className="dp-select" aria-label={`Column for ${it.rec.title}`} value={it.columnId} onChange={(e) => void moveRecordToColumn(it.rec.id, e.target.value)}>
                           {columns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
                         </select>
                         {cardTrashButton(it.rec)}
@@ -622,7 +622,7 @@ export const KanbanView: React.FC = () => {
                 <tr key={it.rec.id}>
                   <td style={{ padding: 6, borderBottom: '1px solid var(--dp-border)', fontWeight: 600 }}>{it.rec.title}</td>
                   <td style={{ padding: 6, borderBottom: '1px solid var(--dp-border)' }}>
-                    <select className="dp-select" value={it.columnId} onChange={(e) => void moveRecordToColumn(it.rec.id, e.target.value)}>
+                    <select className="dp-select" aria-label={`Column for ${it.rec.title}`} value={it.columnId} onChange={(e) => void moveRecordToColumn(it.rec.id, e.target.value)}>
                       {columns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
                     </select>
                   </td>

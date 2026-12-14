@@ -2450,7 +2450,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
                       className={`dp-btn dp-btn-sm ${scope === 'synced' ? 'dp-btn-primary' : ''}`}
                       onClick={() => void patchSettings({ mobileNavScope: 'synced' })}
                     >
-                      Synced Across Devices
+                      Included in Backups
                     </button>
                     <button
                       type="button"

@@ -51,9 +51,10 @@ describe('feature integration review (2.4.1A5 Checkpoint AE)', () => {
     const additions = baseline!.version === '5.1.15' ? ['alarms.ringingRecovery', 'notes.detachAttachment']
       : baseline!.version === '5.1.16' ? ['notes.detachAttachment']
       : baseline!.version === '5.1.17' ? ['music.playback.offline', 'layouts.moduleOverride', 'layouts.profiles', 'actions.safeExecution']
-      : baseline!.version === '5.1.18' ? ['layouts.featureFinder', 'help.center'] : [];
+      : baseline!.version === '5.1.18' ? ['layouts.featureFinder', 'help.center']
+      : baseline!.version === '5.1.19' ? ['actions.safeExecution', 'navigation.destinationAccess', 'ai.privacyConsent'] : [];
     expect(changed).toEqual(new Set(additions));
-    expect(integrationReviewProblems(FEATURE_REGISTRY, { changed, version: '5.1.19', designContracts: CONTRACTS })).toEqual([]);
+    expect(integrationReviewProblems(FEATURE_REGISTRY, { changed, version: '5.1.20', designContracts: CONTRACTS })).toEqual([]);
   });
 
   it('compares the full revisions from a published design-contract baseline', async () => {

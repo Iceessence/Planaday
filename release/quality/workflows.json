@@ -213,6 +213,42 @@
         "find": "Find a feature shows a Help fact for Layout profiles that names a Help Center search.",
         "follow": "Searching the Help Center for the named term lists and opens the feature's own topic."
       }
+    },
+    {
+      "id": "navigation.palette-module-switch",
+      "feature": "navigation.destinationAccess",
+      "contract": "navigation.palette.moduleSwitch",
+      "view": "settings",
+      "action": null,
+      "configurations": ["simple@1280x800:bottom", "computer@1440x900:bottom"],
+      "identity": { "phases": ["off", "on"], "type": "fixture", "value": "app-settings" },
+      "unrelatedRecords": 290,
+      "proof": {
+        "off": { "offered": false, "stored": false },
+        "on": { "offered": true, "stored": true }
+      },
+      "outcomes": {
+        "off": "With AI Assistant switched off in Settings → Navigation, the Command Palette does not offer it.",
+        "on": "Turning the module on with its own switch persists it, and the Command Palette then offers it."
+      }
+    },
+    {
+      "id": "ai.suggestion-consent",
+      "feature": "ai.privacyConsent",
+      "contract": "ai.send.consent",
+      "view": "all_in_one",
+      "action": null,
+      "configurations": ["advanced@1280x800:bottom", "phone@390x844:bottom"],
+      "identity": { "phases": ["denied", "allowed"], "type": "fixture", "value": "app-settings" },
+      "unrelatedRecords": 290,
+      "proof": {
+        "denied": { "refused": true, "requests": 0 },
+        "allowed": { "refused": false, "requests": 1 }
+      },
+      "outcomes": {
+        "denied": "Propose Suggestion refuses an external address without Explicit Privacy Opt-In, says nothing was sent and makes no request.",
+        "allowed": "With a local address Propose Suggestion makes exactly one request and shows the result for review."
+      }
     }
   ],
   "negativeControls": [
@@ -230,6 +266,8 @@
     { "id": "help-grant-after-denial", "scenario": "help.center-find-and-open", "failure": "denied" },
     { "id": "help-wrong-settings-page", "scenario": "help.center-find-and-open", "failure": "navigate" },
     { "id": "feature-finder-help-unresolved", "scenario": "layouts.feature-finder-help", "failure": "follow" },
-    { "id": "alarm-ringing-limit-discarded", "scenario": "alarms.ringing-limit", "failure": "save" }
+    { "id": "alarm-ringing-limit-discarded", "scenario": "alarms.ringing-limit", "failure": "save" },
+    { "id": "palette-switch-unsaved", "scenario": "navigation.palette-module-switch", "failure": "on" },
+    { "id": "ai-denied-request-sent", "scenario": "ai.suggestion-consent", "failure": "denied" }
   ]
 }

@@ -6,7 +6,8 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 
 | Feature | Owner | Status | Introduced | Last changed | Simple | Advanced | Phone | Game Menu | Computer | Minimalist | Custom |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `actions.safeExecution` | app | Implemented | 5.1.5 | 5.1.18 (r3) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
+| `actions.safeExecution` | app | Implemented | 5.1.5 | 5.1.20 (r4) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
+| `ai.privacyConsent` | ai_assistant | Implemented | 5.1.20 | 5.1.20 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `alarms.pins` | time_suite | Implemented | 5.1.8 | 5.1.8 (r1) | record control | record control | record control | record control | record control | future dependency | future dependency |
 | `alarms.ringing.backProtection` | time_suite | Implemented and verified | 5.1.2 | 5.1.10 (r2) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `alarms.ringingRecovery` | time_suite | Implemented | 5.1.16 | 5.1.16 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
@@ -25,6 +26,7 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 | `layouts.responsivePlacement` | app | Implemented | 5.1.12 | 5.1.12 (r1) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
 | `music.playback.offline` | music | Platform-specific | baseline | 5.1.18 (r4) | unavailable | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `music.transport` | music | Implemented | 5.1.5 | 5.1.5 (r1) | unavailable | user configurable | user configurable | primary action | secondary action | future dependency | future dependency |
+| `navigation.destinationAccess` | app | Partial | 5.1.20 | 5.1.20 (r1) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
 | `notes.detachAttachment` | notes | Implemented | 5.1.17 | 5.1.17 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
 | `presentations.minimalist` | app | Planned | 5.1.5 | 5.1.5 (r1) | unavailable | unavailable | unavailable | unavailable | unavailable | future dependency | future dependency |
 | `settings.individualPlacement` | app | Implemented | 5.1.5 | 5.1.7 (r2) | user configurable | user configurable | user configurable | user configurable | user configurable | future dependency | future dependency |
@@ -43,15 +45,16 @@ A registered action does the same thing wherever the person places it, and is re
 
 - **Owner:** app
 - **Status:** Implemented
-- **Classification:** background operation; integration review 5.1.18 (owner review not required)
+- **Classification:** background operation; integration review 5.1.20 (owner review not required)
 - **Platforms:** Android full, Windows full, browser full
 - **Navigation:** `settings`
+- **Architecture:** scopes installation, account; applies: scope, snapshotRecovery; planned: environment (MF1); not applicable: inheritance, importExport, copyLink, defaultResources, recommendation, installation, comparison, analytics
 - **Offline:** full; **sync:** not stored; **visibility:** default
-- **Capabilities:** `samePath` Every placement (toolbar, floating button, menu, quick action, dashboard, shortcut or controller) runs the same executeAction path. `refusesUnavailable` An action is refused, with the reason, while its module is off, while a layout preview is tried, or offline when it needs a connection. `ownerOnly` An owner-only action is refused for anyone who is not the server owner. `confirmation` An action marked for confirmation asks first and does nothing when cancelled. *(Unverified: No registered action needs confirmation yet; the check in executeAction gets a contract test with the first one.)*
+- **Capabilities:** `samePath` Every placement (toolbar, floating button, menu, quick action, dashboard, shortcut or controller) runs the same executeAction path. `singleRun` A repeated tap, key repeat or page transition never runs the same action twice at once; the repeat is refused while the first run is in progress. `refusesUnavailable` An action is refused, with the reason, while its module is off, while a layout preview is tried, or offline when it needs a connection. `ownerOnly` An owner-only action is refused for anyone who is not the server owner. `confirmation` An action marked for confirmation asks first and does nothing when cancelled. *(Unverified: No registered action needs confirmation yet; the check in executeAction gets a contract test with the first one.)*
 - **Accessibility:** `sameLabel` Every placement shows the action’s registered label.
-- **Behavioral contracts:** `actions.execution.safe` ([details](BEHAVIOR_CONTRACTS.md))
-- **Documentation:** `docs/development-program/FEATURE_ARCHITECTURE.md`
-- **Verification:** `tests/registry24.test.ts`, `tests/featureArchitecture241A2.test.ts`, `tests/behaviorPreservation241A3.test.ts`; physical-device acceptance pending
+- **Behavioral contracts:** `actions.execution.safe`, `actions.execution.singleRun` ([details](BEHAVIOR_CONTRACTS.md))
+- **Documentation:** `docs/development-program/FEATURE_ARCHITECTURE.md`, `docs/development-program/SHARED_ARCHITECTURE_CONTRACTS.md`
+- **Verification:** `tests/registry24.test.ts`, `tests/featureArchitecture241A2.test.ts`, `tests/behaviorPreservation241A3.test.ts`, `tests/sharedContracts241A11.test.ts`; physical-device acceptance pending
 
 | Presentation | Disposition | Where | Evidence |
 | --- | --- | --- | --- |
@@ -60,6 +63,34 @@ A registered action does the same thing wherever the person places it, and is re
 | phone | user configurable | The floating button, the overflow menu and quick actions. | `tests/featureArchitecture241A2.test.ts` |
 | game_menu | user configurable | The quick-actions bar and module tiles. | `tests/featureArchitecture241A2.test.ts` |
 | computer | user configurable | Toolbars, the sidebar and context menus. | `tests/featureArchitecture241A2.test.ts` |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `ai.privacyConsent` — AI requests ask the same privacy questions everywhere
+
+The AI Assistant and All-in-One’s Propose Suggestion send nothing while AI is off, only to an HTTPS or local endpoint, and send personal text to an external API only after the Explicit Privacy Opt-In.
+
+- **Owner:** ai_assistant; affects all_in_one
+- **Status:** Implemented
+- **Classification:** security recovery, background operation; integration review 5.1.20 (owner review not required)
+- **Platforms:** Android full, Windows full, browser full
+- **Navigation:** `ai_assistant`, `all_in_one`
+- **Architecture:** scopes installation; applies: scope, defaultResources, recommendation, snapshotRecovery; planned: none; not applicable: environment, inheritance, importExport, copyLink, installation, comparison, analytics
+- **Context:** needs a connection
+- **Offline:** none; **sync:** not stored; **visibility:** optional
+- **Capabilities:** `offSendsNothing` With AI off, no AI request is made from any entry point. `consentNotEnablement` Personal text goes to an external (non-local) AI API only with the Explicit Privacy Opt-In; turning AI on is not consent. `endpointRule` Requests go only to an HTTPS endpoint or a local address over HTTP; an address with a user name, password, query or fragment is refused. `oneBoundary` Every AI request passes the same decision in the AI client; no screen sends to an AI endpoint on its own. `refusalShown` A refused request says why and that nothing was sent.
+- **Accessibility:** `alertText` A refusal is announced as an alert in words.
+- **Behavioral contracts:** `ai.send.consent` ([details](BEHAVIOR_CONTRACTS.md))
+- **Documentation:** `docs/development-program/SHARED_ARCHITECTURE_CONTRACTS.md`
+- **Verification:** `tests/aiPrivacy241A11.test.ts`, `tests/aiPrivacyRender241A11.test.tsx`, `tests/aiAssistant.test.tsx`, `tests/sharedContracts241A11.test.ts`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | nested destination | All-in-One → Automations & AI → Propose Suggestion; AI Assistant when shown. AI Assistant appears in Simple only when AI is on. | `tests/aiPrivacy241A11.test.ts` |
+| advanced | nested destination | AI Assistant and All-in-One → Automations & AI. | `tests/aiPrivacy241A11.test.ts` |
+| phone | nested destination | AI Assistant and All-in-One → Automations & AI. | — |
+| game_menu | nested destination | AI Assistant tile and All-in-One tile. | — |
+| computer | nested destination | AI Assistant and All-in-One → Automations & AI. | — |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
@@ -588,6 +619,33 @@ Play, pause, skip and shuffle from any placement without leaving the current scr
 | phone | user configurable | The mini player and quick actions. | — |
 | game_menu | primary action | Quick-actions bar. | — |
 | computer | secondary action | The music toolbar and quick actions. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
+### `navigation.destinationAccess` — Module switches decide what navigation offers
+
+Use <module> in Settings → Navigation decides whether menus, tiles, the Command Palette, search and Help offer a module, through one shared check.
+
+- **Owner:** app; affects settings
+- **Status:** Partial. A #view address, in-module links (Receipts → Finance, Connection Manager → AI Assistant), automations and Back still open a turned-off module, as Prompt 2.2 (NAV-02) specifies. AL-004 asks every entry point to obey the switch; that changes the pinned references of the nine modules that are off by default, so it waits for the owner’s decision (SHARED_ARCHITECTURE_CONTRACTS.md).
+- **Classification:** navigation; integration review 5.1.20 (owner review not required)
+- **Platforms:** Android full, Windows full, browser full
+- **Navigation:** `settings`
+- **Architecture:** scopes installation; applies: scope, defaultResources, snapshotRecovery; planned: inheritance (MF2); not applicable: environment, importExport, copyLink, recommendation, installation, comparison, analytics
+- **Offline:** full; **sync:** not stored; **visibility:** default
+- **Capabilities:** `paletteOffers` The Command Palette does not offer a turned-off module, including AI Assistant, which it offered regardless; Smart Home stays offered for connection recovery. `oneResolver` The palette asks the shared module-switch check (destinationAccess) instead of its own list of module names. `addressOpens` A #view/<id> address still opens any registered destination, including one Simple leaves out of its menus (NAV-02).
+- **Accessibility:** `countAnnounced` The palette announces how many commands it offers.
+- **Behavioral contracts:** `navigation.palette.moduleSwitch` ([details](BEHAVIOR_CONTRACTS.md))
+- **Documentation:** `docs/development-program/SHARED_ARCHITECTURE_CONTRACTS.md`
+- **Verification:** `tests/navigationAccess241A11.test.tsx`, `tests/sharedContracts241A11.test.ts`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | user configurable | Settings → Navigation turns modules on or off; the palette follows it. | `tests/navigationAccess241A11.test.tsx` |
+| advanced | user configurable | Settings → Navigation turns modules on or off; the palette follows it. | `tests/navigationAccess241A11.test.tsx` |
+| phone | user configurable | Settings → Navigation; the bottom bar, menu and palette follow it. | — |
+| game_menu | user configurable | Settings → Navigation; module tiles and the palette follow it. | — |
+| computer | user configurable | Settings → Navigation; the sidebar and palette follow it. | — |
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 

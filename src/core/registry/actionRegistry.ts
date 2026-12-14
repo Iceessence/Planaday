@@ -188,6 +188,7 @@ const PENDING_TTL_MS = 10_000;
 let pending: ActionRequest | null = null;
 const listeners = new Set<(request: ActionRequest) => boolean>();
 const globalHandlers = new Map<string, (payload?: Record<string, unknown>) => void | Promise<void>>();
+const running = new Set<string>();
 
 /** Registers a handler that works from anywhere (music transport). Returns the unregister function. */
 export function registerGlobalActionHandler(id: string, handler: (payload?: Record<string, unknown>) => void | Promise<void>): () => void {
@@ -222,7 +223,17 @@ export async function executeAction(id: string, context: ActionContext, payload?
     if (!context.confirm) return { ok: false, reason: 'This action needs confirmation.' };
     if (!(await context.confirm(`${action.label}?`))) return { ok: false, reason: 'Cancelled.' };
   }
-  const global = globalHandlers.get(id);
+  const handler = globalHandlers.get(id);
+  // 2.4.1A11 (AL-004): a repeated tap, key repeat or page transition never runs an action twice at once.
+  if (handler && running.has(id)) return { ok: false, reason: 'Already running.' };
+  const global = handler && (async (input?: Record<string, unknown>) => {
+    running.add(id);
+    try {
+      await handler(input);
+    } finally {
+      running.delete(id);
+    }
+  });
   if (global) {
     await global(payload);
     return { ok: true };
@@ -243,4 +254,5 @@ export function resetActionRequestsForTests(): void {
   pending = null;
   listeners.clear();
   globalHandlers.clear();
+  running.clear();
 }

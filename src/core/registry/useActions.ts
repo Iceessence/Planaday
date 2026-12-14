@@ -57,7 +57,7 @@ export function useRunAction(): {
       settings, moduleId: moduleIdFor(id), online, previewing, setActiveView,
       confirm: message => askToConfirm({ title: 'Confirm action', message, confirmLabel: 'Continue' }),
     }, payload);
-    if (!result.ok && result.reason !== 'Cancelled.') pushToast(result.reason, { tone: 'warn' });
+    if (!result.ok && result.reason !== 'Cancelled.' && result.reason !== 'Already running.') pushToast(result.reason, { tone: 'warn' });
     return result;
   }, [askToConfirm, moduleIdFor, previewing, pushToast, setActiveView, settings]);
 

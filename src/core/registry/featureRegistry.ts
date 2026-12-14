@@ -18,6 +18,7 @@ import type { NavView } from '../types';
 import type { LayoutModuleId } from '../layout/layoutModules';
 import type { PlacementId } from '../layout/layoutPrefs';
 import type { PresentationModeId } from '../presentationMode';
+import type { FeatureArchitecture } from './sharedContracts';
 
 export const FEATURE_REGISTRY_FORMAT = 1;
 
@@ -231,6 +232,8 @@ export interface FeatureDefinition {
   /** Source files whose change affects the feature and that analysis cannot find from the IDs above. */
   sources?: readonly string[];
   deprecation?: { since: string; replacedBy?: string; authorization: string };
+  /** Prompt 2.4.1A11: the shared-architecture declaration, required for every feature new or changed since 5.1.19. */
+  architecture?: FeatureArchitecture;
 }
 
 const LIVE_EVERYWHERE = 'Opens the module and starts it there; the module runs its own editor, validation and confirmation.';
@@ -275,6 +278,39 @@ function discoveryReview(location: string, workflow: string, music = false, revi
       verification:'tests/helpCenter241A9.test.tsx, layout tests and packaged reader checks.',
     }])) as IntegrationReview['plans'],
     material:false,ownerReview:{required:false,status:'not_required',note:'Location corrections in the existing reader. No public replacement.'},
+  };
+}
+
+// Prompt 2.4.1A11: the review for a change to a shared contract (one path behind every entry point). The person sees
+// no new control; each presentation keeps its controls and placements, and only the shared check changes.
+function contractReview(r: {
+  module: string; workflow: string; controls: string; navigation: string; permissions: string; effectOnWorkflows: string; verification: string;
+  settings?: string; contracts?: readonly string[];
+}): IntegrationReview {
+  return {
+    reviewedIn: '5.1.20',
+    inspected: {
+      module: r.module, presentations: 'Simple, Advanced, Phone, Game Menu and Computer, including module overrides; Minimalist and Custom stay reserved.',
+      contracts: r.contracts ?? ['design.settings'], workflows: r.workflow, controls: r.controls,
+      settings: r.settings ?? 'No new preference.', navigation: r.navigation,
+      responsive: 'No layout change; refusals are written messages that wrap.', screenshots: 'No pinned reference shows the changed check; the visual gate compares every reference unchanged.',
+      customization: 'Every user layout, placement and module override is unchanged.', permissions: r.permissions,
+      platforms: 'The same shared code runs on Android, Windows and web.',
+    },
+    alternatives: [
+      { option: 'Enforce once in the shared path every entry point already uses', chosen: true, reason: 'Every presentation and entry point inherits it; no presentation carries its own copy.' },
+      { option: 'Add a check to each screen, menu and shortcut', chosen: false, reason: 'Duplicates business logic per presentation and misses entry points added later.' },
+    ],
+    plans: Object.fromEntries(LIVE_PRESENTATIONS.map(mode => [mode, {
+      location: 'The shared path behind every entry point; no new control.', reason: 'One check serves every placement.', defaultVisibility: 'background',
+      configurable: 'Not configurable; it is a safety rule.', alternatives: 'None needed: the existing controls stay where they are.',
+      recordContext: 'The active settings, module switches and request.',
+      interaction: mode === 'game_menu' ? 'Directional focus and confirm, as before.' : mode === 'phone' ? 'Tap, as before.' : 'Keyboard, pointer or touch, as before.',
+      responsive: 'Unchanged.', navigation: r.navigation, permissions: r.permissions,
+      effectOnControls: r.controls, effectOnWorkflows: r.effectOnWorkflows,
+      documentation: 'SHARED_ARCHITECTURE_CONTRACTS.md and the Help topics that describe the refusal.', verification: r.verification,
+    }])) as IntegrationReview['plans'],
+    material: false, ownerReview: { required: false, status: 'not_required', note: 'A shared safety check with a written refusal; no layout, control or placement changes.' },
   };
 }
 
@@ -892,11 +928,17 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     title: 'Actions run one safe path from every placement',
     summary: 'A registered action does the same thing wherever the person places it, and is refused with a reason when it cannot run.',
     owner: 'app',
-    introduced: '5.1.5', lastModified: '5.1.18', revision: 3, status: 'implemented',
-    integrationReview: discoveryReview('Settings → Module layouts & customization', 'Review placements before using a module action.'),
+    introduced: '5.1.5', lastModified: '5.1.20', revision: 4, status: 'implemented',
+    integrationReview: contractReview({
+      module: 'The shared action path (executeAction) behind every placement.', workflow: 'Run a placed action twice quickly; the second request is refused while the first runs.',
+      controls: 'Every action placement keeps its label and position; only a repeated run is refused.', navigation: 'Unchanged: navigation actions still open their module.',
+      permissions: 'Availability, owner role, preview and connection checks run before the in-flight check.',
+      effectOnWorkflows: 'A double tap, key repeat or page transition runs a global action once.', verification: 'tests/sharedContracts241A11.test.ts and the actions.execution.singleRun contract.',
+    }),
     classification: ['background_operation'],
     capabilities: [
       { key: 'samePath', text: 'Every placement (toolbar, floating button, menu, quick action, dashboard, shortcut or controller) runs the same executeAction path.' },
+      { key: 'singleRun', text: 'A repeated tap, key repeat or page transition never runs the same action twice at once; the repeat is refused while the first run is in progress.' },
       { key: 'refusesUnavailable', text: 'An action is refused, with the reason, while its module is off, while a layout preview is tried, or offline when it needs a connection.' },
       { key: 'ownerOnly', text: 'An owner-only action is refused for anyone who is not the server owner.' },
       { key: 'confirmation', text: 'An action marked for confirmation asks first and does nothing when cancelled.', unverified: 'No registered action needs confirmation yet; the check in executeAction gets a contract test with the first one.' },
@@ -913,9 +955,25 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     },
     offline: 'full', sync: 'not_stored', visibility: 'default',
     accessibility: [{ key: 'sameLabel', text: 'Every placement shows the action’s registered label.' }],
-    verification: { tests: ['tests/registry24.test.ts', 'tests/featureArchitecture241A2.test.ts', 'tests/behaviorPreservation241A3.test.ts'], physical: 'pending' },
-    docs: ['docs/development-program/FEATURE_ARCHITECTURE.md'],
+    verification: { tests: ['tests/registry24.test.ts', 'tests/featureArchitecture241A2.test.ts', 'tests/behaviorPreservation241A3.test.ts', 'tests/sharedContracts241A11.test.ts'], physical: 'pending' },
+    docs: ['docs/development-program/FEATURE_ARCHITECTURE.md', 'docs/development-program/SHARED_ARCHITECTURE_CONTRACTS.md'],
     sources: ['src/core/registry/actionRegistry.ts', 'src/core/registry/useActions.ts'],
+    architecture: {
+      scopes: ['installation', 'account'],
+      dimensions: {
+        scope: { applies: 'yes', how: 'Availability reads the installation module switch and the signed-in account and its role before anything runs.', evidence: ['src/core/registry/actionRegistry.ts#actionAvailability'] },
+        environment: { applies: 'planned', owner: 'MF1', reason: 'Environments are not built; when they are, an action runs only in the active environment.' },
+        inheritance: { applies: 'no', reason: 'The action path stores no values, so nothing passes between scopes.' },
+        importExport: { applies: 'no', reason: 'The action path stores nothing; placements are layout preferences with their own backup rules.' },
+        copyLink: { applies: 'no', reason: 'Actions are not resources that can be copied or linked.' },
+        defaultResources: { applies: 'no', reason: 'It creates no content; default placements belong to each presentation layout.' },
+        recommendation: { applies: 'no', reason: 'It recommends nothing.' },
+        installation: { applies: 'no', reason: 'Nothing is installed.' },
+        comparison: { applies: 'no', reason: 'Nothing is compared.' },
+        analytics: { applies: 'no', reason: 'It counts nothing.' },
+        snapshotRecovery: { applies: 'yes', how: 'A failed run releases the single-run guard so the action can run again; a destructive action asks for confirmation first.', evidence: ['src/core/registry/actionRegistry.ts#running.delete', 'tests/sharedContracts241A11.test.ts'] },
+      },
+    },
   },
   {
     id: 'backup.restore',
@@ -1220,6 +1278,112 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     verification: { tests: ['tests/helpActivation241A10.test.tsx', 'tests/helpCenter241A9.test.tsx', 'tests/helpCoverage241A10.test.ts', 'tests/helpDocumentation241A10.test.ts'], physical: 'pending' },
     docs: ['docs/development-program/OFFLINE_HELP.md'],
     sources: ['src/help/HelpCenter.tsx', 'src/help/library.ts', 'src/modules/life/GuideView.tsx'],
+  },
+  {
+    id: 'navigation.destinationAccess',
+    title: 'Module switches decide what navigation offers',
+    summary: 'Use <module> in Settings → Navigation decides whether menus, tiles, the Command Palette, search and Help offer a module, through one shared check.',
+    owner: 'app', affects: ['settings'],
+    introduced: '5.1.20', lastModified: '5.1.20', revision: 1, status: 'partial',
+    statusNote: 'A #view address, in-module links (Receipts → Finance, Connection Manager → AI Assistant), automations and Back still open a turned-off module, as Prompt 2.2 (NAV-02) specifies. AL-004 asks every entry point to obey the switch; that changes the pinned references of the nine modules that are off by default, so it waits for the owner’s decision (SHARED_ARCHITECTURE_CONTRACTS.md).',
+    classification: ['navigation'],
+    integrationReview: contractReview({
+      module: 'The Command Palette’s destination list and the shared module-switch check (navigationAccess.ts).', workflow: 'Turn a module off and open the palette; turn it on again.',
+      controls: 'No control moves; the palette lists one entry fewer while AI Assistant is turned off.', navigation: 'Unchanged: addresses and links open as before (NAV-02).',
+      permissions: 'The module switch decides what is offered; Smart Home stays offered for connection recovery (Phase 01).',
+      effectOnWorkflows: 'The palette offers what the sidebar, tiles and Help offer.', verification: 'tests/navigationAccess241A11.test.tsx and the navigation.palette.moduleSwitch contract.',
+      settings: 'Uses the existing Settings → Navigation module switches.', contracts: ['design.settings'],
+    }),
+    capabilities: [
+      { key: 'paletteOffers', text: 'The Command Palette does not offer a turned-off module, including AI Assistant, which it offered regardless; Smart Home stays offered for connection recovery.' },
+      { key: 'oneResolver', text: 'The palette asks the shared module-switch check (destinationAccess) instead of its own list of module names.' },
+      { key: 'addressOpens', text: 'A #view/<id> address still opens any registered destination, including one Simple leaves out of its menus (NAV-02).' },
+    ],
+    views: ['settings'],
+    platforms: { android: 'full', windows: 'full', web: 'full' },
+    presentations: {
+      simple: { kind: 'user_configurable', where: 'Settings → Navigation turns modules on or off; the palette follows it.', evidence: ['tests/navigationAccess241A11.test.tsx'] },
+      advanced: { kind: 'user_configurable', where: 'Settings → Navigation turns modules on or off; the palette follows it.', evidence: ['tests/navigationAccess241A11.test.tsx'] },
+      phone: { kind: 'user_configurable', where: 'Settings → Navigation; the bottom bar, menu and palette follow it.' },
+      game_menu: { kind: 'user_configurable', where: 'Settings → Navigation; module tiles and the palette follow it.' },
+      computer: { kind: 'user_configurable', where: 'Settings → Navigation; the sidebar and palette follow it.' },
+      ...futurePresentations,
+    },
+    offline: 'full', sync: 'not_stored', visibility: 'default',
+    accessibility: [{ key: 'countAnnounced', text: 'The palette announces how many commands it offers.' }],
+    verification: { tests: ['tests/navigationAccess241A11.test.tsx', 'tests/sharedContracts241A11.test.ts'], physical: 'pending' },
+    docs: ['docs/development-program/SHARED_ARCHITECTURE_CONTRACTS.md'],
+    sources: ['src/core/navigationAccess.ts', 'src/components/Common/CommandPalette.tsx'],
+    architecture: {
+      scopes: ['installation'],
+      dimensions: {
+        scope: { applies: 'yes', how: 'Reads the installation module switches (settings.enabledModules).', evidence: ['src/core/navigationAccess.ts#enabledModules'] },
+        environment: { applies: 'no', reason: 'A destination does not depend on an environment; environments are not built (MF1).' },
+        inheritance: { applies: 'planned', owner: 'MF2', reason: 'Module switches are installation-wide; per-workspace and per-profile module settings arrive with MF2 and follow SCOPE_INHERITANCE_RULE.' },
+        importExport: { applies: 'no', reason: 'It stores nothing; the module switches it reads are installation settings and travel with them.' },
+        copyLink: { applies: 'no', reason: 'Destinations are not copied or linked.' },
+        defaultResources: { applies: 'yes', how: 'Nine modules are off by default, so the palette leaves them out until they are switched on.', evidence: ['src/core/db.ts#DEFAULT_ENABLED_MODULES'] },
+        recommendation: { applies: 'no', reason: 'It recommends nothing.' },
+        installation: { applies: 'no', reason: 'Nothing is installed.' },
+        comparison: { applies: 'no', reason: 'Nothing is compared.' },
+        analytics: { applies: 'no', reason: 'It counts nothing.' },
+        snapshotRecovery: { applies: 'yes', how: 'A turned-off module still opens by its #view address (NAV-02), and Smart Home stays in the palette for connection recovery.', evidence: ['src/App.tsx#NAV-02', 'src/components/Common/CommandPalette.tsx#smart_home'] },
+      },
+    },
+  },
+  {
+    id: 'ai.privacyConsent',
+    title: 'AI requests ask the same privacy questions everywhere',
+    summary: 'The AI Assistant and All-in-One’s Propose Suggestion send nothing while AI is off, only to an HTTPS or local endpoint, and send personal text to an external API only after the Explicit Privacy Opt-In.',
+    owner: 'ai_assistant', affects: ['all_in_one'],
+    introduced: '5.1.20', lastModified: '5.1.20', revision: 1, status: 'implemented',
+    classification: ['security_recovery', 'background_operation'],
+    integrationReview: contractReview({
+      module: 'The AI client decision (decideAiSend) used by the AI Assistant, its connection test and All-in-One’s Propose Suggestion.', workflow: 'Propose Suggestion with AI off, an external endpoint without and with the opt-in, and a local endpoint.',
+      controls: 'Propose Suggestion keeps its place; a refusal is written below it with “Nothing was sent.”', navigation: 'Unchanged.',
+      permissions: 'Enabling AI is not consent: personal text reaches an external API only with the Explicit Privacy Opt-In; endpoints must be HTTPS or local and carry no credentials.',
+      effectOnWorkflows: 'A refused suggestion makes no request; an allowed one works as before.', verification: 'tests/aiPrivacy241A11.test.ts and the ai.send.consent contract.',
+      settings: 'Uses the existing Enable Local/BYOK AI Helpers switch, AI endpoint and Explicit Privacy Opt-In.', contracts: ['design.settings', 'design.ai_assistant', 'design.all_in_one'],
+    }),
+    capabilities: [
+      { key: 'offSendsNothing', text: 'With AI off, no AI request is made from any entry point.' },
+      { key: 'consentNotEnablement', text: 'Personal text goes to an external (non-local) AI API only with the Explicit Privacy Opt-In; turning AI on is not consent.' },
+      { key: 'endpointRule', text: 'Requests go only to an HTTPS endpoint or a local address over HTTP; an address with a user name, password, query or fragment is refused.' },
+      { key: 'oneBoundary', text: 'Every AI request passes the same decision in the AI client; no screen sends to an AI endpoint on its own.' },
+      { key: 'refusalShown', text: 'A refused request says why and that nothing was sent.' },
+    ],
+    views: ['ai_assistant', 'all_in_one'],
+    platforms: { android: 'full', windows: 'full', web: 'full' },
+    presentations: {
+      simple: { kind: 'nested_destination', where: 'All-in-One → Automations & AI → Propose Suggestion; AI Assistant when shown.', condition: 'AI Assistant appears in Simple only when AI is on.', evidence: ['tests/aiPrivacy241A11.test.ts'] },
+      advanced: { kind: 'nested_destination', where: 'AI Assistant and All-in-One → Automations & AI.', evidence: ['tests/aiPrivacy241A11.test.ts'] },
+      phone: { kind: 'nested_destination', where: 'AI Assistant and All-in-One → Automations & AI.' },
+      game_menu: { kind: 'nested_destination', where: 'AI Assistant tile and All-in-One tile.' },
+      computer: { kind: 'nested_destination', where: 'AI Assistant and All-in-One → Automations & AI.' },
+      ...futurePresentations,
+    },
+    context: { online: true },
+    offline: 'none', sync: 'not_stored', visibility: 'optional',
+    accessibility: [{ key: 'alertText', text: 'A refusal is announced as an alert in words.' }],
+    verification: { tests: ['tests/aiPrivacy241A11.test.ts', 'tests/aiPrivacyRender241A11.test.tsx', 'tests/aiAssistant.test.tsx', 'tests/sharedContracts241A11.test.ts'], physical: 'pending' },
+    docs: ['docs/development-program/SHARED_ARCHITECTURE_CONTRACTS.md'],
+    sources: ['src/core/aiClient.ts', 'src/modules/life/StudioExtrasView.tsx', 'src/modules/ai/AiAssistantView.tsx'],
+    architecture: {
+      scopes: ['installation'],
+      dimensions: {
+        scope: { applies: 'yes', how: 'Reads the installation AI settings: enabled, endpoint and the Explicit Privacy Opt-In.', evidence: ['src/core/aiClient.ts#decideAiSend'] },
+        environment: { applies: 'no', reason: 'It has no environment-specific behavior; environments are not built (MF1).' },
+        inheritance: { applies: 'no', reason: 'The consent is one installation setting; nothing inherits it.' },
+        importExport: { applies: 'no', reason: 'It stores nothing; the AI settings it reads are installation settings.' },
+        copyLink: { applies: 'no', reason: 'Consent is not a resource that can be copied or linked.' },
+        defaultResources: { applies: 'yes', how: 'AI is off and the Explicit Privacy Opt-In is off on a new installation.', evidence: ['src/core/db.ts#allowExternalData: false', 'src/core/db.ts#aiEnabled: false'] },
+        recommendation: { applies: 'yes', how: 'Propose Suggestion shows the proposal for review and never overwrites anything automatically.', evidence: ['src/modules/life/StudioExtrasView.tsx#Never Auto-Overwrites'] },
+        installation: { applies: 'no', reason: 'It installs nothing; a local model is installed by the person outside Planaday.' },
+        comparison: { applies: 'no', reason: 'Nothing is compared.' },
+        analytics: { applies: 'no', reason: 'It counts nothing.' },
+        snapshotRecovery: { applies: 'yes', how: 'A refused request says why and that nothing was sent, and writes nothing.', evidence: ['src/modules/life/StudioExtrasView.tsx#Nothing was sent.'] },
+      },
+    },
   },
   {
     id: 'updates.networkRestriction',

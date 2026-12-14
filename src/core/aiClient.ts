@@ -199,6 +199,58 @@ async function aiFetchWithSignalFallback(
   }
 }
 
+const ENDPOINT_RULE = 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.';
+const PRIVACY_GUARD = 'Privacy Guard blocked sending personal planner data to an external AI API. Turn on the Explicit Privacy Opt-In in AI Assistant → Provider & Privacy, or use a local endpoint.';
+
+export type AiSendDecision = { allowed: true; endpoint: string; local: boolean } | { allowed: false; reason: string };
+
+/**
+ * Prompt 2.4.1A11 (permission contract): the decision every AI request passes before anything leaves the device.
+ * Turning AI on is not consent: personal content goes to an endpoint outside this device, network or Tailscale only
+ * over HTTPS and only with the Explicit Privacy Opt-In. Addresses carrying credentials, a query or a fragment are refused.
+ */
+export function decideAiSend(request: {
+  enabled: boolean; endpoint: string; provider: AiConfig['provider']; personal: boolean; allowExternalData: boolean;
+}): AiSendDecision {
+  if (!request.enabled) return { allowed: false, reason: 'AI helpers are turned off.' };
+  let url: URL;
+  try { url = new URL(request.endpoint.trim()); } catch { return { allowed: false, reason: ENDPOINT_RULE }; }
+  const local = isLocalAiEndpoint(url.toString(), request.provider);
+  if (!(url.protocol === 'https:' || (url.protocol === 'http:' && local)) || url.username || url.password || url.search || url.hash) {
+    return { allowed: false, reason: ENDPOINT_RULE };
+  }
+  if (request.personal && !local && !request.allowExternalData) return { allowed: false, reason: PRIVACY_GUARD };
+  return { allowed: true, endpoint: url.toString().replace(/\/+$/, ''), local };
+}
+
+/** Prompt 2.4.1A11: All-in-One's Propose Suggestion sends pasted text, so it passes the same decision as the assistant. */
+export async function runAiSuggestion(
+  settings: Pick<AppSettings, 'aiEnabled' | 'aiEndpoint' | 'aiModel' | 'aiConfig'>,
+  text: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<AiCompletionResult & { blocked?: boolean }> {
+  const decision = decideAiSend({
+    enabled: settings.aiEnabled, endpoint: settings.aiEndpoint, provider: 'ollama', personal: true,
+    allowExternalData: settings.aiConfig?.allowExternalData === true,
+  });
+  if (!decision.allowed) return { ok: false, text: '', error: decision.reason, blocked: true };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), settings.aiConfig?.timeoutMs ?? 25_000);
+  try {
+    const res = await aiFetchWithSignalFallback(fetchImpl, `${decision.endpoint}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: settings.aiModel, prompt: `Summarize cleanly into actionable planner bullet points:\n\n${text}`, stream: false }),
+    }, ctrl);
+    if (!res.ok) return { ok: false, text: '', error: `Ollama HTTP ${res.status}` };
+    return { ok: true, text: ((await readAiJson(res)) as { response?: string }).response ?? '', provider: 'ollama', modelUsed: settings.aiModel };
+  } catch (err) {
+    return { ok: false, text: '', error: err instanceof Error ? err.message : 'AI request failed.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function testAiConnection(
   cfg: AiConfig,
   opts: { apiKeyOverride?: string; fetchImpl?: typeof fetch; settings?: Partial<AppSettings> | null } = {}
@@ -207,7 +259,7 @@ export async function testAiConnection(
   const profile = buildAiServiceProfile(cfg, opts.settings ?? {});
   const candidates = getCandidateAiEndpoints(cfg, opts.settings, fetchImpl);
   if (!candidates.length) {
-    return { ok: false, models: [], message: 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.' };
+    return { ok: false, models: [], message: ENDPOINT_RULE };
   }
   const timeoutMs = Math.max(2000, Math.min(20_000, cfg.timeoutMs ?? profile.timeoutMs ?? 10_000));
   const apiKey = (opts.apiKeyOverride ?? (await loadAiApiKey())).trim();
@@ -332,20 +384,15 @@ export async function runAiCompletion(
   const route = orderAiCandidates(cfg, opts.settings, fetchImpl);
   const candidates = route.ordered;
   if (!candidates.length) {
-    return { ok: false, text: '', error: 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.' };
+    return { ok: false, text: '', error: ENDPOINT_RULE };
   }
   const base = candidates[0];
-  const isLocal = isLocalAiEndpoint(base, cfg.provider);
-
-  // Strict privacy guard: NEVER send personal planner context to external cloud AI APIs unless user opted in!
-  if (opts.includesPersonalContext && !isLocal && !cfg.allowExternalData) {
-    return {
-      ok: false,
-      text: '',
-      error:
-        'Privacy Guard blocked sending personal planner data to an external AI API. Enable "Allow sending selected planner context to external AI" or switch to local Ollama.',
-    };
-  }
+  // Strict privacy guard (2.4.1A11: the shared decision): no personal planner context to an external API without opt-in.
+  const decision = decideAiSend({
+    enabled: true, endpoint: base, provider: cfg.provider, personal: Boolean(opts.includesPersonalContext), allowExternalData: cfg.allowExternalData,
+  });
+  if (!decision.allowed) return { ok: false, text: '', error: decision.reason };
+  const isLocal = decision.local;
 
   const model = selectModelForWorkload(cfg, opts.workload ?? 'planning');
   const apiKey = (opts.apiKeyOverride ?? (await loadAiApiKey())).trim();

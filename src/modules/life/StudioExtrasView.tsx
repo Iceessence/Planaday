@@ -10,6 +10,7 @@ import {
   type AutomationTrigger,
 } from '../../core/automations';
 import { addDaysIso } from '../../core/temporal';
+import { runAiSuggestion } from '../../core/aiClient';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { THEME_PRESETS } from '../../data/themes';
 import type { DiaryPayload, LifeRecord } from '../../core/types';
@@ -54,6 +55,7 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiProposal, setAiProposal] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [aiBlocked, setAiBlocked] = useState('');
 
   // Ritual step tracker — persisted in IndexedDB per logicalToday via period_reflection record!
   const [ritualTab, setRitualTab] = useState<'morning' | 'evening' | 'weekly'>('morning');
@@ -589,23 +591,17 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
               onClick={async () => {
                 if (!aiPrompt.trim()) return;
                 setAiBusy(true);
-                try {
-                  const res = await fetch(`${settings.aiEndpoint.replace(/\/+$/, '')}/api/generate`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ model: settings.aiModel, prompt: `Summarize cleanly into actionable planner bullet points:\n\n${aiPrompt}`, stream: false }),
-                  });
-                  const json = (await res.json()) as { response?: string };
-                  setAiProposal(json.response || 'No response returned by local model.');
-                } catch {
-                  setAiProposal('Could not reach configured Ollama endpoint — Planaday stays 100% functional offline without AI.');
-                } finally {
-                  setAiBusy(false);
-                }
+                // 2.4.1A11: the shared AI decision (endpoint rule and Explicit Privacy Opt-In) runs before anything is sent.
+                const res = await runAiSuggestion(settings, aiPrompt);
+                setAiBlocked(res.blocked ? res.error ?? '' : '');
+                setAiProposal(res.blocked ? '' : res.ok ? res.text || 'No response returned by local model.'
+                  : 'Could not reach configured Ollama endpoint — Planaday stays 100% functional offline without AI.');
+                setAiBusy(false);
               }}
             >
               {aiBusy ? 'Generating proposal…' : 'Propose Suggestion (Never Auto-Overwrites)'}
             </button>
+            {aiBlocked && <p className="dp-muted" role="alert">{aiBlocked} Nothing was sent.</p>}
             {aiProposal && (
               <div className="dp-card" style={{ background: 'var(--dp-surface-2)' }}>
                 <strong>AI Proposal (Review Before Saving):</strong>

@@ -31,8 +31,8 @@ for (const [status, count] of byStatus) console.log(`  ${String(count).padStart(
 for (const [batch, entry] of Object.entries(REDESIGN_BATCHES) as Array<[RedesignBatchId, (typeof REDESIGN_BATCHES)[RedesignBatchId]]>) {
   if (batchArg && batch !== batchArg) continue;
   const open = gaps.filter(gap => entry.views.includes(gap.view));
-  if (!open.length) { console.log(`\n${batch} (${entry.version}) ${entry.title}: complete`); continue; }
-  console.log(`\n${batch} (${entry.version}) ${entry.title}: ${open.length} open`);
+  if (!open.length) { console.log(`\n${batch} ${entry.title}: complete`); continue; }
+  console.log(`\n${batch} ${entry.title}: ${open.length} open`);
   for (const view of entry.views) {
     const row = LIVE_MODES.map(mode => {
       const gap = open.find(item => item.view === view && item.mode === mode);

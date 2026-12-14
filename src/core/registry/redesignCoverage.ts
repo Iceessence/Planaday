@@ -42,16 +42,16 @@ export type LedgerMode = LiveMode | (typeof FUTURE_MODES)[number];
 
 export type RedesignBatchId = '2.4.2' | '2.4.3' | '2.4.4' | '2.4.5' | '2.4.6' | '2.4.7' | '2.4.8';
 
-// Versions follow the owner's schedule of December 7, 2026: the protection assignments 2.4.1A1–2.4.1A11 (5.1.8–5.1.18)
-// come first, so the redesign batches start at 5.1.19.
-export const REDESIGN_BATCHES: Readonly<Record<RedesignBatchId, { version: string; title: string; views: readonly NavView[] }>> = {
-  '2.4.2': { version: '5.1.19', title: 'Planning and productivity', views: ['today', 'tasks', 'calendar', 'task_calendar', 'planner', 'projects', 'goals', 'habits', 'rituals', 'digital_planner'] },
-  '2.4.3': { version: '5.1.20', title: 'Household, chores and kitchen', views: ['chores', 'household', 'people', 'home_assets', 'pantry', 'shopping', 'meals', 'recipes'] },
-  '2.4.4': { version: '5.1.21', title: 'Music and Time Suite', views: ['music', 'alarms', 'clock', 'timers', 'stopwatch'] },
-  '2.4.5': { version: '5.1.22', title: 'Writing, notes and learning', views: ['notes', 'thoughts', 'diary', 'book_writing', 'learning', 'events', 'countdown'] },
-  '2.4.6': { version: '5.1.23', title: 'Finance, laboratory, health and analytics', views: ['finance', 'receipts', 'lab', 'health', 'reports', 'insights', 'history', 'travel'] },
-  '2.4.7': { version: '5.1.24', title: 'Connected modules, files and media', views: ['smart_home', 'automations', 'ai_assistant', 'shared', 'files', 'media'] },
-  '2.4.8': { version: '5.1.25', title: 'Studios, utilities, dashboards, Settings and residual routes', views: [
+// Prompt 2.4.1A11 (DOC-004): batches carry no release number. Versions are provisional and the development program's
+// prompt index alone assigns them, so code and documentation cannot disagree (tests/sharedContracts241A11.test.ts).
+export const REDESIGN_BATCHES: Readonly<Record<RedesignBatchId, { title: string; views: readonly NavView[] }>> = {
+  '2.4.2': { title: 'Planning and productivity', views: ['today', 'tasks', 'calendar', 'task_calendar', 'planner', 'projects', 'goals', 'habits', 'rituals', 'digital_planner'] },
+  '2.4.3': { title: 'Household, chores and kitchen', views: ['chores', 'household', 'people', 'home_assets', 'pantry', 'shopping', 'meals', 'recipes'] },
+  '2.4.4': { title: 'Music and Time Suite', views: ['music', 'alarms', 'clock', 'timers', 'stopwatch'] },
+  '2.4.5': { title: 'Writing, notes and learning', views: ['notes', 'thoughts', 'diary', 'book_writing', 'learning', 'events', 'countdown'] },
+  '2.4.6': { title: 'Finance, laboratory, health and analytics', views: ['finance', 'receipts', 'lab', 'health', 'reports', 'insights', 'history', 'travel'] },
+  '2.4.7': { title: 'Connected modules, files and media', views: ['smart_home', 'automations', 'ai_assistant', 'shared', 'files', 'media'] },
+  '2.4.8': { title: 'Studios, utilities, dashboards, Settings and residual routes', views: [
     'game_dev', 'presentations', 'whiteboard', 'kanban', 'photo_studio', 'code_studio', 'spreadsheets', 'scanner', 'pdf_studio', 'calculator',
     'home', 'quick_glance', 'all_in_one', 'spaces', 'custom_tab', 'settings', 'guide', 'trash',
   ] },
