@@ -15,12 +15,13 @@ export const modules = (): readonly Article[] => [
     'The agenda compares Planned and Actual time. Choose Log Actual to record when an event really happened and How did it go? to review it afterwards. Summary chips count what is still upcoming, overdue chores, chores due and open tasks, and open the matching list.',
     'The journal area holds the Daily journal and separate daily notes. Choose New daily note to add one. Day widgets can show meals with a Food History link, a quick mood from Great to Rough, wellness entries, weather and daily facts, depending on your settings. Filter daily fact topic narrows the facts, and you can add your own fact, mantra or quote with a topic. Open stickers and decor drawer and Turn on ink mode decorate the paper page.',
     'In Phone layout, Today is split into Plan, Notes and At a glance tabs with an overflow menu. Records you add here are the same records shown in their full modules.',
+    'In Simple, Today keeps a shorter page without the quick-add buttons, summary counts, Top Three priorities, free time and Planned vs. actual. New daily note appears after you turn on Independent Daily Notes on Today, and unfinished tasks from earlier days reach the Rollover Drawer after you turn on Auto Carry-Forward Unfinished Tasks, both under Presentation modes → Advanced features while using Simple.',
   ], ['article.capture', 'article.tasks', 'article.diary-save']),
   about('calendar', 'Using Flow Calendar', ['events', 'agenda', 'timeline', 'ics', 'calendar layers', 'conflicts'], [
-    'Switch presentation with Calendar, Month, Year, Timeline and Agenda. Day and Week open the Today Spread and the period planner. Use the period arrows, Today (Return to Today after you move away) and Jump to date to move around. Go to today is also in the command palette (Ctrl/Cmd + K).',
+    'Switch presentation with Calendar, Month, Year, Timeline and Agenda. Day and Week open the Today Spread and the period planner. Use the period arrows, Today (Return to Today after you move away) and Jump to date to move around. In Computer and Game Menu, the module toolbar or menu also offers Go to today.',
     'Create an event from the add button or by choosing a day. The event editor holds the title, dates, start time, duration chips such as 15m and 60m, calendar layer, category, color, reminder and family sharing. One-tap templates such as Work Meeting, Focus Block, Appointment, Family Visit, Workout and Birthday fill in common durations; save your own with + Save New Preset.',
     'Search events, locations and notes, then narrow the list with categories, sort order and the quick filters All, Upcoming, Important, Shared and Recurring. Reset clears them. Calendar layers such as Personal, Work, Laboratory, Family and Tasks & Chores can be shown or hidden. The Conflicts count lists overlapping events.',
-    'Timeline offers range chips from 1d to 30d, zoom from 1 minute up to 4 hours and a choice of how overlapping events are laid out. Agenda rows offer Duplicate and Edit. Full Page, H-Scroll and Compact Header change how the page scrolls.',
+    'Timeline offers range chips from 1d to 30d, zoom from 1 minute up to 4 hours and a choice of how overlapping events are laid out. Agenda rows offer Duplicate and Edit. Full Page, H-Scroll and Compact Header change how the page scrolls. Compact Header also hides the templates and Timeline controls. In Simple, the one-tap templates, range chips, zoom and overlap layout appear after you turn on Advanced Calendar Controls under Presentation modes → Advanced features while using Simple.',
     'Export .ics saves events to a calendar file and Import .ics reads one. Fetch ICS Feed reads a published feed as read-only events and needs a connection. Check imported times and repeats before relying on them.',
     'In Phone layout the switcher becomes tabs and advanced controls stay behind Show Controls. Calendar settings holds the module’s options. Event reminders are set in Settings → Notifications with Notify before event, 15 minutes by default.',
   ], ['article.event', 'article.periods', 'article.capture']),
@@ -37,14 +38,14 @@ export const modules = (): readonly Article[] => [
   ], ['article.periods', 'article.goals']),
   about('tasks', 'Using Tasks', ['to do', 'task list', 'subtasks', 'dependencies', 'board view'], [
     'Choose Add Task or New task. Besides the title, a task can have a Do Date, a Hard Due date, an energy level, an estimate, a priority, a task type, a scheduling context, tags, family sharing and importance.',
-    'Search tasks finds titles, tags and notes. Filter by priority and energy, choose one of the sort orders, or use quick lists such as All Active, Low Energy ≤ 15m, Missed Hard Due and Completed. Reset clears the filters. Switch between List View and Board View.',
-    'On a task row you can complete it, start a timer, choose Log Done to record time spent, use Pin to Today’s Favorites or rename it in place. Log Done records Actual Time (min) and Breaks (min), and Distraction (min) when you were distracted. Carry Forward Past moves active tasks whose Do Date has passed to today. Task Calendar opens the automatic schedule.',
+    'Search tasks finds titles, tags and notes. Filter by priority and energy, choose one of the sort orders, or use quick lists such as All Active, Low Energy ≤ 15m, Missed Hard Due and Completed. Reset clears the filters. Switch between List View and Board View. In Simple, More options, timers, pinning, Find time, the quick lists, priority and energy filters, Task Calendar and Board View appear after you turn on Advanced Tasks (Board, Timers & Energy Filters) under Presentation modes → Advanced features while using Simple.',
+    'On a task row you can complete it, start a timer, choose Log Done to record time spent, use the pin button (Pin to Today’s Favorites) or rename it in place. Log Done records Actual Time (min) and Breaks (min), and Distraction (min) when you were distracted. Carry Forward Past moves active tasks whose Do Date has passed to today. Task Calendar opens the automatic schedule.',
     'Open a task to edit its details. Use + Subtask and + Nest for nested subtasks, apply a checklist template, add dependencies, and use + Add Note or Link Existing for notes. Trash moves the task to Trash, where it can be restored for 30 days.',
     'Tasks do not have their own repeat setting. Use a repeating event or chore for regular work. In Phone layout the list keeps search and an overflow menu. Today’s From earlier days section offers Move to today for tasks whose Do Date has passed.',
     'Where your layout shows shortcut actions, such as quick actions or the add button, this module offers Tasks due today.',
   ], ['article.tasks', 'article.task-calendar', 'article.recover-item']),
   about('chores', 'Using Chores', ['housework', 'rooms', 'room health', 'cleaning schedule'], [
-    'Choose New chore or Add chore. Give it a Chore name, a Room or area and Repeat every with a unit. The form also sets the First due date and Quick snooze. More options adds the recurrence mode, energy, estimated minutes, difficulty, linked supplies, a reminder time and Share w/ Family. In Simple, More options appears after you turn on Chore Room Health & Analytics under Presentation modes → Advanced features while using Simple. Presets such as Wash Bedsheets, Kitchen Counters & Sink and Bathroom Reset add a common chore in one step.',
+    'Choose New chore or Add chore. Give it a Chore name, a Room or area and Repeat every with a unit. The form also sets the First due date and Quick snooze. More options adds the recurrence mode, energy, estimated minutes, difficulty, linked supplies, a reminder time and Share w/ Family. In Simple, More options, the one-tap presets, Pause chore, minutes on completion, room freshness and Room health appear after you turn on Chore Room Health & Analytics under Presentation modes → Advanced features while using Simple, and Done Today reads Done. Presets such as Wash Bedsheets, Kitchen Counters & Sink and Bathroom Reset add a common chore in one step.',
     'Search chores, rooms and supplies, filter by room or energy, sort by due date, drag order or room freshness, and use quick filters such as Overdue, Due Today & Overdue and Fresh. Reset clears them.',
     'On a chore choose Done Today, or Done on another date… to record a past completion with minutes and an optional supply deduction. Change due date…, Custom snooze… and Pause chore change its schedule without recording a completion. History lists completions; use Correct date or Delete to fix a wrong completion. Chore reminders sends a daily reminder of due chores at the Reminder time, and a chore can have its own reminder time.',
     'Room health shows how fresh each room is. Rename a room from its card. Replay another date shows room freshness as of a past date. Export CSV saves the chore list as a CSV file.',
@@ -59,7 +60,7 @@ export const modules = (): readonly Article[] => [
     'Quick Glance shows essentials for right now and opens Flow Calendar, Full Today Spread, Week Spread and Task Calendar.',
     'Quick actions include Start Timer, Stopwatch, Take Note, Add Task, Add Chore, Record Meal and Diary Entry. Add Task opens a small task box on the same screen.',
     'Type in the capture box and choose Capture to send a thought or errand to the Quick Capture inbox. Start 25m Focus Timer starts a focus session.',
-    'All, Goals and Timers switch what the glance shows. Goals shows the Goals module here, including Add Goal, milestones and Block Time.',
+    'Each card’s All, Goals or Timers button leaves Quick Glance and opens the full Tasks, Chores, Goals or Timers module.',
   ], ['article.widgets', 'article.goals', 'article.capture']),
   about('all_in_one', 'Using All-in-One Scroll', ['all in one', 'one page', 'stacked sections', 'scroll everything'], [
     'All-in-One Scroll stacks module sections on one long page, starting with Today Spread. Expand All and Collapse All open or close every section at once. Open Dedicated Tab opens a section’s full module.',
@@ -93,7 +94,7 @@ export const modules = (): readonly Article[] => [
     'Switch to Occasions for yearly events such as birthdays and anniversaries.',
   ], ['article.about-events', 'article.occasions']),
   about('notes', 'Using Notes & Graph', ['notes', 'notebooks', 'wiki links', 'connection graph', 'sub-notes', 'version history'], [
-    'Choose New Note to start a note. Notes belong to a notebook; built-in notebooks cover common areas and you can add your own. Connection Graph shows how linked notes relate. Scan Physical Note captures a page with the camera or imports an image for text recognition.',
+    'Choose New Note to start a note. Notes belong to a notebook; built-in notebooks cover common areas and you can add your own. Connection Graph shows how linked notes relate; in Simple it appears after you turn on Additional Enabled Modules under Presentation modes → Advanced features while using Simple. Scan Physical Note captures a page with the camera or imports an image for text recognition.',
     'Search note titles, content and #tags, sort the list, and use All Notes, Pinned Only or Archived. Reset clears the filters. Select several notes to pin, move to Trash or clear the selection together.',
     'The editor has Edit, Split and Preview modes. The toolbar adds headings, a Checklist, bold, italic, underline and strike, highlight, dividers, numbered lists, callouts, tables, code, wiki links, attachments, a sketch and a voice recording. Pin note keeps a note at the top.',
     'History opens Version History with saved versions and a line-by-line comparison. Restoring a version can be undone. If Planaday finds an unsaved draft from an interrupted session, it offers Restore to Original Note so the draft goes back to the right note.',
@@ -111,6 +112,7 @@ export const modules = (): readonly Article[] => [
     'Record an overall mood from Great to Rough, feeling words such as Calm and Grateful, and custom moods. Ratings use sliders, and Sleep (hrs), Exercise (min) and Water (cups) record body metrics. + Add Category creates a custom tracker such as a counter, duration, measurement, checkbox or text.',
     'Prompt categories such as Morning, Evening, Gratitude, Growth and Calm & Stress suggest what to write. Shuffle and Next → change the prompt, + Write About This adds it to the entry and + Save Prompt keeps your own.',
     'Add Daily Photo attaches a photo with a caption, and Browse All Days Photos opens the album. Mood trends compare two metrics you choose over a period you choose. Search past entries, filter by mood and sort them to reopen an earlier day.',
+    'In Simple, mood and ratings, body metrics, prompts, check-in entries, daily photos and trends appear after you turn on Diary Wellness Trackers & Trends under Presentation modes → Advanced features while using Simple.',
     'Diary changes are saved as you write and are not part of Undo. Keep a backup before large edits.',
     'Where your layout shows shortcut actions, such as quick actions or the add button, this module offers Write in the diary.',
   ], ['article.diary-save', 'article.backup']),
@@ -147,7 +149,7 @@ export const modules = (): readonly Article[] => [
   about('shopping', 'Using Groceries', ['shopping list', 'grocery list', 'stores', 'aisles', 'checkout'], [
     'Choose Add item and enter the Grocery item, Qty, Grocery unit and Store. Filter by store with All Stores or a named store, and search the list and aisles. All Items, Still Needed and In Cart ✓ switch between what is left and what is in the cart. Reset clears the filters.',
     'On an item, check it off, change the quantity, record a price or expiry date, edit or delete it. The edit dialog changes the Item name, Unit and Aisle; choose Save Item to keep it.',
-    '+ Par Drops & Chore Supplies adds pantry items below their par level and supplies used by chores. Review the suggestions before choosing Add par drops and chore supplies.',
+    '+ Par Drops & Chore Supplies adds pantry items below their par level and supplies used by chores straight to the list. Review the list afterwards and remove anything you do not need.',
     'When you finish shopping, choose Finish Checked → Pantry to move checked items into the pantry. Link checkout total to Finance expenses records the total as an expense. Scan Receipt and Receipts open receipt scanning instead.',
     'Where your layout shows shortcut actions, such as quick actions or the add button, this module offers Add to shopping list.',
   ], ['article.groceries', 'article.receipts', 'article.about-pantry']),
@@ -188,11 +190,11 @@ export const modules = (): readonly Article[] => [
     'Choose Add Person or New contact. Record the name, favorite coffee or food, clothing or shoe sizes and a keep-in-touch interval. Each card shows the Next check-in date. Caught Up Today records contact and moves the next check-in forward by that interval. Delete removes the person.',
     'The Gift Planner keeps a Gift idea, Gift recipient and Budget. Choose Add Gift to save it. Select a gift’s stage to move it from Idea to Purchased, Wrapped and Delivered. Move gift idea to Trash removes it.',
   ], ['article.people', 'article.about-events']),
-  about('finance', 'Using Money & Bills', ['budget', 'bills', 'subscriptions', 'expenses', 'warranties'], [
-    'Add a bill or subscription with its Amount, Currency, Cadence, Next due date and whether it uses Autopay or is a free trial. Search bills & subscriptions…, sort them and use All, Manual and Free Trials. Reset clears the filters.',
+  about('finance', 'Using Finance & Bills', ['money', 'budget', 'bills', 'subscriptions', 'expenses', 'warranties'], [
+    'Add a bill or subscription with its Amount, Currency, Cadence, Next due date and whether it uses Autopay or is a free trial. Search bills & subscriptions…, sort them and use All, Autopay, Manual and Free Trials. Reset clears the filters.',
     'Envelope budgets are set per Budget month with a Budget category, Limit and Envelope currency; choose Save. All-Time shows totals across months.',
     'Use + Log or Log expense to record an Expense with its category and amount. Search expenses finds earlier entries.',
-    '+ Warranty tracks when a warranty expires. + Wish adds an item and Price to a cool-off wishlist so you can wait before buying. Scan Receipt and Receipt Library open receipt scanning, and Finance settings hold the default currency.',
+    '+ Warranty tracks when a warranty expires. + Wish adds an item and Price to a cool-off wishlist so you can wait before buying. Scan Receipt and Receipt Library open receipt scanning, and Finance & Bills settings hold the default currency.',
     'Planaday records the amounts you enter. It does not connect to bank accounts or give financial advice.',
     'Where your layout shows shortcut actions, such as quick actions or the add button, this module offers New expense.',
   ], ['article.money', 'article.receipts']),
@@ -212,7 +214,7 @@ export const modules = (): readonly Article[] => [
   ], ['article.review', 'article.about-reports']),
   about('reports', 'Using Reports & Analytics', ['reports', 'analytics', 'statistics', 'weekly review', 'digest'], [
     'Choose a period such as day, week, month, quarter, year, all or custom, filter by category and compare it with the previous period. Export CSV saves the figures and Print / PDF prints the report.',
-    'End-of-period digests summarize each week, month and year, for example End-of-Week. When laboratory records exist, a laboratory report summarizes recent samples.',
+    'End-of-period digests summarize each week, month and year, for example End-of-Week. The Laboratory Operations Report summarizes samples, turnaround, work hours, purchasing and calibrations for the selected period. On a phone it is under Laboratory report.',
     'Figures come from the records stored in Planaday. Missing or uncompleted records change the totals.',
   ], ['article.review', 'article.about-history']),
   about('lab', 'Using Lab Management', ['laboratory', 'samples', 'reagents', 'qc', 'calibration', 'nir', 'lab pricing'], [
