@@ -156,7 +156,8 @@
         "level": "ci",
         "result": "passed",
         "facts": [
-          "No capabilities removed against 5.1.19. Added: two features, three behavior contracts and seven test files, with their capabilities. Changed: four Chores default descriptions, three test files and the action-safety feature. The suite detected 91 of 91 controlled behavioral mutations across 37 contracts.",
+          "No capabilities removed against 5.1.19. Added: two features, three behavior contracts and seven test files, with their capabilities.",
+          "Changed: four Chores default descriptions, three test files and the action-safety feature. The suite detected 91 of 91 controlled behavioral mutations across 37 contracts.",
           "Each of the six representative faults (removed action, broken save, mislabelled count, bypassed ownership, missing Help entry, unchosen sample data) is caught by a named check, and each of the 37 enforcement cases names a running test.",
           "The design gate recorded only the Guide version label, with no material change."
         ]
