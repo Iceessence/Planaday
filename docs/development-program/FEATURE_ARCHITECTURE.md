@@ -221,7 +221,12 @@ Every developer follows the same permanent workflow whenever they add or modify 
    needs new visual references and a change record ([Design integrity §4.6](DESIGN_INTEGRITY.md#46-updating-references-the-only-way)).
 9. **Update Layout Explorer:** change the presentation registry's comparison entries when the module's availability
    changes.
-10. **Update user-facing documentation**, then run `npm run features -- doc --write`.
+10. **Update user-facing documentation**, then run `npm run features -- doc --write`. Since 5.1.19 (Prompt 2.4.1A10)
+    this includes the public Help Center in `src/help/`. Link every delivered feature from an authored article, name
+    each new action label in its module overview (`src/help/modules.ts`), give each new setting its default, range and
+    effect, and keep any capability that has not shipped in a sentence that says it is planned. Verify the steps in the
+    running app; a label that exists is not proof that the instruction works.
+    `tests/helpCoverage241A10.test.ts` refuses most omissions. See [Offline Help](OFFLINE_HELP.md#maintenance).
 11. **Pass mandatory release gates.** Set `implemented_verified` only with tests and runtime access in each live
     presentation. Physical-device acceptance stays pending until the owner records it.
 

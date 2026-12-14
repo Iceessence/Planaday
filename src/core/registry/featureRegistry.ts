@@ -244,9 +244,9 @@ const futurePresentations = {
 
 // The four location corrections share the existing Layout Explorer and offline Help readers.
 // Only the directions changed. The controls, permission checks and user placements remain owned by their modules.
-function discoveryReview(location: string, workflow: string, music = false): IntegrationReview {
+function discoveryReview(location: string, workflow: string, music = false, reviewedIn = '5.1.18'): IntegrationReview {
   return {
-    reviewedIn: '5.1.18',
+    reviewedIn,
     inspected: {
       module: location, presentations: 'Simple, Advanced, Phone, Game Menu and Computer, including module overrides.',
       workflows: workflow, contracts: ['design.guide', 'design.settings', ...(music ? ['design.music'] : [])],
@@ -1133,13 +1133,14 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     title: 'Find a feature in the Layout Explorer',
     summary: 'Search every registered feature and see, for each layout, whether it is there, where, whether it shows by default, whether it can be switched on or moved, and on which platforms.',
     owner: 'settings',
-    introduced: '5.1.12', lastModified: '5.1.12', revision: 1, status: 'implemented',
+    introduced: '5.1.12', lastModified: '5.1.19', revision: 2, status: 'implemented',
     classification: ['navigation'],
+    integrationReview: discoveryReview('Settings → Layout Explorer → Find a feature', 'Find a feature, then read its topic through Guide & Help → Help Center.', false, '5.1.19'),
     capabilities: [
       { key: 'fromRegistries', text: 'Every answer comes from the feature, screen-part and presentation registries, for every feature in every layout, reserved ones included; the application reads a digest generated from the feature registry, which stays build-time only.' },
       { key: 'explainsAbsence', text: 'A feature a layout does not have says why, and claims no default visibility, switching on, moving or secondary workflow there.' },
       { key: 'searchAndSwitch', text: 'The tab loads on demand, searches by name, summary or ID, and switches between layouts.' },
-      { key: 'helpPending', text: 'Help articles are marked pending until the Help Center arrives with Prompts 2.4.1A9 and 2.4.1A10.' },
+      { key: 'helpPending', text: 'Each feature in this version names its Help Center topic (Guide & Help → Help Center); a feature this version lacks has none. The key keeps its 5.1.12 name.' },
     ],
     views: ['settings'],
     platforms: { android: 'full', windows: 'full', web: 'full' },
@@ -1156,6 +1157,69 @@ export const FEATURE_REGISTRY: readonly FeatureDefinition[] = [
     verification: { tests: ['tests/layoutUi241A4.test.tsx'], physical: 'pending' },
     docs: ['docs/development-program/LAYOUT_MIGRATION_PROTECTION.md', 'docs/development-program/FEATURE_ARCHITECTURE.md'],
     sources: ['src/core/layout/featureAccess.ts', 'src/core/layout/featureDigest.generated.ts', 'scripts/features/feature-digest.ts', 'src/components/Settings/center/LayoutFeatureFinder.tsx'],
+  },
+  {
+    id: 'help.center',
+    title: 'Help Center',
+    summary: 'Search and read offline instructions for every module, setting and action, then open the place a topic describes.',
+    owner: 'guide', affects: ['settings'],
+    introduced: '5.1.19', lastModified: '5.1.19', revision: 1, status: 'implemented',
+    classification: ['navigation', 'information_display'],
+    capabilities: [
+      { key: 'guideEntry', text: 'Guide & Help → Help Center opens the reader over the Guide; Back or Close returns to the unchanged Guide, its directory and its changelog.' },
+      { key: 'searchFirst', text: 'The reader opens on search and topics; it and its search index load only when opened, on this device, without a network request.' },
+      { key: 'liveAvailability', text: 'Each topic states its availability from the current modules, links, presentation, sign-in and role, and names the setting that changes it; Help never changes a setting or grants access.' },
+      { key: 'devicePermissions', text: 'On Android a destination that needs a notification or exact-alarm permission the device reports as denied is marked Permission required and does not open; an unknown state never blocks.' },
+      { key: 'safeNavigation', text: 'Opening a destination closes the reader and only changes the view or Settings page; it never runs a record operation.' },
+    ],
+    views: ['guide'],
+    platforms: { android: 'full', windows: 'full', web: 'full' },
+    presentations: {
+      simple: { kind: 'nested_destination', where: 'Guide & Help → Help Center.', condition: 'Guide & Help is shown in Simple only when it is switched on.', evidence: ['tests/helpActivation241A10.test.tsx'] },
+      advanced: { kind: 'nested_destination', where: 'Guide & Help → Help Center.', evidence: ['tests/helpActivation241A10.test.tsx'] },
+      phone: { kind: 'nested_destination', where: 'Guide & Help → Help Center.' },
+      game_menu: { kind: 'nested_destination', where: 'Guide & Help tile → Help Center.' },
+      computer: { kind: 'nested_destination', where: 'Guide & Help → Help Center.' },
+      ...futurePresentations,
+    },
+    integrationReview: {
+      reviewedIn: '5.1.19',
+      inspected: {
+        module: 'Guide & Help header controls and the bundled offline reader.', presentations: 'Simple, Advanced, Phone, Game Menu and Computer, with module overrides and controller input.',
+        contracts: ['design.guide', 'design.settings'], workflows: 'Find a topic by search, read it, open its destination, return with Back.',
+        controls: 'Feature Directory, changelog, Open Settings and the new Help Center button.', settings: 'No new preference; Help reads existing visibility, module and presentation settings.',
+        navigation: 'The reader is a modal over the Guide; destinations use the Settings Center target builder or the module route.',
+        responsive: 'Header buttons wrap; the reader stacks on narrow screens and shows adjacent panes in Advanced and Computer.',
+        screenshots: 'Guide design references change for the added header button; see the 5.1.19 visual change record.',
+        customization: 'Existing Guide placement and every user layout are unchanged.', permissions: 'Live settings and readable Android permissions decide availability; Help never grants access.',
+        platforms: 'Bundled offline on Android, Windows and web.',
+      },
+      alternatives: [
+        { option: 'Help Center button in the Guide header', chosen: true, reason: 'The Guide is the established Help entry in every presentation and keeps its directory and changelog.' },
+        { option: 'Global Help button in the shell header', chosen: false, reason: 'Adds a persistent control to every screen and every presentation frame.' },
+        { option: 'Replace the Guide directory with the reader', chosen: false, reason: 'Would remove the established directory and changelog, which A10 must preserve.' },
+      ],
+      plans: Object.fromEntries(LIVE_PRESENTATIONS.map(mode => [mode, {
+        location: mode === 'game_menu' ? 'Guide & Help tile, header row.' : 'Guide & Help header row, beside the changelog.',
+        reason: 'The Guide is where people already look for help.', defaultVisibility: 'visible',
+        configurable: 'Follows the Guide module’s visibility; no separate switch.', alternatives: 'Feature Directory and Layout Explorer remain available.',
+        recordContext: 'No record context; the reader reads current settings only.',
+        interaction: mode === 'game_menu' ? 'Directional focus, confirm and Back with an optional controller.' : mode === 'phone' ? 'Tap, read and Back.' : 'Search, read and open using keyboard or touch.',
+        responsive: 'Buttons wrap; the reader stacks on narrow screens.', navigation: 'Modal over the Guide; Back closes it.',
+        permissions: 'Never enables a module, grants a permission or runs an action.',
+        effectOnControls: 'Existing Guide controls keep their order and behavior.', effectOnWorkflows: 'Adds a search-first path; the directory workflow is unchanged.',
+        documentation: 'OFFLINE_HELP.md and the Help Center itself.', verification: 'tests/helpActivation241A10.test.tsx, Help tests and the quality workflows that open it from the Guide.',
+      }])) as IntegrationReview['plans'],
+      material: false, ownerReview: { required: false, status: 'not_required', note: 'Adds the reader the Guide design contract already describes (search, topics, open topic) as one header button.' },
+    },
+    offline: 'full', sync: 'not_stored', visibility: 'default',
+    accessibility: [
+      { key: 'modalFocus', text: 'The reader is a labelled modal dialog; focus moves into it, returns to the Help Center button on close, and Back closes it.' },
+      { key: 'textStates', text: 'Every availability state and recovery is written in words.' },
+    ],
+    verification: { tests: ['tests/helpActivation241A10.test.tsx', 'tests/helpCenter241A9.test.tsx', 'tests/helpCoverage241A10.test.ts', 'tests/helpDocumentation241A10.test.ts'], physical: 'pending' },
+    docs: ['docs/development-program/OFFLINE_HELP.md'],
+    sources: ['src/help/HelpCenter.tsx', 'src/help/library.ts', 'src/modules/life/GuideView.tsx'],
   },
   {
     id: 'updates.networkRestriction',

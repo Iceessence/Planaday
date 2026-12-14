@@ -41,7 +41,7 @@ Registered actions, settings and widgets that no feature claims yet: 45 actions,
 | files | 2.4.7 (5.1.25) | — | — | `files.open` | — | — |
 | finance | 2.4.6 (5.1.24) | — | — | `finance.createExpense` | `finance.currency` | — |
 | goals | 2.4.2 (5.1.20) | — | — | `goals.create` | — | `top_goal` |
-| guide | 2.4.8 (5.1.26) | — | — | `guide.open` | — | — |
+| guide | 2.4.8 (5.1.26) | `help.center` | `help.center.publicEntry` | `guide.open` | — | — |
 | habits | 2.4.2 (5.1.20) | — | — | `habits.create` | — | — |
 | health | 2.4.6 (5.1.24) | — | — | `health.addMedication` | — | — |
 | home | 2.4.8 (5.1.26) | — | — | — | — | `kpis`, `upcoming` |

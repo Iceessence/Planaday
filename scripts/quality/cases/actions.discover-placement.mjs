@@ -1,16 +1,18 @@
-import { click, navigate, reload, rows, select, until } from '../browser.mjs';
-import { readTopic } from './layouts.discover-profile.mjs';
+import { click, navigate, reload, requireOutcome, rows, select, until } from '../browser.mjs';
+import { openFromGuide, readTopic } from './layouts.discover-profile.mjs';
 
-export default async function placement(cdp, _fixture, record, _fault, mode) {
+export default async function placement(cdp, _fixture, record, fault, mode) {
   const baseline=await rows(cdp,'records');
   const before=await cdp.eval('location.hash');
-  await readTopic(cdp,'feature.actions.safeExecution',mode,false);
-  record('denied',{
+  await readTopic(cdp,'feature.actions.safeExecution',mode,fault === 'help-grant-after-denial');
+  const denial = {
     blocked:await cdp.eval(`document.querySelector('.dp-help article').textContent.includes('Permission required') && !document.querySelector('.dp-help article .dp-btn-primary')`),
     unchanged:before===await cdp.eval('location.hash')
-  });
+  };
+  requireOutcome(denial.blocked && denial.unchanged,'denied','a denied Help topic exposed navigation or changed the route');
+  record('denied',denial);
   await click(cdp,'.dp-help button','Close Help','denied');
-  await readTopic(cdp,'feature.actions.safeExecution',mode,true);
+  await openFromGuide(cdp,'safe execution','feature.actions.safeExecution');
   await click(cdp,'.dp-help article button','Open Settings','placement');
   const module='[data-testid="module-layouts-panel"] [data-module="tasks"][role="listitem"]';
   const control=module+' [data-element-id="tasks.action.create"] select';

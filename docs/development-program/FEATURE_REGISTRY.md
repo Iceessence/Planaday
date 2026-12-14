@@ -16,7 +16,8 @@ Each feature has a stable ID, an owner, an honest status and an integration plan
 | `backup.restore` | app | Implemented | baseline | 5.1.9 (r3) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `chores.recurrence.calendarUnits` | chores | Implemented and verified | 5.1.6 | 5.1.6 (r1) | record control | record control | record control | record control | record control | future dependency | future dependency |
 | `chores.snooze` | chores | Implemented | 5.1.6 | 5.1.6 (r1) | contextual action | contextual action | contextual action | contextual action | contextual action | future dependency | future dependency |
-| `layouts.featureFinder` | settings | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
+| `help.center` | guide | Implemented | 5.1.19 | 5.1.19 (r1) | nested destination | nested destination | nested destination | nested destination | nested destination | future dependency | future dependency |
+| `layouts.featureFinder` | settings | Implemented | 5.1.12 | 5.1.19 (r2) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `layouts.migrationProtection` | app | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `layouts.moduleOverride` | app | Implemented | 5.1.5 | 5.1.18 (r3) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
 | `layouts.newComponentPolicy` | app | Implemented | 5.1.12 | 5.1.12 (r1) | central setting | central setting | central setting | central setting | central setting | future dependency | future dependency |
@@ -341,17 +342,43 @@ Push a due chore back by the global default or by the chore’s own snooze inter
 | minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
 | custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
 
+### `help.center` — Help Center
+
+Search and read offline instructions for every module, setting and action, then open the place a topic describes.
+
+- **Owner:** guide; affects settings
+- **Status:** Implemented
+- **Classification:** navigation, information display; integration review 5.1.19 (owner review not required)
+- **Platforms:** Android full, Windows full, browser full
+- **Navigation:** `guide`
+- **Offline:** full; **sync:** not stored; **visibility:** default
+- **Capabilities:** `guideEntry` Guide & Help → Help Center opens the reader over the Guide; Back or Close returns to the unchanged Guide, its directory and its changelog. `searchFirst` The reader opens on search and topics; it and its search index load only when opened, on this device, without a network request. `liveAvailability` Each topic states its availability from the current modules, links, presentation, sign-in and role, and names the setting that changes it; Help never changes a setting or grants access. `devicePermissions` On Android a destination that needs a notification or exact-alarm permission the device reports as denied is marked Permission required and does not open; an unknown state never blocks. `safeNavigation` Opening a destination closes the reader and only changes the view or Settings page; it never runs a record operation.
+- **Accessibility:** `modalFocus` The reader is a labelled modal dialog; focus moves into it, returns to the Help Center button on close, and Back closes it. `textStates` Every availability state and recovery is written in words.
+- **Behavioral contracts:** `help.center.publicEntry` ([details](BEHAVIOR_CONTRACTS.md))
+- **Documentation:** `docs/development-program/OFFLINE_HELP.md`
+- **Verification:** `tests/helpActivation241A10.test.tsx`, `tests/helpCenter241A9.test.tsx`, `tests/helpCoverage241A10.test.ts`, `tests/helpDocumentation241A10.test.ts`; physical-device acceptance pending
+
+| Presentation | Disposition | Where | Evidence |
+| --- | --- | --- | --- |
+| simple | nested destination | Guide & Help → Help Center. Guide & Help is shown in Simple only when it is switched on. | `tests/helpActivation241A10.test.tsx` |
+| advanced | nested destination | Guide & Help → Help Center. | `tests/helpActivation241A10.test.tsx` |
+| phone | nested destination | Guide & Help → Help Center. | — |
+| game_menu | nested destination | Guide & Help tile → Help Center. | — |
+| computer | nested destination | Guide & Help → Help Center. | — |
+| minimalist | future dependency | Not delivered. Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode. Depends on Prompt 2.5 (Minimalist). | — |
+| custom | future dependency | Not delivered. Custom is a reserved mode; the Custom Layout Editor will place this feature as a component. Depends on Prompt 2.6 (Custom Layout Editor). | — |
+
 ### `layouts.featureFinder` — Find a feature in the Layout Explorer
 
 Search every registered feature and see, for each layout, whether it is there, where, whether it shows by default, whether it can be switched on or moved, and on which platforms.
 
 - **Owner:** settings
 - **Status:** Implemented
-- **Classification:** navigation
+- **Classification:** navigation; integration review 5.1.19 (owner review not required)
 - **Platforms:** Android full, Windows full, browser full
 - **Navigation:** `settings`
 - **Offline:** full; **sync:** not stored; **visibility:** advanced
-- **Capabilities:** `fromRegistries` Every answer comes from the feature, screen-part and presentation registries, for every feature in every layout, reserved ones included; the application reads a digest generated from the feature registry, which stays build-time only. `explainsAbsence` A feature a layout does not have says why, and claims no default visibility, switching on, moving or secondary workflow there. `searchAndSwitch` The tab loads on demand, searches by name, summary or ID, and switches between layouts. `helpPending` Help articles are marked pending until the Help Center arrives with Prompts 2.4.1A9 and 2.4.1A10.
+- **Capabilities:** `fromRegistries` Every answer comes from the feature, screen-part and presentation registries, for every feature in every layout, reserved ones included; the application reads a digest generated from the feature registry, which stays build-time only. `explainsAbsence` A feature a layout does not have says why, and claims no default visibility, switching on, moving or secondary workflow there. `searchAndSwitch` The tab loads on demand, searches by name, summary or ID, and switches between layouts. `helpPending` Each feature in this version names its Help Center topic (Guide & Help → Help Center); a feature this version lacks has none. The key keeps its 5.1.12 name.
 - **Accessibility:** `statusCount` The number of matching features is announced as a status, and every fact on a card is text.
 - **Behavioral contracts:** `layouts.featureAccess` ([details](BEHAVIOR_CONTRACTS.md))
 - **Documentation:** `docs/development-program/LAYOUT_MIGRATION_PROTECTION.md`, `docs/development-program/FEATURE_ARCHITECTURE.md`

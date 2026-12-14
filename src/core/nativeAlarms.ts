@@ -273,6 +273,19 @@ export async function checkNativeExactAlarmStatus(): Promise<'granted' | 'denied
   }
 }
 
+/** Reads the notification permission without asking for it. A permission not yet requested is 'unknown'. */
+export async function checkNativeNotificationPermission(): Promise<'granted' | 'denied' | 'unknown'> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!plugin?.checkPermissions) return 'unknown';
+  try {
+    const { display } = await plugin.checkPermissions();
+    return display === 'granted' ? 'granted' : display === 'denied' ? 'denied' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 export async function openNativeExactAlarmSettings(): Promise<'granted' | 'denied' | 'unsupported'> {
   const cap = getCapacitor();
   if (!cap?.isNativePlatform?.()) return 'unsupported';

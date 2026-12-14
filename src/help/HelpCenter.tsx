@@ -98,6 +98,7 @@ export function HelpCenter({host,topic,language='en'}:Props) {
       <strong>{state.state}</strong>
       {state.reason && <p>{state.reason}</p>}
       {entry.body.map((text,i)=><p key={i}>{text}</p>)}
+      {entry.article?.offline === false && <p>Read this guide offline. Completing the task needs a connection.</p>}
       {variant && <p>{variant}</p>}
       {specific && <p>{specific}</p>}
       {entry.feature?.platformNote && <p>{entry.feature.platformNote}</p>}
@@ -147,7 +148,7 @@ export function HelpCenter({host,topic,language='en'}:Props) {
             {filter('availability','Availability',options(states))}
             {filter('mode','Compare layout',modes.map(m=>({value:m.id,label:m.label})))}
             {filter('platform','Compare device',options(['android','windows','web']))}
-            {filter('offline','Works offline',options(['yes','no']))}
+            {filter('offline','Task works offline',options(['yes','no']))}
             {filter('permission','Access',options(['ordinary','required']))}
             {filter('version','Introduced',options([...new Set(data.rows.flatMap(r=>r.entry.introduced?[r.entry.introduced]:[]))]))}
           </div>
@@ -170,20 +171,20 @@ export function HelpCenter({host,topic,language='en'}:Props) {
 export function helpNavigation(canLeave:(target:Destination)=>boolean, openView:(view:Destination['view'])=>void):Host['navigate'] {
   return target=>{
     if (!canLeave(target)) return false;
-    if (target.center) openSettingsTarget(target.center);
+    if (target.center) openSettingsTarget(target.center, () => openView('settings'));
     else openView(target.view);
     return true;
   };
 }
 
-// Internal composition for the existing shell. The caller supplies its live authorization and dirty-work guards.
-// No production launch control is installed until the complete manual is accepted.
+// Composition for the existing shell. The caller supplies its live authorization and dirty-work guards.
+// Guide → Help Center is the public launch control (2.4.1A10). A null topic opens search and topics.
 export function ContextHelp({topic,close,permits,canLeave,online}:{
-  topic?:string;close:()=>void;permits:Host['permits'];canLeave:(target:Destination)=>boolean;online:boolean;
+  topic?:string|null;close:()=>void;permits:Host['permits'];canLeave:(target:Destination)=>boolean;online:boolean;
 }) {
   const app=useApp();
   const layout=useLayout();
-  return <HelpCenter topic={topic ?? 'module.'+layoutModuleForView(app.activeView).id} host={{
+  return <HelpCenter language={app.settings.locale} topic={topic===null ? undefined : topic ?? 'module.'+layoutModuleForView(app.activeView).id} host={{
     settings:app.settings,platform:detectUpdatePlatform(),online,preview:!!layout.preview,permits,close,controller:layout.context.gameMenu.controller,
     mode:id=>layout.resolveModule(id).mode,customization:layout.customizationFor,newParts:layout.newComponentPolicy,
     navigate:helpNavigation(canLeave, app.setActiveView)

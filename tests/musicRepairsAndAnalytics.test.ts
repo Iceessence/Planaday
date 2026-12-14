@@ -63,6 +63,22 @@ function makeTrack(id: string, overrides: Partial<NavidromeTrack> = {}): Navidro
 }
 
 describe('Planaday Music Critical Repairs, 10-Star Ratings, Smart Playlists, Shuffle & Analytics', () => {
+  it('requires enough unique coverage even when a song ends naturally', async () => {
+    const now = Date.now();
+    for (const listened of [10, 99, 100]) {
+      const track = makeTrack('end-' + listened, { durationSec: 200 });
+      await musicAnalytics.startTrackSession({
+        profileScope: 'local_primary', track, offline: false, startPositionSec: 200 - listened,
+        playing: true, source: 'planaday_web', nowMs: now,
+      });
+      const event = await musicAnalytics.finalizeActiveSession('auto_ended', now + listened * 1000, 200);
+      expect(event?.uniqueCoveragePct).toBe(listened / 2);
+      expect(event?.completedPlay).toBe(listened >= 100);
+      expect(event?.qualifiedPlay).toBe(listened >= 30);
+      expect(event?.skipped).toBe(false);
+    }
+  });
+
   beforeEach(async () => {
     vi.restoreAllMocks();
     musicActionGuard.__resetForTests();

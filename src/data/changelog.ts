@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.19',
+    date: '2026-12-13',
+    title: 'Help Center',
+    highlights: ['Open Guide & Help, then choose Help Center to search instructions for every module, setting and action, even offline.'],
+    bugFixes: ['Corrected Guide locations, storage wording and Settings names, and removed duplicate settings controls from the Settings Center.', 'Music statistics now describe completed and qualified plays as they are counted.'],
+    performanceAndSync: ['Help loads only when you open it and builds its search index on this device without contacting a server.'],
+    mobileAndUx: ['Help Center works with touch, keyboard and controller, and Back returns to the Guide.', 'Layout Explorer now points to the Help Center topic for each feature.'],
+    storageAndData: ['No data or layout migration is required.'],
+    knownLimitations: ['Help is written in English. One Spanish troubleshooting topic is included, which is not full translation coverage.', 'Physical-device testing of this release is pending.'],
+  },
+  {
     version: '5.1.18',
     date: '2026-12-13',
     title: 'Offline Help preparation',

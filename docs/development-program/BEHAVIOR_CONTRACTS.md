@@ -17,6 +17,7 @@ What each registered feature must keep doing, the tests that show it, and the co
 | `chores.recurrence.calendarArithmetic` | `chores.recurrence.calendarUnits` | behavior, migration, sync, validation | 9 | 64 | 3 | android, windows, web |
 | `chores.snooze.defaultSetting` | `chores.snooze` | behavior, migration, presentation | 3 | 18 | 2 | android, windows, web |
 | `chores.snooze.dueDate` | `chores.snooze` | behavior, persistence, presentation, sync | 6 | 58 | 4 | android, windows, web |
+| `help.center.publicEntry` | `help.center` | behavior, workflow, permission, offline, accessibility, recovery, native | 4 | 20 | 4 | android, windows, web |
 | `layouts.customReconciliation` | `layouts.newComponentPolicy` | behavior, migration, permission, presentation, recovery, validation | 7 | 52 | 3 | android, windows, web |
 | `layouts.featureAccess` | `layouts.featureFinder` | behavior, validation, workflow | 2 | 17 | 3 | android, windows, web |
 | `layouts.newParts.discovery` | `layouts.newComponentPolicy` | behavior, persistence, presentation, validation, workflow | 8 | 38 | 2 | android, windows, web |
@@ -369,6 +370,34 @@ Snooze pushes a chore back without changing how often it repeats.
 | `snooze.duplicated` | duplicate-side-effect | A repeated request snoozes again. | `src/core/choreEngine.ts` |
 | `snooze.ownIntervalIgnored` | remove-branch | The chore’s own snooze interval is ignored (an individual preference removed). | `src/core/recurrence.ts` |
 
+## `help.center.publicEntry` — The Guide opens the offline Help Center, which reports live availability and opens only permitted places
+
+A person can find instructions without knowing a feature’s name, and Help can never open a place the app would refuse.
+
+- **Feature:** `help.center`; verifies `help.center#guideEntry`, `help.center#searchFirst`, `help.center#liveAvailability`, `help.center#devicePermissions`, `help.center#safeNavigation`
+- **Preconditions:** The application with its stored settings; a module turned off; an Android notification permission the device reports as denied.
+- **Actions:** Open Guide & Help → Help Center, search, open a topic, follow its destination, use Back; repeat with a turned-off module and a denied permission.
+- **Expected:** The reader opens on search over the unchanged Guide, and Back closes it. A search term finds its topic; following it opens the destination, closes the reader and changes no record. A turned-off module is reported Disabled with its setting and does not open. A destination needing a denied Android permission is Permission required until the device reports it granted.
+- **Failures:** A reader that cannot load says so and offers Close.
+- **Offline:** The reader and its index are bundled; no request is made to open, search or read.
+- **Platforms:** android, windows, web; **presentations:** all live presentations
+- **Oracle:** Prompt 2.4.1A10 §12–13 (public activation, offline search, denied routes, permission changes, safe Back) and the Guide design contract (search, topics, the open topic).
+- **Implementation (never mocked by its tests):** `src/modules/life/GuideView.tsx`, `src/help/HelpCenter.tsx`, `src/help/library.ts`
+
+| Tagged test | Categories | Assertions |
+| --- | --- | --- |
+| tests/helpActivation241A10.test.tsx › Public Help Center entry from the Guide › opens search first beneath the Guide, closes with Back and keeps the directory and changelog [contract:help.center.publicEntry:workflow,accessibility] | accessibility, behavior, workflow | 9 |
+| tests/helpActivation241A10.test.tsx › Public Help Center entry from the Guide › finds a topic by a search term offline, opens its live destination and changes no record [contract:help.center.publicEntry:workflow,offline] | behavior, offline, workflow | 4 |
+| tests/helpActivation241A10.test.tsx › Public Help Center entry from the Guide › reports a turned-off module with its recovery and does not open it [contract:help.center.publicEntry:permission,recovery] | behavior, permission, recovery | 4 |
+| tests/helpActivation241A10.test.tsx › Public Help Center entry from the Guide › marks a destination Permission required while Android reports the permission denied, then rechecks [contract:help.center.publicEntry:permission,native] | behavior, native, permission | 3 |
+
+| Mutant | Kind | Simulates | File |
+| --- | --- | --- | --- |
+| `help.center.entryUnnamed` | hide-control | The Guide loses its Help Center button label. | `src/modules/life/GuideView.tsx` |
+| `help.center.opensOnGuideTopic` | placeholder-control | The reader opens on a topic instead of search. | `src/modules/life/GuideView.tsx` |
+| `help.center.ignoresDeviceDenial` | bypass-authorization | Help ignores a permission the device reports as denied. | `src/modules/life/GuideView.tsx` |
+| `help.center.staleModules` | bypass-authorization | Help ignores which modules are turned off. | `src/help/HelpCenter.tsx` |
+
 ## `layouts.customReconciliation` — Custom layouts survive renames, retirements, new parts and newer files
 
 The shared reconciliation foundation keeps a custom layout usable and unchanged through every registry change.
@@ -406,10 +435,11 @@ A person can find any feature and learn whether, where and how it appears in eac
 - **Feature:** `layouts.featureFinder`; verifies `layouts.featureFinder#fromRegistries`, `layouts.featureFinder#explainsAbsence`, `layouts.featureFinder#searchAndSwitch`, `layouts.featureFinder#helpPending`
 - **Preconditions:** The feature, screen-part and presentation registries.
 - **Actions:** Ask about every feature in every layout; open Find a feature, search and switch layouts.
-- **Expected:** Where, the kind of placement and the parts come from the registries, through a generated digest that equals what the registry gives. A feature a layout does not have explains why and claims nothing there. Help is pending until the Help Center exists. The tab loads on demand, finds a feature by ID and switches layouts.
+- **Expected:** Where, the kind of placement and the parts come from the registries, through a generated digest that equals what the registry gives. A feature a layout does not have explains why and claims nothing there. Help names the Help Center topic for a feature in this version and offers none for a feature this version lacks. The tab loads on demand, finds a feature by ID and switches layouts.
 - **Platforms:** android, windows, web; **presentations:** all live presentations
-- **Oracle:** CP-P of Prompt 2.4.1A4 (the Layout Explorer derives its answers from the registries; help links wait for Prompts 2.4.1A9 and 2.4.1A10); the expected values are read from each feature registry entry.
+- **Oracle:** CP-P of Prompt 2.4.1A4 (the Layout Explorer derives its answers from the registries); Prompt 2.4.1A10 §12 activates the Help Center and every delivered feature has a topic there (tests/helpCoverage241A10.test.ts); the expected values are read from each feature registry entry and its status.
 - **Implementation (never mocked by its tests):** `src/core/layout/featureAccess.ts`, `src/components/Settings/center/LayoutFeatureFinder.tsx`, `scripts/features/feature-digest.ts`
+- **History 5.1.19:** The Help fact names the public Help Center (Prompt 2.4.1A10). The Help Center became public, so a pending note would be stale. Expected value changed from help.status 'pending' for every feature; the note names Prompts 2.4.1A9 and 2.4.1A10. to help.status 'available' for a delivered feature, whose note names Guide & Help → Help Center and its title; 'unavailable' otherwise. (tests/helpCoverage241A10.test.ts links every delivered feature from an authored Help topic; tests/helpActivation241A10.test.tsx opens the Help Center from the Guide.).
 
 | Tagged test | Categories | Assertions |
 | --- | --- | --- |
@@ -419,7 +449,7 @@ A person can find any feature and learn whether, where and how it appears in eac
 | Mutant | Kind | Simulates | File |
 | --- | --- | --- | --- |
 | `layouts.featureAccess.absentShownAsPresent` | placeholder-control | A feature a layout does not have is reported as present. | `src/core/layout/featureAccess.ts` |
-| `layouts.featureAccess.helpClaimed` | placeholder-control | Help is claimed before any article exists. | `src/core/layout/featureAccess.ts` |
+| `layouts.featureAccess.helpClaimed` | placeholder-control | Help is claimed for a feature this version does not have. | `src/core/layout/featureAccess.ts` |
 | `layouts.featureAccess.digestLosesWhere` | placeholder-control | The digest the application reads no longer says where a feature is. | `scripts/features/feature-digest.ts` |
 
 ## `layouts.newParts.discovery` — Parts an update adds never rearrange a customized screen

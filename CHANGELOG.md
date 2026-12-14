@@ -4,6 +4,12 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.19] — December 13, 2026 — Help Center (Prompt 2.4.1A10)
+
+- Guide & Help now opens the offline Help Center, with instructions for every module, setting and action.
+- Corrected Guide locations, storage wording and Settings names, and removed duplicate Settings controls.
+- Layout Explorer points to Help Center topics. Physical-device testing is pending.
+
 ## [5.1.18] — December 13, 2026 — Offline Help preparation (Prompt 2.4.1A9)
 
 - Bundled a version-matched reference and on-demand search index for internal verification.

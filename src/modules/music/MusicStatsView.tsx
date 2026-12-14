@@ -541,8 +541,8 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
         )}
         {showDefinitions && (
           <div className="dp-muted" style={{ fontSize: '0.78rem', padding: '0.5rem 0.65rem', borderRadius: 8, background: 'var(--dp-surface-2)' }}>
-            <strong>Metric Definitions:</strong> <em>Qualified Play</em> = listened &ge;{musicCfg.statsThresholds?.qualifiedPlayMinSec ?? 30}s or &ge;{musicCfg.statsThresholds?.qualifiedPlayMinPct ?? 50}% unique song coverage.{' '}
-            <em>Completed Play</em> = natural track finish or &ge;{musicCfg.statsThresholds?.completedMinPct ?? 80}% unique coverage (auto-advances never count as skips).{' '}
+            <strong>Metric Definitions:</strong> <em>Qualified Play</em> = a completed play, or listened &ge;{musicCfg.statsThresholds?.qualifiedPlayMinSec ?? 30}s or &ge;{musicCfg.statsThresholds?.qualifiedPlayMinPct ?? 50}% unique song coverage.{' '}
+            <em>Completed Play</em> = &ge;{musicCfg.statsThresholds?.completedMinPct ?? 80}% unique coverage, or a natural finish with at least {Math.min(50, musicCfg.statsThresholds?.completedMinPct ?? 80)}% unique coverage. Automatic advances never count as skips.{' '}
             <em>Unique Song Coverage</em> merges disjoint audio segments so replays add listened time while unique coverage stays &le;100%.{' '}
             <em>Diversity</em> = normalized Shannon entropy (0–100%).
           </div>

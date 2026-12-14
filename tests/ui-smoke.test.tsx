@@ -118,7 +118,7 @@ describe('Full App UI Smoke & Zero-Stub Navigation Check', () => {
       ['Receipts & Catalog', 'Intelligent Receipt Scanner, Catalog & Reconciliation'],
       ['Groceries', 'Smart Aisle-Sorted Grocery List'],
       ['Automations', 'Local Automation Engine'],
-      ['Guide & Help', 'Where Do I Find'],
+      ['Guide & Help', 'Where do I find it?'],
       ['Settings & Themes', 'Layout Explorer'],
       ['Trash (30d)', '30-Day Trash Bin'],
     ];

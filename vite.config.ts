@@ -83,7 +83,7 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     rollupOptions: {
-      // Offline library entry. No URL route, startup import, debug flag or public launch action.
+      // Offline Help entry. Guide & Help → Help Center loads it on demand (2.4.1A10); no URL route, startup import or debug flag.
       input: { index: path.resolve(__dirname, 'index.html'), helpCenter: path.resolve(__dirname, 'src/help/HelpCenter.tsx') },
       preserveEntrySignatures: 'exports-only',
       output: {

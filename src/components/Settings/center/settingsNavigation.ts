@@ -12,11 +12,12 @@ export function settingsTargetSlug(target: CenterTarget): string {
   return buildCenterHash(target).replace(/^#settings\/?/, '');
 }
 
-export function openSettingsTarget(target: CenterTarget): void {
+export function openSettingsTarget(target: CenterTarget, onSameHash?: () => void): void {
   if (typeof window === 'undefined') return;
   const slug = settingsTargetSlug(target);
   try { window.sessionStorage?.setItem(PENDING_SETTINGS_KEY, slug); } catch { /* session storage is optional */ }
   const hash = buildCenterHash(target);
   if (window.location.hash !== hash) window.location.hash = hash;
+  else onSameHash?.();
   window.dispatchEvent(new CustomEvent(SETTINGS_TARGET_EVENT, { detail: slug }));
 }

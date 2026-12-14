@@ -2,7 +2,9 @@
 
 ## Delivery boundary
 
-2.4.1A9 ships a version-matched library with no public route, startup import, switch, command or test payload. Guide & Help, its changelog and Layout Explorer remain available. The library entry is an offline asset included in the installed build and service-worker manifest. An authorized embedding renders the same reader inside the application provider or via a host that supplies current policy, layout and navigation. Public activation and complete editorial verification belong to A10.
+2.4.1A9 shipped a version-matched library with no public route. Prompt 2.4.1A10 (5.1.19) completed the documentation and activated it. **Guide & Help → Help Center** opens the reader, which loads on demand from its own bundled entry. It has no URL route, startup import or debug switch. The Guide's directory and changelog, and Layout Explorer, remain in place. Layout Explorer's Help fact names the Help Center topic for each delivered feature.
+
+The library has 138 authored articles: one overview for each of the 59 layout modules, plus task, troubleshooting and settings articles. It also generates entries for Settings Center categories, the 127 registered settings, the 57 actions, the 19 widgets, the delivered registered features and the bundled release notes. Help is written in English. One Spanish troubleshooting article exists to exercise the language fallback and index rebuild. It is not translation coverage.
 
 ## Authoring and validation
 
@@ -16,4 +18,21 @@
 
 Guide remains the public entry. The internal reader follows the Guide design contract with search first, topics and focused reading. Phone uses single-panel Back. Simple presents beginner prompts. Advanced opens reference filters. Computer supports side-by-side browsing. Game Menu provides directional focus, previews and optional controller support. The host maintains original work beneath the modal and must supply live workspace authorization and a leave guard. Denial keeps the reader open. Opening a destination never executes a record operation. Settings use the same target builder as Settings Center.
 
-Exercise `tests/helpCenter241A9.test.tsx`, feature generation checks, the full suite, workflow, interaction, visual, privacy, compatibility and performance gates. The browser workflows open the bundled reader on synthetic loopback fixtures, exercise the actual profile and placement controls, reload and compare unrelated records. Require negative controls, package-specific offline checks and independent evidence for each future change. Keep translated, planned, physical and isolated claims separate.
+The Guide is the host. Its permission check returns false only for an Android notification or exact-alarm permission that the device reports as denied. An unknown state never blocks. The library reads module visibility, hidden links, presentation, sign-in and role from the live settings. The Guide holds no unsaved work, so its leave guard always allows a destination. A future host that holds unsaved work must supply its own guard.
+
+## Maintenance
+
+Every assignment that adds, changes or retires a feature, setting, action, widget, route or label updates the Help Center in the same change ([new-feature workflow](FEATURE_ARCHITECTURE.md#5-new-feature-workflow)). `tests/helpCoverage241A10.test.ts` refuses the following:
+
+- a layout module without a meaningful overview;
+- an action label that no article for its module names;
+- a delivered registered feature that no authored article links;
+- a setting without its default or panel description;
+- a Settings Center category that no article reaches;
+- an empty or alias-duplicated article;
+- a server-dependent overview marked offline;
+- unshipped terms (Menu Pages, Zoom Canvas, Master Library, Control Center and the other planned names) outside a sentence that says they are planned or not available.
+
+`buildLibrary` refuses broken links and invalid destinations. These checks prove coverage, not accuracy. Check each new instruction against the running application in the affected presentations before release. When Minimalist, Custom, Menu Pages, Zoom Canvas or a Master-family capability ships, rewrite the planned statements in the same assignment.
+
+Exercise `tests/helpCenter241A9.test.tsx`, `tests/helpActivation241A10.test.tsx`, feature generation checks, the full suite, workflow, interaction, visual, privacy, compatibility and performance gates. The browser workflows open the bundled reader on synthetic loopback fixtures, exercise the actual profile and placement controls, reload and compare unrelated records. Require negative controls, package-specific offline checks and independent evidence for each future change. Keep translated, planned, physical and isolated claims separate.

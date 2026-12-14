@@ -1,6 +1,6 @@
 import { click, fill, navigate, reload, requireOutcome, rows, until } from '../browser.mjs';
 
-// The separate offline reader is deliberately unlinked from production navigation during A9.
+// A synthetic host for a revoked workspace grant, which the live application cannot produce on demand.
 export async function readTopic(cdp, topic, mode, allowed) {
   const settings = (await rows(cdp,'settings')).find(row=>row.id==='app-settings');
   requireOutcome(!!settings,'reachability','missing synthetic settings');
@@ -17,10 +17,20 @@ export async function readTopic(cdp, topic, mode, allowed) {
   })()`);
   await until(()=>cdp.eval('!!document.querySelector(".dp-help article")'),'reachability','the article did not render');
 }
-export default async function profile(cdp, _fixture, record, _fault, mode) {
+// The public entry (2.4.1A10): Guide → Help Center, then search and open a topic with the live host.
+export async function openFromGuide(cdp, query, topic) {
+  await navigate(cdp,'guide');
+  await click(cdp,'button','Help Center','reachability');
+  await fill(cdp,'dialog.dp-help input',query,'reachability');
+  await click(cdp,`[data-topic="${topic}"]`,null,'reachability');
+  await until(()=>cdp.eval('!!document.querySelector(".dp-help article")'),'reachability','the article did not render');
+}
+export default async function profile(cdp, _fixture, record, fault) {
   const baseline=await rows(cdp,'records');
-  await readTopic(cdp,'feature.layouts.profiles',mode,true);
+  const wrong=fault === 'help-wrong-settings-page';
+  await openFromGuide(cdp,wrong ? 'navigation' : 'layout profiles',wrong ? 'center.navigation' : 'feature.layouts.profiles');
   await click(cdp,'.dp-help article button','Open Settings','save');
+  requireOutcome(await cdp.eval('location.hash') === '#settings/layout_profiles','save','Help opened the wrong Settings page');
   const panel='[data-testid="layout-profiles-panel"]';
   const name='Quality reader layout';
   await fill(cdp,panel+' input[placeholder="Profile name"]',name,'save');

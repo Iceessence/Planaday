@@ -189,6 +189,8 @@
     { "id": "chores-empty-export", "scenario": "chores.snooze-and-recover", "failure": "export" },
     { "id": "task-undo-wrong-record", "scenario": "tasks.create-and-recover", "failure": "undo" },
     { "id": "layout-override-no-effect", "scenario": "layouts.module-override", "failure": "save" },
+    { "id": "help-grant-after-denial", "scenario": "actions.discover-placement", "failure": "denied" },
+    { "id": "help-wrong-settings-page", "scenario": "layouts.discover-profile", "failure": "save" },
     { "id": "alarm-ringing-limit-discarded", "scenario": "alarms.ringing-limit", "failure": "save" }
   ]
 }

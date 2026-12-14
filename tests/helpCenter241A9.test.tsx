@@ -202,6 +202,13 @@ describe('Rendered discovery and recovery',()=>{
       button(topic('article.start')).focus();
       step(0);
       expect(document.querySelector('article')).toBeNull();
+      step(-1);
+      // The browser may suspend animation frames for the entire blur/focus interval.
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      step(2); // even an unmapped button must be released
+      step(0);
+      expect(document.querySelector('article')).toBeNull();
       step(-1);step(13);
       expect(document.activeElement).not.toBe(button(topic('article.start')));
       step(-1);step(0);

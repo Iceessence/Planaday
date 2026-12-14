@@ -3620,7 +3620,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
             <div className="dp-grid-2" style={{ gap: 10, fontSize: '0.82rem' }}>
               <div className="dp-card dp-stack" style={{ padding: 10, gap: 4, background: 'var(--dp-surface-2)' }}>
                 <strong>📱 This Device (Offline-First IndexedDB)</strong>
-                <span className="dp-muted">Database: <code>dayplana-v2</code> (Zero localStorage)</span>
+                <span className="dp-muted">Records use IndexedDB. Release history and some preferences use localStorage.</span>
                 {storageHealth && (
                   <span className="dp-muted">
                     Persistent: {storageHealth.persisted ? 'Granted ✓' : 'Best-Effort'} · Used:{' '}
@@ -3706,21 +3706,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
             <p className="dp-muted" style={{ fontSize: '0.84rem', margin: 0 }}>
               Current logical Today: <strong>{logicalToday}</strong>. Recomputes live on timer tick &amp; tab focus.
             </p>
-            <label className="dp-stack" style={{ gap: 4 }}>
-              <span>Rollover Hour</span>
-              <select className="dp-select" value={settings.dayBoundaryHour} onChange={(e) => void patchSettings({ dayBoundaryHour: Number(e.target.value) })}>
-                <option value={0}>Midnight (00:00)</option>
-                <option value={1}>1:00 AM</option>
-                <option value={2}>2:00 AM</option>
-                <option value={3}>3:00 AM (Night Owl)</option>
-                <option value={4}>4:00 AM (Night Owl)</option>
-                <option value={5}>5:00 AM</option>
-              </select>
-            </label>
-            <label className="dp-stack" style={{ gap: 4 }}>
-              <span>Daily Capacity Warning Threshold (hours)</span>
-              <CommitRange  min={3} max={14} value={settings.dailyCapacityHours} onCommit={(next) => void patchSettings({ dailyCapacityHours: next })} />
-            </label>
+            {/* The Settings Center already renders the registered controls above this panel. */}
+            {!embedded && <>
+              <label className="dp-stack" style={{ gap: 4 }}>
+                <span>Rollover Hour</span>
+                <select className="dp-select" value={settings.dayBoundaryHour} onChange={(e) => void patchSettings({ dayBoundaryHour: Number(e.target.value) })}>
+                  <option value={0}>Midnight (00:00)</option>
+                  <option value={1}>1:00 AM</option>
+                  <option value={2}>2:00 AM</option>
+                  <option value={3}>3:00 AM (Night Owl)</option>
+                  <option value={4}>4:00 AM (Night Owl)</option>
+                  <option value={5}>5:00 AM</option>
+                </select>
+              </label>
+              <label className="dp-stack" style={{ gap: 4 }}>
+                <span>Daily Capacity Warning Threshold (hours)</span>
+                <CommitRange  min={3} max={14} value={settings.dailyCapacityHours} onCommit={(next) => void patchSettings({ dailyCapacityHours: next })} />
+              </label>
+            </>}
             <label className="dp-stack" style={{ gap: 4 }}>
               <span>Daily Notes mode</span>
               <select className="dp-select" value={settings.dailyNotesMode ?? 'both'} onChange={(event) => {
@@ -3734,20 +3737,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
 
           <div className="dp-card dp-stack">
             <h4>Calendar &amp; Locale Formatting</h4>
-            <label className="dp-stack" style={{ gap: 4 }}>
-              <span>Week Starts On</span>
-              <select className="dp-select" value={settings.weekStartsOn} onChange={(e) => void patchSettings({ weekStartsOn: Number(e.target.value) as 0 | 1 })}>
-                <option value={1}>Monday</option>
-                <option value={0}>Sunday</option>
-              </select>
-            </label>
-            <label className="dp-stack" style={{ gap: 4 }}>
-              <span>Time Display</span>
-              <select className="dp-select" value={settings.timeFormat} onChange={(e) => void patchSettings({ timeFormat: e.target.value as '12h' | '24h' })}>
-                <option value="12h">12-Hour (AM/PM)</option>
-                <option value="24h">24-Hour</option>
-              </select>
-            </label>
+            {/* The Settings Center already renders the registered controls above this panel. */}
+            {!embedded && <>
+              <label className="dp-stack" style={{ gap: 4 }}>
+                <span>Week Starts On</span>
+                <select className="dp-select" value={settings.weekStartsOn} onChange={(e) => void patchSettings({ weekStartsOn: Number(e.target.value) as 0 | 1 })}>
+                  <option value={1}>Monday</option>
+                  <option value={0}>Sunday</option>
+                </select>
+              </label>
+              <label className="dp-stack" style={{ gap: 4 }}>
+                <span>Time Display</span>
+                <select className="dp-select" value={settings.timeFormat} onChange={(e) => void patchSettings({ timeFormat: e.target.value as '12h' | '24h' })}>
+                  <option value="12h">12-Hour (AM/PM)</option>
+                  <option value="24h">24-Hour</option>
+                </select>
+              </label>
+            </>}
             <label className="dp-stack" style={{ gap: 4 }}>
               <span>Locale (MM/DD vs DD/MM)</span>
               <select className="dp-select" value={settings.locale} onChange={(e) => void patchSettings({ locale: e.target.value })}>

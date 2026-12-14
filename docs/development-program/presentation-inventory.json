@@ -4,7 +4,7 @@
  "views": 62,
  "totals": {
   "form": 140,
-  "tab": 130,
+  "tab": 132,
   "action": 66,
   "sheet": 57,
   "confirm": 8,
@@ -1178,7 +1178,22 @@
    "files": [
     "src/modules/life/GuideView.tsx"
    ],
-   "pieces": []
+   "pieces": [
+    {
+     "id": "guide/tab:custom_tab",
+     "kind": "tab",
+     "component": "state",
+     "label": "custom_tab",
+     "file": "src/modules/life/GuideView.tsx"
+    },
+    {
+     "id": "guide/tab:guide",
+     "kind": "tab",
+     "component": "state",
+     "label": "guide",
+     "file": "src/modules/life/GuideView.tsx"
+    }
+   ]
   },
   {
    "view": "habits",

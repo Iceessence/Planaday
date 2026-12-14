@@ -51,19 +51,23 @@ export function useGamepadNavigation(enabled: boolean, handlers: GamepadHandlers
     const held = new Map<string, { since: number; last: number }>();
     let ready = !handlersRef.current.ownsInput;
 
+    // A background tab can stop receiving frames before poll sees the lost focus.
+    const suspend = () => {
+      ready = false;
+      held.clear();
+    };
     const poll = () => {
       frame = 0;
       const pads = Array.from(navigator.getGamepads?.() ?? []).filter((pad): pad is Gamepad => Boolean(pad && pad.connected));
       if (!pads.length) { held.clear(); return; }
       const owns = handlersRef.current.ownsInput?.() ?? !document.querySelector('dialog.dp-help[open]');
       if (!owns || document.visibilityState !== 'visible' || !document.hasFocus()) {
-        ready = false;
-        held.clear();
+        suspend();
       } else {
         const pressed = new Set<string>();
         for (const pad of pads) for (const input of readGamepad(pad)) pressed.add(input);
         if (!ready) {
-          ready = pressed.size === 0;
+          ready = pressed.size === 0 && pads.every(pad => !pad.buttons.some(button => button.pressed));
           frame = window.requestAnimationFrame(poll);
           return;
         }
@@ -95,9 +99,13 @@ export function useGamepadNavigation(enabled: boolean, handlers: GamepadHandlers
 
     const start = () => { if (!frame) frame = window.requestAnimationFrame(poll); };
     const anyConnected = () => Array.from(navigator.getGamepads?.() ?? []).some(pad => Boolean(pad && pad.connected));
+    window.addEventListener('blur', suspend);
+    document.addEventListener('visibilitychange', suspend);
     window.addEventListener('gamepadconnected', start);
     if (anyConnected()) start();
     return () => {
+      window.removeEventListener('blur', suspend);
+      document.removeEventListener('visibilitychange', suspend);
       window.removeEventListener('gamepadconnected', start);
       if (frame) window.cancelAnimationFrame(frame);
     };

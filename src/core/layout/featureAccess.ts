@@ -7,8 +7,8 @@
 // screen shows by default and where a part may go); nothing is written here by hand, so the explorer cannot drift from
 // what the app renders. The feature registry itself stays build-time only: the application reads a digest of it,
 // featureDigest.generated.ts, which `npm run features -- doc --write` writes (scripts/features/feature-digest.ts) and
-// the features check refuses when it is stale. The digest is loaded only when the tab opens. Help articles are linked
-// once the Help Center exists (Prompts 2.4.1A9 and 2.4.1A10).
+// the features check refuses when it is stale. The digest is loaded only when the tab opens. Since 2.4.1A10 the Help fact
+// names the public Help Center, where every delivered feature has a topic (tests/helpCoverage241A10.test.ts).
 
 import { isElementVisible, surfaceElement, type SurfaceElement } from '../registry/moduleSurfaces';
 import type { PresentationModeId } from '../presentationMode';
@@ -97,7 +97,7 @@ export interface FeatureAccess {
   platforms: string;
   /** The screen parts that carry it in this layout, and whether each is shown by default. */
   parts: { id: string; label: string; visibleByDefault: boolean; movable: boolean; essential: boolean }[];
-  help: { status: 'pending'; note: string };
+  help: { status: 'available' | 'unavailable'; note: string };
 }
 
 const PLATFORM_NAMES = { android: 'Android', windows: 'Windows', web: 'web' } as const;
@@ -144,7 +144,9 @@ export function featureAccess(feature: FeatureDigest, mode: PresentationModeId):
     platformRestricted: platform.restricted || kind === 'platform_specific',
     platforms: platform.text,
     parts,
-    help: { status: 'pending', note: 'A Help Center article arrives with Prompts 2.4.1A9 and 2.4.1A10.' },
+    help: delivered
+      ? { status: 'available', note: `Guide & Help → Help Center: search for “${feature.title}”.` }
+      : { status: 'unavailable', note: 'This version has no Help topic for it, because the feature is not part of this version.' },
   };
 }
 

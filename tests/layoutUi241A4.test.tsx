@@ -19,7 +19,7 @@ import { buildFeatureDigest } from '../scripts/features/feature-digest';
 import { exitLayoutPreview } from '../src/core/layout/layoutPreview';
 import { emptyLayoutContext, layoutContextKey } from '../src/core/layout/layoutPrefs';
 import { readLayoutHistory } from '../src/core/layout/layoutHistory';
-import { FEATURE_REGISTRY, FUTURE_PRESENTATIONS, LIVE_PRESENTATIONS } from '../src/core/registry/featureRegistry';
+import { FEATURE_REGISTRY, FEATURE_STATUSES, FUTURE_PRESENTATIONS, LIVE_PRESENTATIONS } from '../src/core/registry/featureRegistry';
 import { isElementVisible, surfaceElement, surfaceForModule } from '../src/core/registry/moduleSurfaces';
 import { MODULE_PANEL_MIN_FRAME_WIDTH } from '../src/components/Common/ModuleFrames';
 
@@ -209,7 +209,7 @@ describe('[contract:layouts.featureAccess] Layout Explorer: find a feature', () 
           expect(access.explanation).toBeTruthy();
         }
         for (const part of access.parts) expect(part.visibleByDefault).toBe(isElementVisible(surfaceElement(part.id)!, {}));
-        expect(access.help.status).toBe('pending');
+        expect(access.help.status).toBe(FEATURE_STATUSES[feature.status].delivered ? 'available' : 'unavailable');
         expect(access.platformRestricted).toBe(Object.values(feature.platforms).some(value => value !== 'full') || integration.kind === 'platform_specific');
       }
     }
@@ -229,7 +229,7 @@ describe('[contract:layouts.featureAccess] Layout Explorer: find a feature', () 
     await choose(container.querySelector<HTMLSelectElement>('[data-testid="layout-features"] select')!, 'minimalist');
     expect(cards()[0].dataset.exists).toBe('no');
     expect(cards()[0].querySelector('[data-fact="explanation"]')!.textContent).toMatch(/Minimalist|2\.5/);
-    expect(cards()[0].querySelector('[data-fact="help"]')!.textContent).toMatch(/2\.4\.1A9/);
+    expect(cards()[0].querySelector('[data-fact="help"]')!.textContent).toMatch(/Help Center: search for “.+”/);
   }, 30_000);
 });
 

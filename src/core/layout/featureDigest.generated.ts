@@ -1801,7 +1801,7 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
         "settings"
       ],
       "introduced": "5.1.12",
-      "modified": "5.1.12",
+      "modified": "5.1.19",
       "settings": [],
       "actions": [],
       "permissions": [],
@@ -1824,7 +1824,7 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
       "Every answer comes from the feature, screen-part and presentation registries, for every feature in every layout, reserved ones included; the application reads a digest generated from the feature registry, which stays build-time only.",
       "A feature a layout does not have says why, and claims no default visibility, switching on, moving or secondary workflow there.",
       "The tab loads on demand, searches by name, summary or ID, and switches between layouts.",
-      "Help articles are marked pending until the Help Center arrives with Prompts 2.4.1A9 and 2.4.1A10."
+      "Each feature in this version names its Help Center topic (Guide & Help → Help Center); a feature this version lacks has none. The key keeps its 5.1.12 name."
     ],
     "presentations": {
       "simple": {
@@ -1846,6 +1846,78 @@ export const FEATURE_DIGEST: readonly FeatureDigest[] = [
       "computer": {
         "kind": "central_setting",
         "where": "Settings → Look, layouts & modules → Layout Explorer → Find a feature."
+      },
+      "minimalist": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Minimalist is a reserved mode that no selector can activate; its integration is planned with the mode.",
+        "dependsOn": "Prompt 2.5 (Minimalist)"
+      },
+      "custom": {
+        "kind": "future_dependency",
+        "where": "Not delivered.",
+        "justification": "Custom is a reserved mode; the Custom Layout Editor will place this feature as a component.",
+        "dependsOn": "Prompt 2.6 (Custom Layout Editor)"
+      }
+    }
+  },
+  {
+    "id": "help.center",
+    "title": "Help Center",
+    "summary": "Search and read offline instructions for every module, setting and action, then open the place a topic describes.",
+    "owner": "guide",
+    "discovery": {
+      "views": [
+        "guide"
+      ],
+      "introduced": "5.1.19",
+      "modified": "5.1.19",
+      "settings": [],
+      "actions": [],
+      "permissions": [],
+      "offline": "full",
+      "signedIn": false,
+      "online": false
+    },
+    "status": "implemented",
+    "statusLabel": "Implemented",
+    "delivered": true,
+    "visibility": "default",
+    "platforms": {
+      "android": "full",
+      "windows": "full",
+      "web": "full"
+    },
+    "record": false,
+    "surfaces": [],
+    "capabilities": [
+      "Guide & Help → Help Center opens the reader over the Guide; Back or Close returns to the unchanged Guide, its directory and its changelog.",
+      "The reader opens on search and topics; it and its search index load only when opened, on this device, without a network request.",
+      "Each topic states its availability from the current modules, links, presentation, sign-in and role, and names the setting that changes it; Help never changes a setting or grants access.",
+      "On Android a destination that needs a notification or exact-alarm permission the device reports as denied is marked Permission required and does not open; an unknown state never blocks.",
+      "Opening a destination closes the reader and only changes the view or Settings page; it never runs a record operation."
+    ],
+    "presentations": {
+      "simple": {
+        "kind": "nested_destination",
+        "where": "Guide & Help → Help Center.",
+        "condition": "Guide & Help is shown in Simple only when it is switched on."
+      },
+      "advanced": {
+        "kind": "nested_destination",
+        "where": "Guide & Help → Help Center."
+      },
+      "phone": {
+        "kind": "nested_destination",
+        "where": "Guide & Help → Help Center."
+      },
+      "game_menu": {
+        "kind": "nested_destination",
+        "where": "Guide & Help tile → Help Center."
+      },
+      "computer": {
+        "kind": "nested_destination",
+        "where": "Guide & Help → Help Center."
       },
       "minimalist": {
         "kind": "future_dependency",
