@@ -29,7 +29,7 @@
     "guide"
    ],
    "reason": "The Guide keeps its What's New & Changelog control with the current 5.1.20 release number. 5.1.20 adds no visible control.",
-   "evidence": "Pinned run 49317605713, commit c499bfe8766c62a07079c038bbe81407f79ed434. Reviewed all 18 configurations: the only structural change is the Guide version label (control 97 in each). In eight configurations one to four Guide fingerprint cells changed, by at most 10 of 255, each within one cell of that label's box; no other view changed. Retained the metrics, tolerances and discrepancy ledger."
+   "evidence": "Pinned run 49317605713, commit c499bfe8766c62a07079c038bbe81407f79ed434. Reviewed all 18 configurations: the only structural change is the Guide's What's New & Changelog control, whose label now reads v5.1.20. In eight configurations one to four Guide fingerprint cells changed, by at most 10 of 255, each within one cell of that label's box; no other view changed. Retained the metrics, tolerances and discrepancy ledger."
   }
  ]
 }

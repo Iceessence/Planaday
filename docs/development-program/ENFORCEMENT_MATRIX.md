@@ -131,7 +131,9 @@ loads it. A read-only summary belongs to the server-owner Control Center, which 
 ## Checkpoint AB — Prove feature preservation and enforcement
 
 `tests/enforcementMatrix241A11.test.ts` names the test that demonstrates each case. It fails if a named test
-disappears or is no longer declared as a running test. All cases use synthetic fixtures; no invalid candidate is published.
+disappears or is no longer declared with `it` or `it.each` (a direct `it.skip`, `it.todo` or `it.only` is refused). It
+does not see a test commented out or skipped through its enclosing block; the behavior gate's test inventory records
+skipped suites. All cases use synthetic fixtures; no invalid candidate is published.
 
 | # | Case | Demonstrated by |
 |---|---|---|
