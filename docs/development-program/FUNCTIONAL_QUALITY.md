@@ -2,6 +2,10 @@
 
 Prompt 2.4.1A6 joins actual workflow outcomes to the feature registry, behavioral contracts and visual protections. The workflow catalog links to existing feature and contract identifiers. It is development-only and describes acceptance evidence without defining app behavior.
 
+## 5.1.20 acceptance
+
+The [separate review](../../release/quality/acceptance/5.1.20.json) binds both archive and package digests and the exact workflow report. The suite covers 26 workflow rows across 11 workflows and detected all 17 fault controls. Five packaged checks fail on 5.1.19 and pass on both exact packages: AI consent, palette filtering, the helper switch, the Kanban names and the mobile bar label. [Outcomes and limits](TESTING_AND_VERIFICATION.md#prompt-241a11-verification)
+
 ## 5.1.19 acceptance
 
 The [separate review](../../release/quality/acceptance/5.1.19.json) binds both archive and package digests and the exact workflow report. Help outcome workflows find and open a topic and read the stored application settings identity in the Advanced, Phone, Game Menu and Computer presentations. The suite covers 22 workflow rows across 9 workflows and detected all 15 fault controls. Simple is not yet among the workflow rows. [Outcomes and limits](TESTING_AND_VERIFICATION.md#prompt-241a10-verification)

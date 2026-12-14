@@ -4,6 +4,22 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 2.4.1A11 — 5.1.20
+
+Prompt 2.4.1A11 is published as [5.1.20](https://github.com/Iceessence/Planaday/releases/tag/v5.1.20-rc.1), AI Verified sequence 27. Android build 5336, Windows x64 portable and Docker share `7c74de511da362bb697574194623779a3129e6ac`.
+
+| Gate | Evidence |
+| --- | --- |
+| Native and integration | [49400347823](https://github.com/Iceessence/Planaday/actions/runs/49400347823).1 passed 16 jobs. [49400347827](https://github.com/Iceessence/Planaday/actions/runs/49400347827).1 passed 4,136 Docker checks on 51 baselines. |
+| Acceptance | [Engineering](../../release/acceptance/5.1.20.json) and [separate review](../../release/quality/acceptance/5.1.20.json) in `cc71daa`. Earlier candidates were corrected after review or packaged acceptance, and were never accepted for release or published. |
+| Docker | [49404497799](https://github.com/Iceessence/Planaday/actions/runs/49404497799) reused the tested candidate and pulled it anonymously. Digest `sha256:56396ce9fbeaf42a71e312300367dc8025a79c8c2508edb8bc55810e13b2ebfe`. |
+| Publication | The release policy gate passed against 5.1.19. Seven assets including the checksum list. Anonymous verification passed. |
+| Promotion | [Input](../../release/channel/inputs/5.1.20.json) in `c263150`, corrected in `56a5702`. The first local gate attempt stopped before any dispatch. One verification fact exceeded the 300-character limit, and the process could not read the workflow quality evidence. After the fact was split, the unchanged gate passed with connection reuse disabled for that process, as in 5.1.18 and 5.1.19. [Dry run](https://github.com/Iceessence/Planaday/actions/runs/49406542134) and [promotion](https://github.com/Iceessence/Planaday/actions/runs/49406878909) passed. |
+| Upgrades | Both 5.1.19 clients installed the published successor in isolated profiles. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a11-verification). |
+| Baselines | Fourteenth capability manifest and 52nd Docker upgrade baseline. [Controller snapshot](../../release/checkpoints/5.1.20.json). |
+
+No production rollout or physical acceptance. The production server was not changed. No subsequent assignment started.
+
 ## Prompt 2.4.1A10 — 5.1.19
 
 Prompt 2.4.1A10 is published as [5.1.19](https://github.com/Iceessence/Planaday/releases/tag/v5.1.19-rc.1), AI Verified sequence 26. Android build 5328, Windows x64 portable and Docker share `5e90d7443ec971795c88929043ff06f291807f04`.

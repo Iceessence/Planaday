@@ -82,7 +82,7 @@ The owner expanded Consolidated Prompt 02 into sub-prompts 2.0–2.8 on December
 | 2.4.1A8-F1 | 5.1.17 | Protection | Functional corrections | 2.4.1A8 | AI Verified sequence 24 |
 | 2.4.1A9 | 5.1.18 | Protection | Offline Help Center foundation | 2.4.1A8-F1 | AI Verified sequence 25. Both isolated successor updates passed. [Release record](RELEASE_CHECKPOINTS.md#prompt-241a9--5118) |
 | 2.4.1A10 | 5.1.19 | Protection | Complete application documentation | 2.4.1A9 | AI Verified sequence 26. Both isolated successor updates passed. [Release record](RELEASE_CHECKPOINTS.md#prompt-241a10--5119) |
-| 2.4.1A11 | 5.1.20 | Protection | Complete protection system and mandatory enforcement (pause before 2.4.2) | 2.4.1A10 | Not started |
+| 2.4.1A11 | 5.1.20 | Protection | Complete protection system and mandatory enforcement (pause before 2.4.2) | 2.4.1A10 | AI Verified sequence 27. Both isolated successor updates passed. [Release record](RELEASE_CHECKPOINTS.md#prompt-241a11--5120) |
 | 2.4.2 | 5.1.24 | Gate 1 (5 modes) | Planning and productivity — five-mode redesign | 2.4.1A11 | Not started |
 | 2.4.3 | 5.1.26 | Gate 1 (5 modes) | Household, chores and kitchen — five-mode redesign | 2.4.2 | Not started |
 | 2.4.4 | 5.1.27 | Gate 1 (5 modes) | Music and Time Suite — five-mode redesign | 2.4.3 | Not started |

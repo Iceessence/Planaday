@@ -170,6 +170,10 @@ The eleventh [manifest](../../release/baselines/manifests/5.1.17.json) matches t
 
 The twelfth [manifest](../../release/baselines/manifests/5.1.18.json) matches the released asset, SHA-256 `7426154f16d5fcafad9e2e05cea1b8de51b5406b7f0ad58b7f50202e7a1f59af`. The trusted comparison against 5.1.17 reported no removals. Preserve the Guide, changelog and Layout Explorer alongside the internal Help library.
 
+### The 5.1.20 baseline (December 14, 2026)
+
+The fourteenth [manifest](../../release/baselines/manifests/5.1.20.json) matches the released asset, SHA-256 `1be48cf76e34b8108c922ded918cf77fd722be787abe0ed3e762650034adf30f`. The trusted comparison against 5.1.19 reported no removals. Preserve the AI consent rule for every request that carries personal text, including Propose Suggestion; the Command Palette's module-switch filtering; the All-in-One helper switch's independence from other AI Assistant settings; the Kanban card selector names; and the shared architecture declarations.
+
 ### The 5.1.19 baseline (December 14, 2026)
 
 The thirteenth [manifest](../../release/baselines/manifests/5.1.19.json) matches the released asset, SHA-256 `0248feb9806539e08542f956f0b4e28caef068b79c3d0a2106afcc64e09d1f6c`. The trusted comparison against 5.1.18 reported no removals. Preserve the Help Center entry in Guide & Help, the verified offline Help edition, the Guide, changelog and Layout Explorer.

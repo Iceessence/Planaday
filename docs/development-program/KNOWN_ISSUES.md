@@ -1,5 +1,26 @@
 # Known issues and verification gaps
 
+## Prompt 2.4.1A11 limits
+
+Owner decisions:
+
+- Only the Command Palette follows the module switches. Addresses, in-module links, automations and Back still open any destination until the owner decides whether they should.
+- Whether to narrow which AI addresses count as local is also an owner decision.
+
+Remaining gaps:
+
+- The All-in-One helper switch does not turn on the AI Assistant, and Propose Suggestion does not check the AI Assistant module switch.
+- Some selects and fields are named only by their options or placeholder, which the design rule accepts. Examples are Kanban's Add Card form, its board picker and several Kanban fields.
+- First-run onboarding offers removable sample data with its checkbox already ticked.
+- GitHub required checks, tag protection and secret scanning need owner action. No single failure report gives all ten fields, and there is no Diagnostics summary.
+- The requirements matrix still shows Checkpoints Q–Y as deferred.
+- The single-run action guard changes nothing a person sees today.
+
+Records:
+
+- The release notes and channel facts give the local JavaScript measurement, 11 bytes above the CI runtime gate figure.
+- Owner physical-device and assistive-technology testing remain pending.
+
 ## Prompt 2.4.1A10 limits
 
 Help is written in English with one Spanish troubleshooting topic. The coverage tests prove that every module, setting and action has a topic, not that every sentence is accurate; the separate review checked every module overview and sampled task and settings articles against the interface. In Simple, Calendar keeps a reduced Days row and Today still offers Pin to Top Three and Log Actual on past events, which Help describes slightly more narrowly. Simple is not among the workflow quality rows, and the denied-permission check uses a synthetic host. Executable JavaScript has 20,832 bytes of headroom under its unchanged budget; the Help articles are a separate data file outside that measurement. Three pre-existing interface observations outside A10 are recorded for later assignments. Owner hardware, assistive technology and package rollback remain unverified, and intermittent overlapping Music playback remains unconfirmed. Help checks used isolated synthetic fixtures. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a10-verification)

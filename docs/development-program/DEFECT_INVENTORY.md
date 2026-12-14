@@ -1,5 +1,15 @@
 # Defect inventory
 
+## Prompt 2.4.1A11 disposition
+
+5.1.20 corrects three behaviors of 5.1.19:
+
+- Propose Suggestion sent text without the AI consent check.
+- The Command Palette offered modules that were turned off.
+- Changing any AI Assistant setting turned off the All-in-One helpers.
+
+Review blocked candidate `c499bfe` because it described the single-run action guard as a fix a person would notice. Packaged acceptance found that the labels interaction contract placed the remaining unlabeled controls outside the audited views. Several Kanban controls are named only by their options or placeholder, which the design rule accepts: the Add Card form, the board picker and some fields. `7c74de5` corrected the wording, and the module batches own the labels. The emulator's system process restarted during the in-app update, as in earlier releases, with no Planaday crash.
+
 ## Prompt 2.4.1A10 disposition
 
 The A9 carry-forward items are resolved: the public Guide's view coverage, location and Settings names, universal descriptions, the full feature directory, recovery wording for Shared and AI Assistant, and the language index kept through navigation. The four Music interaction findings at Phone width with normal and 200 percent text came from the module loading placeholder, which rendered outside the module stage without a busy state, so the audit measured Music before it rendered. Each module now loads inside its own stage with a busy loading status, and all interaction shards report no findings. The separate review found instruction defects in module overviews (an invented control, misplaced navigation in Calendar and Quick Glance, missing Simple conditions, and Groceries, Reports and Finance wording), over-strict full-screen permission gating and focus return after a failed load. All were corrected before acceptance. Intermittent overlapping Music playback has no new evidence and stays open. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a10-verification)

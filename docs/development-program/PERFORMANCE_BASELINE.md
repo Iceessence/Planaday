@@ -1,5 +1,23 @@
 # Performance baseline
 
+## Prompt 2.4.1A11 measurements
+
+| Measure | 5.1.20 (CI runtime gate) | Change from 5.1.19 | Headroom |
+| --- | ---: | ---: | ---: |
+| JavaScript | 5,943,062 bytes | +8,569 | 12,263 |
+| CSS | 150,186 bytes | none | 2,417 |
+| Eager entry | 3,488,604 bytes | +3,213 | 555,096 |
+
+The local measurement quoted in the release notes and channel facts reads 11 bytes more JavaScript and eager entry, the same constant offset as for 5.1.19. The shared registries are build-time only, so the labels wording correction left the bundle byte-identical. Code splitting is assigned to Prompt 06.
+
+The signed APK grew from 6,442,858 to 6,445,440 bytes. The Windows portable grew from 113,159,737 to 113,162,900 bytes. On both exact packages the Help Center opened in 367 ms or less and searched in under 6 ms. No startup benchmark was repeated, so the startup figures below remain those of 5.1.19.
+
+CI timings:
+
+- Native [49400347823](https://github.com/Iceessence/Planaday/actions/runs/49400347823): 688 s wall and 79 runner-minutes across 16 jobs (5.1.19: 662 s and 77).
+- Docker [49400347827](https://github.com/Iceessence/Planaday/actions/runs/49400347827): 331 s wall and 33 runner-minutes across 12 jobs.
+- Publication [49404497799](https://github.com/Iceessence/Planaday/actions/runs/49404497799): 153 s.
+
 ## Prompt 2.4.1A10 measurements
 
 Seven startup samples per set on the Phone presentation using web assets from the exact signed APKs of 5.1.18 (build 5320) and 5.1.19 (build 5328), on the established 16-record fixture and its 4,687-record scaled form, measured back to back on the same host. The 4,687-record pair was repeated three times. All times in milliseconds. The host also ran isolated emulators. These figures describe the measured samples, with no claim of a statistically significant difference.

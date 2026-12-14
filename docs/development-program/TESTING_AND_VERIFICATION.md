@@ -1,5 +1,53 @@
 # Testing and verification
 
+## Prompt 2.4.1A11 verification
+
+Prompt 2.4.1A11 is published as [5.1.20](https://github.com/Iceessence/Planaday/releases/tag/v5.1.20-rc.1), AI Verified sequence 27. Android build 5336, Windows x64 portable and Docker share `7c74de511da362bb697574194623779a3129e6ac`. [Engineering acceptance](../../release/acceptance/5.1.20.json) · [Independent acceptance](../../release/quality/acceptance/5.1.20.json) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a11--5120)
+
+**Continuous integration**
+
+- Windows passed 1,990 tests with six skips. Linux passed 1,989 with seven skips. Each also passed 40 scale tests.
+- All 91 controlled mutations across 37 contracts were detected.
+- The 26 workflow rows across 11 workflows detected all 17 fault controls.
+- All three interaction shards passed across 26 configurations, 2,658 view runs and 14,885 checks, with no findings.
+- The capability gate reported no removal against 5.1.19. The trusted visual comparison records only the Guide version label (VC-5.1.20-01).
+
+**New suites and faults**
+
+- The new suites cover the shared contracts and architecture declarations, AI consent in Propose Suggestion and the AI Assistant, the mislabelled-count and unchosen-sample-data controls, the Kanban card selector names and the 37-case enforcement matrix.
+- Each of the six representative faults was confirmed to fail its named check ([phase record](phases/02.md#prompt-241a11--mandatory-feature-protection-and-shared-contracts)).
+
+**Exact packages**
+
+Tested on an offline Android 17 emulator and on Windows with external network blocked.
+
+- Both replaced 5.1.19 in place with identical compared state, and Android also replaced an earlier candidate.
+- Five checks that fail on 5.1.19 passed on both:
+  - palette filtering;
+  - refusal of Propose Suggestion without the opt-in, with no request sent;
+  - the helper switch kept on by the opt-in;
+  - the Kanban card selector names;
+  - the mobile bar label.
+- The Kanban check first counted the Add Card form's column selector as a card selector. It was corrected to count card selectors only, and it still fails on 5.1.19.
+- Help opened all 138 articles offline in all five presentations. It recovered from a damaged, other-release or missing edition and returned focus to the Help Center button.
+
+**Review**
+
+A separate read-only AI reviewer reviewed the candidates in six passes. It blocked one, and its notes were corrected before acceptance.
+
+**Live updates from 5.1.19**
+
+- Both 5.1.19 installations offered 5.1.20 at sequence 27 with the accepted hashes.
+- On each, a ringing synthetic alarm blocked installation, as designed, until it was snoozed.
+- Android: build 5336 installed through Software Updates and the package installer. It kept its first-install time and ran the exact published APK. The emulator's system process restarted during installation, as in earlier releases, with no Planaday crash.
+- Windows: the helper installed the exact published portable and kept the previous executable. Closing the relaunched window hid the app to the tray with its processes still running. It was stopped and reopened with the same profile for inspection.
+- After the snooze, fingerprints matched before and after the update: 14 Android and 17 Windows records, two and four alarms, missed occurrences, paused timing and a lap on each, settings, history, blobs, stored downloads, and 13 and 15 pending changes.
+- Both clients reported 5.1.20 as current with a sequence floor of 27, and neither offered a repeat update. No Personally Verified record was created.
+
+**Pending**
+
+Owner hardware and assistive-technology acceptance remain pending. No production connections or AI endpoints were used.
+
 ## Prompt 2.4.1A10 verification
 
 Prompt 2.4.1A10 is published as [5.1.19](https://github.com/Iceessence/Planaday/releases/tag/v5.1.19-rc.1), AI Verified sequence 26. Android build 5328, Windows x64 portable and Docker share `5e90d7443ec971795c88929043ff06f291807f04`. [Engineering acceptance](../../release/acceptance/5.1.19.json) · [Independent acceptance](../../release/quality/acceptance/5.1.19.json) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-241a10--5119)
