@@ -458,7 +458,7 @@ export const GuideView: React.FC = () => {
           >
             <History size={14} /> What&apos;s New &amp; Changelog (v{PLANADAY_CHANGELOG[0].version})
           </button>
-          <button type="button" className="dp-btn dp-btn-sm" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>
+          <button type="button" className="dp-btn dp-btn-sm dp-help-launch" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>
             <HelpCircle size={14} /> Help Center
           </button>
           <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('settings')}>

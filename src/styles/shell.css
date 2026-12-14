@@ -1279,6 +1279,8 @@ html, body, .dp-main-col { scroll-padding-top: calc(56px + env(safe-area-inset-t
 /* Prompt 2.4: a module presented in Phone keeps touch-sized controls inside any application layout. */
 .dp-module-stage[data-module-presentation='phone'] :is(.dp-btn, .dp-icon-btn) { min-height: 44px; }
 .dp-module-stage[data-module-presentation='phone'] .dp-btn-sm { min-height: 40px; }
+/* 2.4.1A10: the Guide's Help Center launch control keeps a full touch target in Phone. */
+:is(:root[data-presentation='phone'], .dp-module-stage[data-module-presentation='phone']) .dp-btn-sm.dp-help-launch { min-height: 44px; }
 :is(:root[data-presentation='phone'], .dp-module-stage[data-module-presentation='phone']) :is(input.dp-input:not([type='checkbox']):not([type='radio']):not([type='range']), select.dp-input, textarea.dp-input) {
   min-height: 44px;
   font-size: max(16px, 1rem);

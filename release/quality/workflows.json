@@ -175,6 +175,42 @@
         "denied": "A revoked workspace grant denies the action location without routing or executing it.",
         "placement": "The authorized Settings link leads to the task placement control and the chosen header placement survives reload."
       }
+    },
+    {
+      "id": "help.center-find-and-open",
+      "feature": "help.center",
+      "contract": "help.center.publicEntry",
+      "view": "guide",
+      "action": null,
+      "configurations": ["advanced@1280x800:bottom", "phone@390x844:bottom", "game_menu@1920x1080:bottom", "computer@1440x900:bottom"],
+      "unrelatedRecords": 290,
+      "proof": {
+        "search": { "searchFirst": true, "found": true },
+        "navigate": { "route": "#settings/layout_profiles", "rendered": true, "closed": true },
+        "denied": { "blocked": true, "unchanged": true }
+      },
+      "outcomes": {
+        "search": "Guide → Help Center opens on search with the field focused, and searching finds the Layout profiles topic.",
+        "navigate": "The topic's Open Settings button closes Help and opens the Layout profiles page itself.",
+        "denied": "A topic whose workspace grant is revoked shows Permission required, offers no Open button and leaves the route unchanged."
+      }
+    },
+    {
+      "id": "layouts.feature-finder-help",
+      "feature": "layouts.featureFinder",
+      "contract": "layouts.featureAccess",
+      "view": "settings",
+      "action": null,
+      "configurations": ["advanced@1280x800:bottom", "phone@390x844:bottom"],
+      "unrelatedRecords": 290,
+      "proof": {
+        "find": { "feature": "layouts.profiles", "instruction": true },
+        "follow": { "topic": "feature.layouts.profiles", "rendered": true }
+      },
+      "outcomes": {
+        "find": "Find a feature shows a Help fact for Layout profiles that names a Help Center search.",
+        "follow": "Searching the Help Center for the named term lists and opens the feature's own topic."
+      }
     }
   ],
   "negativeControls": [
@@ -189,8 +225,9 @@
     { "id": "chores-empty-export", "scenario": "chores.snooze-and-recover", "failure": "export" },
     { "id": "task-undo-wrong-record", "scenario": "tasks.create-and-recover", "failure": "undo" },
     { "id": "layout-override-no-effect", "scenario": "layouts.module-override", "failure": "save" },
-    { "id": "help-grant-after-denial", "scenario": "actions.discover-placement", "failure": "denied" },
-    { "id": "help-wrong-settings-page", "scenario": "layouts.discover-profile", "failure": "save" },
+    { "id": "help-grant-after-denial", "scenario": "help.center-find-and-open", "failure": "denied" },
+    { "id": "help-wrong-settings-page", "scenario": "help.center-find-and-open", "failure": "navigate" },
+    { "id": "feature-finder-help-unresolved", "scenario": "layouts.feature-finder-help", "failure": "follow" },
     { "id": "alarm-ringing-limit-discarded", "scenario": "alarms.ringing-limit", "failure": "save" }
   ]
 }

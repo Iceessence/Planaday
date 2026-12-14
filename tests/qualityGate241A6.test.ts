@@ -19,7 +19,8 @@ function report() {
     rows: spec.workflows.flatMap(workflow => (workflow.configurations === 'all' ? spec.configurations : workflow.configurations as string[]).map(configuration => ({
       workflow: workflow.id, feature: workflow.feature, configuration, viewport: configuration.match(/@(\d+)x(\d+):/)!.slice(1).map(Number), durationMs: 25, failure: null,
       presentation: { view: workflow.view, shell: configuration.split('@')[0], module: configuration.split('@')[0] },
-      identities: Object.fromEntries(workflow.identity.phases.map(phase => [phase, workflow.identity.type === 'created-task'
+      // Read-only workflows (2.4.1A10 Help) change no record, so they carry no identity contract.
+      identities: !workflow.identity ? {} : Object.fromEntries(workflow.identity.phases.map(phase => [phase, workflow.identity.type === 'created-task'
         ? 'task_460df2d0-773d-427a-a114-5928802a156e'
         : workflow.identity.value === '$choreId' ? spec.fixtures.choreId : workflow.identity.value])),
       isolation: { count: workflow.unrelatedRecords, before: 'd'.repeat(64), after: 'd'.repeat(64) },
