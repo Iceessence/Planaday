@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.20",
+  "sourceCommit": "7c74de511da362bb697574194623779a3129e6ac",
+  "prompt": "2.4.1A11",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Signed Android 17 emulator build 5336, SHA-256 c6beb91aa382167a2f27309a4fc505f0a1a890df960c640d8020e0e9d1abb137, permanent signer, airplane mode. In-place replacement of 5.1.19 build 5328, and then of the earlier candidate build 5335, kept the state hashes identical. Five packaged checks that fail on 5.1.19 pass: the command palette leaves out a turned-off AI Assistant; Propose Suggestion is refused without the Explicit Privacy Opt-In and sends nothing; that opt-in leaves the All-in-One helpers on; Kanban List and Table name each card's column selector; the mobile bar option reads Included in Backups. Help read all 138 articles offline in all five presentations and recovered from a damaged, other-release or missing edition."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Windows 11 portable SHA-256 9b61321baca71b92d226b9f3a0dbbdaa7c43fc872ebba1c1a73785279bea84f8 with external network blocked. Replacing 5.1.19 on the same profile kept the state hashes identical. The same five packaged checks, which fail on 5.1.19, pass, and Help passed the five-presentation, 138-article, fault-recovery and focus-return checks."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "The exact candidate passed 16 native jobs, 26 workflow rows with 17 fault controls, 91 behavioral mutants, 14,885 interaction checks with no findings, the capability gate with no removed capability, and 4,136 Docker checks across 51 historical baselines. A separate read-only AI reviewer accepted the candidate after six review passes. No production server, synchronization or AI endpoint was used."
+    }
+  },
+  "native": {
+    "run": 49400347823,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 16813680219,
+        "digest": "sha256:94adab49a3e8ebf89c7f4bb28020fe91f5b1eb9db91f2d76772292a19028f347"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 16814145051,
+        "digest": "sha256:3310e64dd7357f5bd4d2158e0b77cc0af31b575ca9f3d50ad5f01e40778e73fb"
+      }
+    }
+  },
+  "docker": {
+    "run": 49400347827,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 16813685058,
+        "digest": "sha256:0a2d2b5df1eae9903eaa18d1a20ee28b658eddbebb0e819b9773d9a09704779c"
+      },
+      "docker-verification-summary": {
+        "id": 16814430197,
+        "digest": "sha256:ff4ff7579689154eb054c07c6aff7122bba6b907fa1c544abe468cf1f1cbdb70"
+      }
+    }
+  }
+}

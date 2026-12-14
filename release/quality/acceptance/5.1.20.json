@@ -1,0 +1,139 @@
+{
+  "format": 1,
+  "version": "5.1.20",
+  "sourceCommit": "7c74de511da362bb697574194623779a3129e6ac",
+  "nativeRun": 49400347823,
+  "nativeAttempt": 1,
+  "artifacts": {
+    "android": "c6beb91aa382167a2f27309a4fc505f0a1a890df960c640d8020e0e9d1abb137",
+    "windows": "9b61321baca71b92d226b9f3a0dbbdaa7c43fc872ebba1c1a73785279bea84f8"
+  },
+  "nativeArtifacts": {
+    "Planaday-Android-Signed-Release-APK": "sha256:94adab49a3e8ebf89c7f4bb28020fe91f5b1eb9db91f2d76772292a19028f347",
+    "Planaday-Windows-Desktop-App": "sha256:3310e64dd7357f5bd4d2158e0b77cc0af31b575ca9f3d50ad5f01e40778e73fb"
+  },
+  "workflowReportSha256": "12cc74ac3353a37b7408ede7eca66c1c0cd7d93291a19f75afd3c3d30cf3aa92",
+  "dimensions": {
+    "requirements": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Checked the authorized A11 scope: shared scope, navigation, resource, permission, canonical-identifier, layout-placement, action-safety and feature-preservation contracts (AL-001 and AL-004), fourteen architecture dimensions with fail-closed declarations, ten interaction contracts, six negative controls, the 37-case enforcement matrix and Checkpoints L, Z, AB and AC. Each Missing, Partial and Unresolved audit requirement has an owner and a remaining step. No mode interface, retirement or MF1 work."
+      ]
+    },
+    "implementation": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Tests and controlled mutants cover the user-visible corrections: AI consent for Propose Suggestion, palette filtering by module switch, the All-in-One helper switch, the Chores defaults and mobile bar labels and the Kanban card selector names. The single-run action guard is recorded as changing nothing a person sees today. Each of the six representative faults was caught by its named check."
+      ]
+    },
+    "preservation": {
+      "level": "ci",
+      "status": "passed",
+      "evidence": [
+        "All 16 native jobs passed, including 14,885 interaction checks with no findings and the capability gate with no removed capability against 5.1.19. All 91 controlled behavioral mutations were detected."
+      ]
+    },
+    "presentation": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "26 workflow rows across 11 workflows read the app-settings record identity. All 17 fault controls were detected."
+      ]
+    },
+    "designContract": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Integration reviews and architecture declarations cover the three changed features. The only visual change is the Guide version label, recorded as VC-5.1.20-01 with no material change and an unchanged discrepancy ledger. No new mode interface."
+      ]
+    },
+    "visual": {
+      "level": "visual",
+      "status": "passed",
+      "evidence": [
+        "The pinned visual gate and three design shards passed with unchanged tolerances. References changed only for the recorded Guide label, in eight configurations by one to four fingerprint cells within that label."
+      ]
+    },
+    "usability": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "On both exact packages five checks that fail on 5.1.19 pass: palette filtering, refusal of Propose Suggestion without the opt-in with nothing sent, the helper switch kept on by the opt-in, the Kanban card selector names and the mobile bar label. Help kept its context, recovered from damaged, other-release and missing editions and returned focus on close."
+      ]
+    },
+    "accessibility": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Kanban List and Table name each card column selector on both packages, which 5.1.19 did not. The Add Card form and board picker are still named only by options or placeholder, which the design rule accepts; the labels contract states this and the module batches own it. No assistive-technology testing was performed."
+      ]
+    },
+    "performance": {
+      "level": "measured",
+      "status": "passed",
+      "evidence": [
+        "The runtime job passed its unchanged budgets. Footprint: JavaScript 5,943,073 bytes (+8,569 against 5.1.19, 12,252 left), CSS 150,186 (2,417 left), eager 3,488,615 (555,085 left). Help opened in 70 to 367 ms and searched in under 6 ms on both packages."
+      ]
+    },
+    "permissions": {
+      "level": "behavioral",
+      "status": "passed",
+      "evidence": [
+        "Personal text reaches an external AI address only after the Explicit Privacy Opt-In; a refused request says nothing was sent and the packaged check observed no request. No new permission was added."
+      ]
+    },
+    "persistence": {
+      "level": "workflow",
+      "status": "passed",
+      "evidence": [
+        "Isolated native snapshots were identical through each package replacement and after the Help checks. The opt-in check restored the helper switch through the app, which stores off where a 5.1.19 control run had left it unset; both mean off."
+      ]
+    },
+    "synchronization": {
+      "level": "integration",
+      "status": "passed",
+      "evidence": [
+        "The Docker integration gate passed 4,136 checks across 51 historical baselines. No production synchronization was performed."
+      ]
+    },
+    "documentation": {
+      "level": "structural",
+      "status": "passed",
+      "evidence": [
+        "Reviewed the shared architecture contracts, enforcement matrix, new-feature workflow, developer obligations, phase record, requirement statuses, Help and changelog entries, the visual decision and the stated native, accessibility and physical testing limits."
+      ]
+    },
+    "packages": {
+      "level": "packaged",
+      "status": "passed",
+      "evidence": [
+        "Verified the permanent Android signer and exact package digests. Android 17 emulator and Windows 11 portable both replaced 5.1.19 in place and loaded the same Help edition offline across five presentations."
+      ]
+    },
+    "owner": {
+      "level": "owner",
+      "status": "pending",
+      "evidence": [
+        "Owner physical-device and assistive-technology testing remain pending."
+      ]
+    }
+  },
+  "review": {
+    "kind": "separate-ai-review",
+    "reviewer": "Claude independent read-only A11 reviewer",
+    "implementer": "Claude Code implementing developer",
+    "sourceCommit": "7c74de511da362bb697574194623779a3129e6ac",
+    "status": "passed",
+    "evidence": [
+      "A separate read-only AI reviewer reviewed the A11 candidates in six passes. It blocked c499bfe because the single-run action guard was described as a user-visible fix although today's handlers return before their work finishes; aace409 corrected the wording and also fixed the AI Assistant setting that turned off the All-in-One helpers, which a render test and a controlled mutant now catch. The reviewer accepted aace409 and the follow-ups 2965ccf, c766af3 and 7c74de5 after re-running the type check, targeted tests, the feature check and the mutants of the changed contracts (all killed), auditing the 37-case enforcement matrix, requirement statuses, interaction contracts and negative controls, the visual change record against the reference diff, the labels gap found in packaged acceptance, and the public disclosure of every delta."
+    ]
+  },
+  "limitations": [
+    "Owner physical-device and assistive-technology testing remain pending.",
+    "Some selects and fields, including the Kanban Add Card form and board picker, are named only by their options or placeholder; the module batches add labels.",
+    "GitHub required checks, tag protection and secret scanning need owner action; no single failure report gives all ten fields and there is no Diagnostics summary.",
+    "Native checks used isolated synthetic fixtures. Live successor checks follow promotion."
+  ]
+}
